@@ -6,7 +6,7 @@ function pad(n) {
 }
 
 function toSqlDateTime(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return date.toISOString().slice(0, 19).replace('T', ' ');
 }
 
 function seededRand(seed) {
@@ -34,7 +34,7 @@ export function seedIfEmpty() {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     'Harbour Road Kitchen',
-    'spice-ember',
+    'harbour-road-kitchen',
     'Coastal & North Indian dining, takeaway and delivery',
     'Coastal & North Indian',
     '42 MG Road, Fort Kochi, Kerala 682001',
@@ -45,7 +45,7 @@ export function seedIfEmpty() {
     5,
     'GST',
     1,
-    5,
+    0,
     49,
     499,
     'harbourroad@okaxis',
@@ -331,7 +331,7 @@ export function seedIfEmpty() {
           : round2(Math.min(subtotal, discountValue));
       const taxable = Math.max(0, round2(subtotal - discountAmount));
       const taxAmount = round2(taxable * 0.05);
-      const serviceCharge = isDineIn ? round2(taxable * 0.05) : 0;
+      const serviceCharge = 0;
       const deliveryFee = isDelivery && taxable < 499 ? 49 : 0;
       const tipAmount = isDineIn && rand() > 0.65 ? [50, 100, 150][Math.floor(rand() * 3)] : 0;
       const totalAmount = round2(taxable + taxAmount + serviceCharge + deliveryFee + tipAmount);
@@ -361,7 +361,7 @@ export function seedIfEmpty() {
         discountAmount,
         discountAmount > 0 ? (discountType === 'percent' ? '10% Promo' : 'FLAT100') : '',
         taxAmount,
-        isDineIn ? 1 : 0,
+        0,
         serviceCharge,
         deliveryFee,
         tipAmount,
@@ -384,7 +384,7 @@ export function seedIfEmpty() {
         isDineIn ? 'Walk-in Guest' : cust[0],
         isDelivery ? cust[1] : '',
         isDelivery ? cust[2] : '',
-        isDelivery ? 'delivered' : null,
+        isDineIn ? null : 'delivered',
         'served',
         toSqlDateTime(opened),
         toSqlDateTime(served),

@@ -62,7 +62,7 @@ export default function DeliveryHub() {
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">Delivery &amp; Pickup</h1>
           <p className="text-xs text-zinc-500">Order dispatch board synced with the kitchen</p>
         </div>
-        <a href={buildDeliveryUrl(restaurant?.slug || 'spice-ember')} target="_blank" rel="noreferrer" className="tf-btn-primary px-3.5 py-2 text-xs">
+        <a href={buildDeliveryUrl(restaurant?.slug || '')} target="_blank" rel="noreferrer" className="tf-btn-primary px-3.5 py-2 text-xs">
           <Bike className="h-3.5 w-3.5" /> Open Storefront <ExternalLink className="h-3 w-3" />
         </a>
       </div>

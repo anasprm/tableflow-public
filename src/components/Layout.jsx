@@ -87,6 +87,7 @@ export default function Layout() {
   });
   const [alerts, setAlerts] = useState([]);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [roleModal, setRoleModal] = useState({ open: false, role: '', pin: '', error: '' });
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -134,6 +135,29 @@ export default function Layout() {
   const resolveAll = async () => {
     await apiFetch('/api/admin/alerts/resolve-all', { method: 'POST' });
     loadAlerts();
+  };
+
+  const handleRoleSelect = async (nextRole) => {
+    if (!nextRole || nextRole === user?.role) return;
+    if (user?.role === 'owner') {
+      try {
+        await switchRole(nextRole);
+      } catch (err) {
+        setRoleModal({ open: true, role: nextRole, pin: '', error: err.message });
+      }
+      return;
+    }
+    setRoleModal({ open: true, role: nextRole, pin: '', error: '' });
+  };
+
+  const confirmRoleSwitch = async (e) => {
+    e.preventDefault();
+    try {
+      await switchRole(roleModal.role, roleModal.pin);
+      setRoleModal({ open: false, role: '', pin: '', error: '' });
+    } catch (err) {
+      setRoleModal((m) => ({ ...m, error: err.message }));
+    }
   };
 
   const isKitchenFull = location.pathname === '/app/kitchen';
@@ -186,7 +210,7 @@ export default function Layout() {
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
             {!isCompact && (
-              <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wide text-[#6d8578]">
+              <div className="mb-1.5 px-2.5 text-xs font-semibold uppercase tracking-wide text-[#9db5a7]">
                 {group.label}
               </div>
             )}
@@ -206,8 +230,8 @@ export default function Layout() {
                         isActive
                           ? 'bg-[#1f3429] text-white'
                           : locked
-                            ? 'text-[#5b7165] hover:bg-[#1a2d24]/70 hover:text-[#8fa599]'
-                            : 'text-[#b3c3ba] hover:bg-[#1a2d24] hover:text-white'
+                            ? 'text-[#9ab0a3] hover:bg-[#1a2d24]/80 hover:text-white'
+                            : 'text-[#d3e0d8] hover:bg-[#1a2d24] hover:text-white'
                       }`
                     }
                   >
@@ -219,9 +243,9 @@ export default function Layout() {
                             className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#d96949]"
                           />
                         )}
-                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#e88568]' : locked ? 'text-[#5b7165]' : 'text-[#829b8e] group-hover:text-white'}`} />
+                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#e88568]' : locked ? 'text-[#9ab0a3]' : 'text-[#a5bdb0] group-hover:text-white'}`} />
                         {!isCompact && <span className="flex-1 truncate">{label}</span>}
-                        {!isCompact && locked && <Lock className="h-3 w-3 shrink-0 text-[#5b7165]" aria-label="Locked" />}
+                        {!isCompact && locked && <Lock className="h-3.5 w-3.5 shrink-0 text-[#9ab0a3]" aria-label="Locked" />}
                       </>
                     )}
                   </NavLink>
@@ -235,26 +259,26 @@ export default function Layout() {
       {/* Live Customer Links */}
       {!isCompact && (
         <div className="border-t border-[#253c31] px-3 py-3">
-          <div className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wide text-[#6d8578]">
+          <div className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-[#9db5a7]">
             Customer Views
           </div>
           <div className={hasDelivery ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-1'}>
             <a
-              href={buildMenuUrl(restaurant?.slug || 'spice-ember', 'T-01')}
+              href={buildMenuUrl(restaurant?.slug || '', 'T-01')}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center justify-center gap-1 rounded-lg border border-[#2a4337] bg-[#16271f] px-2 py-1.5 text-[11px] font-medium text-[#d1ddd6] transition hover:border-[#3c5e4d] hover:text-white"
+              className="flex items-center justify-center gap-1 rounded-lg border border-[#2a4337] bg-[#16271f] px-2 py-1.5 text-xs font-medium text-[#e0eae4] transition hover:border-[#3c5e4d] hover:text-white"
             >
-              QR Menu <ExternalLink className="h-3 w-3 opacity-70" />
+              QR Menu <ExternalLink className="h-3 w-3 opacity-80" />
             </a>
             {hasDelivery && (
               <a
-                href={buildDeliveryUrl(restaurant?.slug || 'spice-ember')}
+                href={buildDeliveryUrl(restaurant?.slug || '')}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-center gap-1 rounded-lg border border-[#2a4337] bg-[#16271f] px-2 py-1.5 text-[11px] font-medium text-[#d1ddd6] transition hover:border-[#3c5e4d] hover:text-white"
+                className="flex items-center justify-center gap-1 rounded-lg border border-[#2a4337] bg-[#16271f] px-2 py-1.5 text-xs font-medium text-[#e0eae4] transition hover:border-[#3c5e4d] hover:text-white"
               >
-                Delivery <ExternalLink className="h-3 w-3 opacity-70" />
+                Delivery <ExternalLink className="h-3 w-3 opacity-80" />
               </a>
             )}
           </div>
@@ -268,13 +292,13 @@ export default function Layout() {
             <div className="flex items-center justify-between gap-2 rounded-lg border border-[#253c31] bg-[#16271f] px-2.5 py-2">
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold text-white">{user?.name}</div>
-                <div className="text-[11px] capitalize text-[#8fa599]">{user?.role}</div>
+                <div className="text-xs capitalize text-[#a8bbb0]">{user?.role}</div>
               </div>
               <select
                 aria-label="Switch staff role"
                 value={user?.role || 'owner'}
-                onChange={(e) => switchRole(e.target.value).catch(() => {})}
-                className="rounded-md border border-[#324f40] bg-[#122019] px-1.5 py-1 text-[11px] font-medium text-[#e7ece9] outline-none"
+                onChange={(e) => handleRoleSelect(e.target.value)}
+                className="rounded-md border border-[#3a5c4a] bg-[#122019] px-1.5 py-1 text-xs font-medium text-white outline-none"
               >
                 <option value="owner">Owner</option>
                 <option value="manager">Manager</option>
@@ -490,6 +514,35 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Role Switch PIN Modal */}
+      {roleModal.open && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Enter staff PIN">
+          <form onSubmit={confirmRoleSwitch} className="w-full max-w-xs rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl">
+            <h3 className="text-sm font-semibold text-zinc-950 capitalize">Switch to {roleModal.role}</h3>
+            <p className="mt-1 text-xs text-zinc-600">Enter the PIN for the {roleModal.role} account to continue.</p>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              required
+              value={roleModal.pin}
+              onChange={(e) => setRoleModal((m) => ({ ...m, pin: e.target.value, error: '' }))}
+              placeholder="4–6 digit PIN"
+              className="tf-input font-mono-num mt-3 px-3 py-2 text-sm tracking-widest"
+            />
+            {roleModal.error && <p className="mt-2 text-xs font-medium text-red-700">{roleModal.error}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setRoleModal({ open: false, role: '', pin: '', error: '' })} className="tf-btn-secondary flex-1 py-2 text-xs">
+                Cancel
+              </button>
+              <button type="submit" className="tf-btn-primary flex-1 py-2 text-xs">
+                Unlock
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Live Toast Stack */}
       <div aria-live="polite" className="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2">

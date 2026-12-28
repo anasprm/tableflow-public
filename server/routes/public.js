@@ -9,20 +9,30 @@ import {
   upsertCustomer,
 } from '../db.js';
 import { emitToRestaurant } from '../sse.js';
+import { rateLimit } from '../auth.js';
 
 const router = express.Router();
+const publicOrderLimiter = rateLimit({ windowMs: 60000, max: 15, message: 'Too many orders submitted. Please wait a minute.' });
+const publicActionLimiter = rateLimit({ windowMs: 60000, max: 20, message: 'Too many requests. Please wait a moment.' });
+
+const SLUG_ALIASES = {
+  'spice-ember': 'harbour-road-kitchen',
+  'harbour-road-kitchen': 'spice-ember',
+};
 
 function getPublicRestaurant(slug) {
-  return db
-    .prepare(`
-      SELECT id, name, slug, tagline, cuisine, address, phone, currency, currency_symbol,
-             tax_rate, tax_label, split_tax, service_charge_rate, delivery_fee, free_delivery_min,
-             upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
-             accept_dine_in, accept_delivery, accept_pickup, open_hours
-      FROM restaurants
-      WHERE slug = ?
-    `)
-    .get(slug);
+  const selectSql = `
+    SELECT id, name, slug, tagline, cuisine, address, phone, currency, currency_symbol,
+           tax_rate, tax_label, split_tax, service_charge_rate, delivery_fee, free_delivery_min,
+           upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
+           accept_dine_in, accept_delivery, accept_pickup, open_hours
+    FROM restaurants
+    WHERE slug = ?
+  `;
+  const direct = db.prepare(selectSql).get(slug);
+  if (direct) return direct;
+  const alias = SLUG_ALIASES[slug];
+  return alias ? db.prepare(selectSql).get(alias) : null;
 }
 
 // GET /api/public/restaurants — List public demo storefronts (for Landing page)
@@ -77,7 +87,7 @@ router.get('/:slug/menu', (req, res) => {
 });
 
 // POST /api/public/:slug/validate-promo
-router.post('/:slug/validate-promo', (req, res) => {
+router.post('/:slug/validate-promo', publicActionLimiter, (req, res) => {
   const restaurant = getPublicRestaurant(req.params.slug);
   if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
   const { code, subtotal = 0, channel = 'delivery' } = req.body || {};
@@ -112,7 +122,7 @@ router.post('/:slug/validate-promo', (req, res) => {
 });
 
 // POST /api/public/:slug/orders — Submit order from QR Digital Menu OR Online Delivery/Pickup
-router.post('/:slug/orders', (req, res) => {
+router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
   const restaurant = getPublicRestaurant(req.params.slug);
   if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
 
@@ -368,7 +378,7 @@ router.post('/:slug/orders', (req, res) => {
 });
 
 // POST /api/public/:slug/table/:tableCode/action — Call waiter or Request bill
-router.post('/:slug/table/:tableCode/action', (req, res) => {
+router.post('/:slug/table/:tableCode/action', publicActionLimiter, (req, res) => {
   const restaurant = getPublicRestaurant(req.params.slug);
   if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
 
@@ -421,8 +431,9 @@ router.get('/bill/:billId', (req, res) => {
   res.json({ bill, restaurant });
 });
 
-// POST /api/public/bill/:billId/pay — Simulated customer payment confirmation from QR pay page
-router.post('/bill/:billId/pay', (req, res) => {
+// POST /api/public/bill/:billId/pay — Never auto-mark a bill paid from an unauthenticated endpoint.
+// Records a guest payment confirmation alert for staff verification (unless ALLOW_DEMO_PUBLIC_PAY=1).
+router.post('/bill/:billId/pay', publicActionLimiter, (req, res) => {
   const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.billId);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   if (bill.status === 'paid') return res.json({ bill: getFullBill(bill.id) });
@@ -431,6 +442,29 @@ router.post('/bill/:billId/pay', (req, res) => {
   }
 
   const { amount, method = 'upi_qr', tip = 0, reference = '' } = req.body || {};
+  if (process.env.ALLOW_DEMO_PUBLIC_PAY !== '1') {
+    const cleanRef = String(reference || '').trim().slice(0, 64);
+    const msg = `Guest reported ${String(method).replace('_', ' ').toUpperCase()} payment for ${bill.invoice_no}${cleanRef ? ` (Ref: ${cleanRef})` : ''}. Verify in bank app and confirm in POS.`;
+    db.prepare('INSERT INTO alerts (restaurant_id, table_id, bill_id, type, message) VALUES (?, ?, ?, ?, ?)').run(
+      bill.restaurant_id,
+      bill.table_id || null,
+      bill.id,
+      'payment_claimed',
+      msg
+    );
+    emitToRestaurant(bill.restaurant_id, 'alert_created', {
+      type: 'payment_claimed',
+      billId: bill.id,
+      invoiceNo: bill.invoice_no,
+      message: msg,
+    });
+    return res.status(202).json({
+      pendingVerification: true,
+      message: 'Payment confirmation sent to staff. Please wait while they verify receipt.',
+      bill: getFullBill(bill.id),
+    });
+  }
+
   if (Number(tip) > 0) {
     db.prepare('UPDATE bills SET tip_amount = ? WHERE id = ?').run(round2(Number(bill.tip_amount || 0) + Number(tip)), bill.id);
     recalculateBill(bill.id);
@@ -448,7 +482,7 @@ router.post('/bill/:billId/pay', (req, res) => {
     payAmt,
     method,
     reference || `QR-${Date.now().toString().slice(-6)}`,
-    'Paid via customer QR page'
+    'Paid via customer QR page (demo mode)'
   );
   const updated = recalculateBill(bill.id);
   if (Number(updated.paid_amount) >= Number(updated.total_amount) - 0.01) {

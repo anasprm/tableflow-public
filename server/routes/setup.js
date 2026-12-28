@@ -1,6 +1,6 @@
 import express from 'express';
 import { db } from '../db.js';
-import { hashPassword, signToken, sanitizeUser } from '../auth.js';
+import { hashPassword, hashPin, signToken, sanitizeUser } from '../auth.js';
 import { getStorageInfo } from '../sync.js';
 import { seedIfEmpty } from '../seed.js';
 
@@ -98,8 +98,8 @@ router.post('/initialize', (req, res) => {
 
   const userRes = db.prepare(`
     INSERT INTO users (restaurant_id, name, email, password_hash, role, pin)
-    VALUES (?, ?, ?, ?, 'owner', '1111')
-  `).run(rid, ownerName.trim(), email.trim().toLowerCase(), hashPassword(password));
+    VALUES (?, ?, ?, ?, 'owner', ?)
+  `).run(rid, ownerName.trim(), email.trim().toLowerCase(), hashPassword(password), hashPin(req.body?.pin || '1111'));
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userRes.lastInsertRowid));
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);

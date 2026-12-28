@@ -49,14 +49,23 @@ export default function PublicPay() {
     generateQrDataUrl(upiUri, { width: 260, margin: 2 }).then(setQrUrl).catch(() => {});
   }, [upiUri]);
 
+  const [pendingMsg, setPendingMsg] = useState('');
+  const [reference, setReference] = useState('');
+
   const confirmPay = async (method) => {
     setPaying(true);
+    setError('');
+    setPendingMsg('');
     try {
       const res = await apiFetch(`/api/public/bill/${billId}/pay`, {
         method: 'POST',
-        body: { method, tip, amount: finalDue },
+        body: { method, tip, amount: finalDue, reference: reference.trim() },
       });
-      setData((prev) => ({ ...prev, bill: res.bill }));
+      if (res.pendingVerification) {
+        setPendingMsg(res.message);
+      } else {
+        setData((prev) => ({ ...prev, bill: res.bill }));
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -171,20 +180,31 @@ export default function PublicPay() {
                 </div>
               )}
 
-              <div className="mt-5 space-y-2">
+              {pendingMsg && (
+                <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950">
+                  {pendingMsg}
+                </div>
+              )}
+              <div className="mt-4 space-y-2">
+                <input
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                  placeholder="UPI transaction ref / UTR (optional)"
+                  className="tf-input font-mono-num px-3 py-2 text-xs"
+                />
                 <button
                   onClick={() => confirmPay('upi_qr')}
                   disabled={paying}
                   className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#166534] py-2.5 text-sm font-semibold text-white hover:bg-[#14532d] disabled:opacity-60"
                 >
-                  <Smartphone className="h-4 w-4" /> {paying ? 'Confirming…' : `Pay ${formatMoney(finalDue, sym)} with UPI (Demo)`}
+                  <Smartphone className="h-4 w-4" /> {paying ? 'Notifying staff…' : `I've paid ${formatMoney(finalDue, sym)} via UPI`}
                 </button>
                 <button
                   onClick={() => confirmPay('card')}
                   disabled={paying}
                   className="tf-btn-secondary w-full py-2.5 text-xs disabled:opacity-60"
                 >
-                  <CreditCard className="h-4 w-4" /> Pay with Card (Demo)
+                  <CreditCard className="h-4 w-4" /> Request card machine at table
                 </button>
               </div>
               <p className="mt-3 flex items-center justify-center gap-1 text-[10px] text-zinc-400">

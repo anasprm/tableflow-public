@@ -8,7 +8,17 @@ import {
   getFullBill,
   buildUpiUri,
 } from '../db.js';
-import { hashPassword, requireAuth, sanitizeUser } from '../auth.js';
+import {
+  hashPassword,
+  hashPin,
+  requireAuth,
+  requireRole,
+  requirePlanFeature,
+  sanitizeUser,
+  verifyManagerPin,
+  verifyLicenceKey,
+} from '../auth.js';
+import crypto from 'node:crypto';
 import { emitToRestaurant } from '../sse.js';
 import { getStorageInfo, queueQrSync, flushQrSyncQueue } from '../sync.js';
 import { createLocalBackup } from '../db.js';
@@ -149,7 +159,7 @@ router.get('/tables', (req, res) => {
   res.json({ tables: enriched });
 });
 
-router.post('/tables', (req, res) => {
+router.post('/tables', requireRole('owner', 'manager'), (req, res) => {
   const rid = req.restaurant.id;
   const { code, name, zone = 'Main Hall', capacity = 4 } = req.body || {};
   if (!code || !name) return res.status(400).json({ error: 'Table code and name are required' });
@@ -189,7 +199,7 @@ router.patch('/tables/:id', (req, res) => {
   res.json({ table });
 });
 
-router.delete('/tables/:id', (req, res) => {
+router.delete('/tables/:id', requireRole('owner', 'manager'), (req, res) => {
   const rid = req.restaurant.id;
   const existing = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!existing) return res.status(404).json({ error: 'Table not found' });
@@ -363,6 +373,9 @@ router.get('/orders', (req, res) => {
     sql += " AND o.kitchen_status IN ('served', 'cancelled')";
   } else if (scope === 'delivery') {
     sql += " AND o.channel IN ('delivery', 'pickup')";
+    if (req.query.includeCompleted !== '1') {
+      sql += " AND COALESCE(o.delivery_status, CASE WHEN o.kitchen_status IN ('served', 'cancelled') THEN 'delivered' ELSE 'pending' END) NOT IN ('delivered', 'cancelled')";
+    }
   }
 
   if (channel !== 'all') {
@@ -617,6 +630,15 @@ router.post('/bills/:id/pay', (req, res) => {
 
 router.post('/bills/:id/void', (req, res) => {
   const rid = req.restaurant.id;
+  if (!['owner', 'manager'].includes(req.user.role)) {
+    const approver = verifyManagerPin(rid, req.body?.managerPin);
+    if (!approver) {
+      return res.status(403).json({
+        error: 'Manager or owner PIN required to void or refund a bill.',
+        requiresManagerPin: true,
+      });
+    }
+  }
   const bill = db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   const nextStatus = bill.status === 'paid' ? 'refunded' : 'voided';
@@ -646,7 +668,7 @@ router.get('/menu', (req, res) => {
   res.json({ categories, items });
 });
 
-router.post('/menu/categories', (req, res) => {
+router.post('/menu/categories', requireRole('owner', 'manager'), (req, res) => {
   const rid = req.restaurant.id;
   const { name, description = '', icon = 'Utensils', sort_order = 10 } = req.body || {};
   if (!name?.trim()) return res.status(400).json({ error: 'Category name is required' });
@@ -656,12 +678,12 @@ router.post('/menu/categories', (req, res) => {
   res.status(201).json({ category: db.prepare('SELECT * FROM menu_categories WHERE id = ?').get(Number(result.lastInsertRowid)) });
 });
 
-router.delete('/menu/categories/:id', (req, res) => {
+router.delete('/menu/categories/:id', requireRole('owner', 'manager'), (req, res) => {
   db.prepare('DELETE FROM menu_categories WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
   res.json({ ok: true });
 });
 
-router.post('/menu/items', (req, res) => {
+router.post('/menu/items', requireRole('owner', 'manager'), (req, res) => {
   const rid = req.restaurant.id;
   const {
     category_id,
@@ -710,7 +732,7 @@ router.post('/menu/items', (req, res) => {
   res.status(201).json({ item: { ...item, modifiers: JSON.parse(item.modifiers_json || '[]') } });
 });
 
-router.patch('/menu/items/:id', (req, res) => {
+router.patch('/menu/items/:id', requireRole('owner', 'manager', 'kitchen'), (req, res) => {
   const rid = req.restaurant.id;
   const existing = db.prepare('SELECT * FROM menu_items WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!existing) return res.status(404).json({ error: 'Menu item not found' });
@@ -746,14 +768,14 @@ router.patch('/menu/items/:id', (req, res) => {
   res.json({ item: { ...item, modifiers: JSON.parse(item.modifiers_json || '[]') } });
 });
 
-router.delete('/menu/items/:id', (req, res) => {
+router.delete('/menu/items/:id', requireRole('owner', 'manager'), (req, res) => {
   db.prepare('DELETE FROM menu_items WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
   emitToRestaurant(req.restaurant.id, 'menu_updated', { deleted: req.params.id });
   res.json({ ok: true });
 });
 
 // --- MONTHLY REVENUE ANALYTICS & EXPENSES ---
-router.get('/analytics/revenue', (req, res) => {
+router.get('/analytics/revenue', requireRole('owner', 'manager'), requirePlanFeature('revenue'), (req, res) => {
   const rid = req.restaurant.id;
   const now = new Date();
   const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -773,7 +795,8 @@ router.get('/analytics/revenue', (req, res) => {
              COALESCE(SUM(service_charge), 0) as service_charges,
              COALESCE(SUM(delivery_fee), 0) as delivery_fees,
              COALESCE(SUM(tip_amount), 0) as tips,
-             COALESCE(SUM(total_amount), 0) as net_revenue
+             COALESCE(SUM(subtotal - discount_amount), 0) as net_sales,
+             COALESCE(SUM(total_amount), 0) as total_collected
       FROM bills
       WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
     `)
@@ -781,7 +804,8 @@ router.get('/analytics/revenue', (req, res) => {
 
   const prevSummary = db
     .prepare(`
-      SELECT COUNT(*) as orders, COALESCE(SUM(total_amount), 0) as net_revenue
+      SELECT COUNT(*) as orders,
+             COALESCE(SUM(subtotal - discount_amount), 0) as net_sales
       FROM bills
       WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
     `)
@@ -874,19 +898,23 @@ router.get('/analytics/revenue', (req, res) => {
     .all(rid, month);
 
   const totalExpenses = round2(expensesList.reduce((s, e) => s + Number(e.amount || 0), 0));
-  const netRevenue = round2(monthSummary.net_revenue);
+  // Net Revenue excludes pass-through GST liability and staff tips so Net Revenue <= Gross Sales
+  const netSales = round2(Math.max(0, monthSummary.net_sales));
+  const netRevenue = netSales;
+  const totalCollected = round2(monthSummary.total_collected);
+  const grossProfit = round2(netSales - Number(cogsRow.cogs || 0));
   const netProfit = round2(netRevenue - totalExpenses);
   const profitMargin = netRevenue > 0 ? round2((netProfit / netRevenue) * 100) : 0;
 
-  // 12-month history (revenue vs expenses vs profit)
+  // 12-month history (revenue ex-GST/tips vs expenses vs profit)
   const monthlySeries = db
     .prepare(`
       SELECT substr(COALESCE(closed_at, opened_at), 1, 7) as month,
              COUNT(*) as orders,
-             ROUND(SUM(total_amount), 2) as revenue,
-             ROUND(SUM(CASE WHEN channel = 'dine_in' THEN total_amount ELSE 0 END), 2) as dine_in,
-             ROUND(SUM(CASE WHEN channel = 'delivery' THEN total_amount ELSE 0 END), 2) as delivery,
-             ROUND(SUM(CASE WHEN channel = 'pickup' THEN total_amount ELSE 0 END), 2) as pickup
+             ROUND(SUM(subtotal - discount_amount), 2) as revenue,
+             ROUND(SUM(CASE WHEN channel = 'dine_in' THEN subtotal - discount_amount ELSE 0 END), 2) as dine_in,
+             ROUND(SUM(CASE WHEN channel = 'delivery' THEN subtotal - discount_amount ELSE 0 END), 2) as delivery,
+             ROUND(SUM(CASE WHEN channel = 'pickup' THEN subtotal - discount_amount ELSE 0 END), 2) as pickup
       FROM bills
       WHERE restaurant_id = ? AND status = 'paid'
       GROUP BY month
@@ -908,9 +936,10 @@ router.get('/analytics/revenue', (req, res) => {
     return { ...r, expenses: round2(exp), profit: round2(r.revenue - exp) };
   });
 
+  const prevNet = round2(prevSummary.net_sales);
   const momGrowth =
-    prevSummary.net_revenue > 0
-      ? round2(((netRevenue - prevSummary.net_revenue) / prevSummary.net_revenue) * 100)
+    prevNet > 0
+      ? round2(((netRevenue - prevNet) / prevNet) * 100)
       : 0;
 
   res.json({
@@ -924,8 +953,11 @@ router.get('/analytics/revenue', (req, res) => {
       serviceCharges: round2(monthSummary.service_charges),
       deliveryFees: round2(monthSummary.delivery_fees),
       tips: round2(monthSummary.tips),
+      netSales,
       netRevenue,
-      prevRevenue: round2(prevSummary.net_revenue),
+      totalCollected,
+      grossProfit,
+      prevRevenue: prevNet,
       momGrowth,
       aov: monthSummary.orders > 0 ? round2(netRevenue / monthSummary.orders) : 0,
       cogs: round2(cogsRow.cogs),
@@ -947,7 +979,7 @@ router.get('/analytics/revenue', (req, res) => {
 });
 
 // CSV Export for Monthly Revenue
-router.get('/analytics/revenue/export', (req, res) => {
+router.get('/analytics/revenue/export', requireRole('owner', 'manager'), requirePlanFeature('revenue'), (req, res) => {
   const rid = req.restaurant.id;
   const now = new Date();
   const month = req.query.month && /^\d{4}-\d{2}$/.test(req.query.month)
@@ -984,7 +1016,7 @@ router.get('/analytics/revenue/export', (req, res) => {
 });
 
 // Expenses CRUD
-router.post('/expenses', (req, res) => {
+router.post('/expenses', requireRole('owner', 'manager'), requirePlanFeature('revenue'), (req, res) => {
   const rid = req.restaurant.id;
   const { expense_date, category = 'other', description, amount } = req.body || {};
   if (!expense_date || !description?.trim() || !amount) {
@@ -997,18 +1029,18 @@ router.post('/expenses', (req, res) => {
   res.status(201).json({ expense: db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(result.lastInsertRowid)) });
 });
 
-router.delete('/expenses/:id', (req, res) => {
+router.delete('/expenses/:id', requireRole('owner', 'manager'), requirePlanFeature('revenue'), (req, res) => {
   db.prepare('DELETE FROM expenses WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
   res.json({ ok: true });
 });
 
 // --- PROMOS ---
-router.get('/promos', (req, res) => {
+router.get('/promos', requireRole('owner', 'manager', 'cashier'), requirePlanFeature('promos'), (req, res) => {
   const promos = db.prepare('SELECT * FROM promos WHERE restaurant_id = ? ORDER BY id DESC').all(req.restaurant.id);
   res.json({ promos });
 });
 
-router.post('/promos', (req, res) => {
+router.post('/promos', requireRole('owner', 'manager'), requirePlanFeature('promos'), (req, res) => {
   const rid = req.restaurant.id;
   const { code, type = 'percent', value, min_order = 0, max_discount = null, channel = 'all' } = req.body || {};
   if (!code?.trim() || !value) return res.status(400).json({ error: 'Promo code and value are required' });
@@ -1022,7 +1054,7 @@ router.post('/promos', (req, res) => {
   }
 });
 
-router.patch('/promos/:id', (req, res) => {
+router.patch('/promos/:id', requireRole('owner', 'manager'), requirePlanFeature('promos'), (req, res) => {
   db.prepare('UPDATE promos SET active = ? WHERE id = ? AND restaurant_id = ?').run(
     req.body?.active ? 1 : 0,
     req.params.id,
@@ -1031,13 +1063,13 @@ router.patch('/promos/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-router.delete('/promos/:id', (req, res) => {
+router.delete('/promos/:id', requireRole('owner', 'manager'), requirePlanFeature('promos'), (req, res) => {
   db.prepare('DELETE FROM promos WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
   res.json({ ok: true });
 });
 
 // --- CUSTOMERS CRM ---
-router.get('/customers', (req, res) => {
+router.get('/customers', requireRole('owner', 'manager'), requirePlanFeature('customers'), (req, res) => {
   const q = req.query.q ? `%${req.query.q.trim()}%` : null;
   const customers = q
     ? db.prepare('SELECT * FROM customers WHERE restaurant_id = ? AND (name LIKE ? OR phone LIKE ? OR address LIKE ?) ORDER BY total_spent DESC LIMIT 100').all(req.restaurant.id, q, q, q)
@@ -1064,20 +1096,22 @@ router.post('/alerts/resolve-all', (req, res) => {
 });
 
 // --- SETTINGS & STAFF & SAAS PLAN ---
-router.get('/settings', (req, res) => {
+router.get('/settings', requireRole('owner', 'manager'), (req, res) => {
   const staff = db
     .prepare('SELECT id, name, email, role, pin, active, created_at FROM users WHERE restaurant_id = ? ORDER BY id ASC')
-    .all(req.restaurant.id);
+    .all(req.restaurant.id)
+    .map(({ pin, ...u }) => ({ ...u, hasPin: Boolean(pin) }));
   res.json({ restaurant: req.restaurant, staff });
 });
 
-router.patch('/settings', (req, res) => {
+router.patch('/settings', requireRole('owner'), (req, res) => {
   const rid = req.restaurant.id;
+  // Paid package ('plan') cannot be freely changed through settings; use /api/admin/plan/activate with a licence key.
   const allowed = [
     'name', 'tagline', 'cuisine', 'address', 'phone', 'email',
     'currency', 'currency_symbol', 'tax_rate', 'tax_label', 'split_tax',
     'service_charge_rate', 'delivery_fee', 'free_delivery_min',
-    'upi_id', 'upi_name', 'accent_color', 'monthly_target', 'plan',
+    'upi_id', 'upi_name', 'accent_color', 'monthly_target',
     'logo_emoji', 'accept_dine_in', 'accept_delivery', 'accept_pickup', 'open_hours',
     'public_qr_url', 'cloud_sync_endpoint',
   ];
@@ -1086,7 +1120,18 @@ router.patch('/settings', (req, res) => {
   for (const key of allowed) {
     if (req.body && Object.prototype.hasOwnProperty.call(req.body, key)) {
       updates.push(`${key} = ?`);
-      params.push(req.body[key]);
+      params.push(key === 'public_qr_url' ? String(req.body[key] || '').trim().replace(/\/+$/, '') : req.body[key]);
+    }
+  }
+  if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'plan') && req.body.plan !== req.restaurant.plan) {
+    if (process.env.ALLOW_PLAN_SWITCH === '1') {
+      const validPlan = ['starter', 'growth', 'pro'].includes(req.body.plan) ? req.body.plan : req.restaurant.plan;
+      updates.push('plan = ?');
+      params.push(validPlan);
+    } else if (updates.length === 0) {
+      return res.status(403).json({
+        error: 'Changing packages requires a valid licence key via Activate Package.',
+      });
     }
   }
   if (updates.length > 0) {
@@ -1097,14 +1142,37 @@ router.patch('/settings', (req, res) => {
   res.json({ restaurant });
 });
 
-router.post('/staff', (req, res) => {
+// Activate a paid package with an offline-verifiable HMAC licence key
+router.post('/plan/activate', requireRole('owner'), (req, res) => {
   const rid = req.restaurant.id;
-  const { name, email, password = 'password123', role = 'waiter', pin = '1234' } = req.body || {};
+  const { plan, licenceKey } = req.body || {};
+  if (!['starter', 'growth', 'pro'].includes(plan)) {
+    return res.status(400).json({ error: 'Select a valid package.' });
+  }
+  if (process.env.ALLOW_PLAN_SWITCH !== '1' && !verifyLicenceKey(rid, plan, licenceKey)) {
+    return res.status(403).json({ error: 'Invalid licence key for this shop and package. Contact TableFlow support.' });
+  }
+  db.prepare('UPDATE restaurants SET plan = ? WHERE id = ?').run(plan, rid);
+  const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
+  res.json({ restaurant, message: `Package activated: ${plan}` });
+});
+
+router.post('/staff', requireRole('owner'), requirePlanFeature('staff'), (req, res) => {
+  const rid = req.restaurant.id;
+  const { name, email, password, role = 'waiter', pin } = req.body || {};
   if (!name?.trim() || !email?.trim()) return res.status(400).json({ error: 'Name and email are required' });
+  if (!['manager', 'kitchen', 'waiter', 'cashier'].includes(role)) {
+    return res.status(400).json({ error: 'Invalid staff role' });
+  }
+  const rawPin = String(pin || '').trim();
+  if (rawPin && !/^\d{4,6}$/.test(rawPin)) {
+    return res.status(400).json({ error: 'PIN must be 4 to 6 digits' });
+  }
+  const tempPassword = password && password.length >= 6 ? password : crypto.randomBytes(8).toString('hex');
   try {
     const result = db
       .prepare('INSERT INTO users (restaurant_id, name, email, password_hash, role, pin) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(rid, name.trim(), email.trim().toLowerCase(), hashPassword(password), role, pin);
+      .run(rid, name.trim(), email.trim().toLowerCase(), hashPassword(tempPassword), role, hashPin(rawPin || '1234'));
     const staff = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(Number(result.lastInsertRowid)));
     res.status(201).json({ staff });
   } catch {
@@ -1112,7 +1180,7 @@ router.post('/staff', (req, res) => {
   }
 });
 
-router.delete('/staff/:id', (req, res) => {
+router.delete('/staff/:id', requireRole('owner'), (req, res) => {
   if (Number(req.params.id) === req.user.id) {
     return res.status(400).json({ error: 'You cannot delete your own account' });
   }
@@ -1121,11 +1189,11 @@ router.delete('/staff/:id', (req, res) => {
 });
 
 // --- OFFLINE STORAGE, BACKUPS & MINIMAL QR SYNC ---
-router.get('/storage', (req, res) => {
+router.get('/storage', requireRole('owner', 'manager'), (req, res) => {
   res.json(getStorageInfo(req.restaurant.id));
 });
 
-router.post('/backup', (req, res) => {
+router.post('/backup', requireRole('owner'), (req, res) => {
   const backup = createLocalBackup('manual');
   if (!backup || !fs.existsSync(backup.path)) {
     return res.status(500).json({ error: 'Failed to create local backup' });
@@ -1135,7 +1203,7 @@ router.post('/backup', (req, res) => {
   fs.createReadStream(backup.path).pipe(res);
 });
 
-router.post('/sync/flush', async (req, res) => {
+router.post('/sync/flush', requireRole('owner', 'manager'), async (req, res) => {
   const result = await flushQrSyncQueue(req.restaurant.id);
   res.json(result);
 });

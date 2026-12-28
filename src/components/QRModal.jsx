@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X, Copy, Check, Download, ExternalLink, QrCode, Smartphone, CreditCard, Printer } from 'lucide-react';
-import { generateQrDataUrl, downloadDataUrl, buildPayUrl, buildMenuUrl } from '../lib/qr.js';
+import { X, Copy, Check, Download, ExternalLink, QrCode, Smartphone, CreditCard, Printer, AlertTriangle } from 'lucide-react';
+import { generateQrDataUrl, downloadDataUrl, buildPayUrl, buildMenuUrl, isLocalhostUrl } from '../lib/qr.js';
 import { formatMoney } from '../lib/format.js';
 
 export default function QRModal({ open, onClose, mode = 'payment', restaurant, bill, table, onMarkPaid }) {
@@ -34,10 +34,11 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
 
   const targetValue =
     mode === 'menu'
-      ? buildMenuUrl(restaurant?.slug || 'spice-ember', table?.code || null)
+      ? buildMenuUrl(restaurant?.slug || '', table?.code || null)
       : qrTab === 'upi' && upiString
         ? upiString
         : buildPayUrl(bill?.id);
+  const isLocalQr = targetValue.startsWith('http') && isLocalhostUrl(targetValue);
 
   useEffect(() => {
     if (!open || !targetValue) return;
@@ -174,6 +175,15 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
                   : 'Itemized bill & online pay'}
             </p>
           </div>
+
+          {isLocalQr && (
+            <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <p>
+                This QR encodes <strong>localhost</strong>, which guests&apos; phones cannot open. Set your LAN IP or Public QR URL in <strong>Settings</strong> before printing.
+              </p>
+            </div>
+          )}
 
           <div className="mt-4 grid grid-cols-3 gap-2">
             <button onClick={handleCopy} className="tf-btn-secondary py-2 text-xs">

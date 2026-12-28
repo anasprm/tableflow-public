@@ -16,14 +16,21 @@ export default function PlanGate({ feature, featureLabel, children }) {
   const currentPlan = getPlan(currentPlanId);
   const requiredPlan = getRequiredPlan(feature);
 
-  const handleUpgrade = async () => {
+  const [licenceKey, setLicenceKey] = useState('');
+  const [error, setError] = useState('');
+
+  const handleUpgrade = async (e) => {
+    e?.preventDefault?.();
+    setError('');
     setUpgrading(true);
     try {
-      const res = await apiFetch('/api/admin/settings', {
-        method: 'PATCH',
-        body: { plan: requiredPlan.id },
+      const res = await apiFetch('/api/admin/plan/activate', {
+        method: 'POST',
+        body: { plan: requiredPlan.id, licenceKey: licenceKey.trim() },
       });
       updateRestaurant(res.restaurant);
+    } catch (err) {
+      setError(err.message);
     } finally {
       setUpgrading(false);
     }
@@ -57,14 +64,25 @@ export default function PlanGate({ feature, featureLabel, children }) {
           ))}
         </ul>
 
-        <button
-          onClick={handleUpgrade}
-          disabled={upgrading}
-          className="tf-btn-primary mt-5 w-full py-2.5 text-sm disabled:opacity-60"
-        >
-          {upgrading ? 'Updating package…' : `Switch to ${requiredPlan.name} (${requiredPlan.priceLabel}/mo)`}
-          <ArrowRight className="h-4 w-4" />
-        </button>
+        <form onSubmit={handleUpgrade} className="mt-5 space-y-2.5">
+          <label className="tf-label">Package licence key</label>
+          <input
+            required
+            value={licenceKey}
+            onChange={(e) => setLicenceKey(e.target.value)}
+            placeholder="TF-GRO-XXXX-XXXX-XXXX"
+            className="tf-input font-mono-num px-3 py-2 text-xs uppercase"
+          />
+          {error && <p className="text-xs font-medium text-red-700">{error}</p>}
+          <button
+            type="submit"
+            disabled={upgrading || !licenceKey.trim()}
+            className="tf-btn-primary w-full py-2.5 text-sm disabled:opacity-60"
+          >
+            {upgrading ? 'Verifying licence…' : `Activate ${requiredPlan.name} (${requiredPlan.priceLabel}/mo)`}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </form>
       </div>
     </div>
   );

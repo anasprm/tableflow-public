@@ -1,21 +1,59 @@
 import crypto from 'node:crypto';
-import { db } from './db.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { db, dbPath } from './db.js';
+import { hasPlanFeature } from './plans.js';
 
-const SECRET = process.env.JWT_SECRET || 'tableflow-local-dev-secret-change-in-prod-2026';
+function loadOrCreateSecret() {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
+    return process.env.JWT_SECRET;
+  }
+  const secretFile = path.join(path.dirname(dbPath), '.jwt_secret');
+  try {
+    if (fs.existsSync(secretFile)) {
+      const existing = fs.readFileSync(secretFile, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(48).toString('hex');
+    fs.mkdirSync(path.dirname(secretFile), { recursive: true });
+    fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(48).toString('hex');
+  }
+}
+
+const SECRET = loadOrCreateSecret();
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
   return `${salt}:${hash}`;
 }
 
 export function verifyPassword(password, stored) {
   if (!stored || !stored.includes(':')) return false;
   const [salt, keyHex] = stored.split(':');
-  const derived = crypto.scryptSync(password, salt, 64);
+  const derived = crypto.scryptSync(String(password), salt, 64);
   const keyBuf = Buffer.from(keyHex, 'hex');
   if (derived.length !== keyBuf.length) return false;
   return crypto.timingSafeEqual(derived, keyBuf);
+}
+
+export function hashPin(pin) {
+  return hashPassword(String(pin || '').trim());
+}
+
+export function verifyPin(pin, stored) {
+  const clean = String(pin || '').trim();
+  if (!clean || !stored) return false;
+  if (String(stored).includes(':')) {
+    return verifyPassword(clean, stored);
+  }
+  const a = Buffer.from(clean);
+  const b = Buffer.from(String(stored));
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 function base64url(input) {
@@ -36,7 +74,7 @@ export function signToken(payload, expiresInSeconds = 60 * 60 * 24 * 7) {
 
 export function verifyToken(token) {
   if (!token) return null;
-  const parts = token.split('.');
+  const parts = String(token).split('.');
   if (parts.length !== 3) return null;
   const [header, body, sig] = parts;
   const expected = crypto.createHmac('sha256', SECRET).update(`${header}.${body}`).digest('base64url');
@@ -53,8 +91,8 @@ export function verifyToken(token) {
 
 export function sanitizeUser(user) {
   if (!user) return null;
-  const { password_hash, ...safe } = user;
-  return safe;
+  const { password_hash, pin, ...safe } = user;
+  return { ...safe, hasPin: Boolean(pin) };
 }
 
 export function requireAuth(req, res, next) {
@@ -76,4 +114,84 @@ export function requireAuth(req, res, next) {
   req.user = sanitizeUser(user);
   req.restaurant = restaurant;
   next();
+}
+
+export function requireRole(...allowedRoles) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    if (!allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({
+        error: `This action requires ${allowedRoles.join(' or ')} permission.`,
+      });
+    }
+    next();
+  };
+}
+
+export function requirePlanFeature(feature) {
+  return (req, res, next) => {
+    if (!req.restaurant) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    if (!hasPlanFeature(req.restaurant.plan, feature)) {
+      return res.status(403).json({
+        error: 'This feature is not included in your current package.',
+        feature,
+        plan: req.restaurant.plan,
+      });
+    }
+    next();
+  };
+}
+
+// Lightweight in-memory rate limiter for public and auth routes
+export function rateLimit({ windowMs = 60000, max = 30, message = 'Too many requests. Please wait a moment.' } = {}) {
+  const buckets = new Map();
+  return (req, res, next) => {
+    const key = req.ip || req.socket?.remoteAddress || 'unknown';
+    const now = Date.now();
+    const entry = buckets.get(key);
+    if (!entry || now > entry.resetAt) {
+      buckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    entry.count += 1;
+    if (entry.count > max) {
+      res.setHeader('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+      return res.status(429).json({ error: message });
+    }
+    next();
+  };
+}
+
+// Verify an owner/manager PIN for sensitive overrides (voids, large discounts, role elevation)
+export function verifyManagerPin(restaurantId, pin) {
+  if (!pin) return null;
+  const managers = db
+    .prepare("SELECT * FROM users WHERE restaurant_id = ? AND role IN ('owner', 'manager') AND active = 1")
+    .all(restaurantId);
+  for (const m of managers) {
+    if (verifyPin(pin, m.pin)) return m;
+  }
+  return null;
+}
+
+// Deterministic offline-verifiable package licence key check (HMAC-SHA256)
+export function verifyLicenceKey(restaurantId, plan, key) {
+  if (!key || !['starter', 'growth', 'pro'].includes(plan)) return false;
+  const master = process.env.LICENCE_SECRET || SECRET;
+  const cleanKey = String(key).trim().toUpperCase();
+  const digest = crypto
+    .createHmac('sha256', master)
+    .update(`tableflow:${restaurantId}:${plan}`)
+    .digest('hex')
+    .slice(0, 16)
+    .toUpperCase();
+  const expected = `TF-${plan.toUpperCase().slice(0, 3)}-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
+  const a = Buffer.from(cleanKey);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }

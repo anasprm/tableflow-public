@@ -108,7 +108,7 @@ export default function RevenueAnalytics() {
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="tf-card p-4">
-          <p className="text-xs text-zinc-500">Net Revenue ({formatMonthLabel(month)})</p>
+          <p className="text-xs text-zinc-600">Net Sales ({formatMonthLabel(month)})</p>
           <p className="font-mono-num mt-1.5 text-2xl font-bold text-zinc-950">{formatMoney(kpis.netRevenue, sym)}</p>
           <p className={`mt-1.5 inline-flex items-center gap-1 text-xs font-medium ${positiveGrowth ? 'text-emerald-700' : 'text-red-600'}`}>
             {positiveGrowth ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
@@ -146,16 +146,17 @@ export default function RevenueAnalytics() {
       </div>
 
       {/* Secondary metrics */}
-      <div className="tf-card grid grid-cols-2 divide-y divide-zinc-100 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+      <div className="tf-card grid grid-cols-2 divide-y divide-zinc-100 sm:grid-cols-6 sm:divide-x sm:divide-y-0">
         {[
           ['Gross Sales', formatMoney(kpis.grossSales, sym), 'text-zinc-900'],
-          ['Discounts', `-${formatMoney(kpis.discounts, sym)}`, 'text-red-600'],
-          [`${restaurant?.tax_label || 'Tax'} Collected`, formatMoney(kpis.taxCollected, sym), 'text-zinc-900'],
+          ['Discounts', `-${formatMoney(kpis.discounts, sym)}`, 'text-red-700'],
+          [`${restaurant?.tax_label || 'GST'} Liability`, formatMoney(kpis.taxCollected, sym), 'text-zinc-900'],
+          ['Service Charge', formatMoney(kpis.serviceCharges || 0, sym), 'text-zinc-900'],
           ['Delivery Fees', formatMoney(kpis.deliveryFees, sym), 'text-zinc-900'],
-          ['Voided / Refunded', `${kpis.refundedCount} (${formatMoney(kpis.refundedAmount, sym)})`, 'text-zinc-500'],
+          ['Voided / Refunded', `${kpis.refundedCount} (${formatMoney(kpis.refundedAmount, sym)})`, 'text-zinc-600'],
         ].map(([label, val, cls]) => (
           <div key={label} className="px-4 py-3">
-            <p className="text-[11px] text-zinc-500">{label}</p>
+            <p className="text-xs text-zinc-600">{label}</p>
             <p className={`font-mono-num mt-0.5 text-xs font-semibold ${cls}`}>{val}</p>
           </div>
         ))}

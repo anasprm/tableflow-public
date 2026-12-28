@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Printer, Download, ExternalLink, QrCode, Smartphone } from 'lucide-react';
+import { Printer, Download, ExternalLink, QrCode, Smartphone, AlertTriangle, Lock } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, downloadDataUrl } from '../lib/qr.js';
+import { generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, downloadDataUrl, isLocalhostUrl } from '../lib/qr.js';
 import { planHasFeature } from '../lib/plans.js';
-import { Lock } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', restaurant }) {
   const [dataUrl, setDataUrl] = useState('');
@@ -47,9 +47,11 @@ export default function QRStudio() {
     apiFetch('/api/admin/tables').then((r) => setTables(r.tables || [])).catch(() => {});
   }, []);
 
-  const slug = restaurant?.slug || 'spice-ember';
+  const slug = restaurant?.slug || '';
   const hasDelivery = planHasFeature(restaurant?.plan, 'delivery');
   const hasTableQr = planHasFeature(restaurant?.plan, 'table_qr');
+  const menuSampleUrl = buildMenuUrl(slug);
+  const usingLocalhost = isLocalhostUrl(menuSampleUrl);
   const counterUpiUri = restaurant?.upi_id
     ? `upi://pay?pa=${encodeURIComponent(restaurant.upi_id)}&pn=${encodeURIComponent(restaurant.upi_name || restaurant.name)}&cu=INR`
     : '';
@@ -59,12 +61,34 @@ export default function QRStudio() {
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">QR Codes</h1>
-          <p className="text-xs text-zinc-500">Download or print table menu QRs, online delivery QR, and counter UPI QR</p>
+          <p className="text-xs text-zinc-600">Download or print table menu QRs, online delivery QR, and counter UPI QR</p>
         </div>
-        <button onClick={() => window.print()} className="tf-btn-dark px-3.5 py-2 text-xs">
+        <button
+          onClick={() => window.print()}
+          disabled={usingLocalhost}
+          title={usingLocalhost ? 'Set your LAN IP or Public QR URL in Settings before printing' : undefined}
+          className="tf-btn-dark px-3.5 py-2 text-xs disabled:opacity-45"
+        >
           <Printer className="h-3.5 w-3.5" /> Print All Cards
         </button>
       </div>
+
+      {usingLocalhost && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-semibold">QR codes currently point to localhost</p>
+              <p className="mt-0.5 text-amber-900">
+                Guests&apos; phones cannot open <code className="rounded bg-amber-100 px-1">{menuSampleUrl}</code>. Set your shop LAN address or Public Online QR URL in Settings before printing.
+              </p>
+            </div>
+          </div>
+          <Link to="/app/settings" className="tf-btn-secondary shrink-0 px-3 py-1.5 text-xs">
+            Open Settings
+          </Link>
+        </div>
+      )}
 
       <div>
         <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">

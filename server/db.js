@@ -127,7 +127,7 @@ export function initSchema() {
       discount_amount REAL DEFAULT 0,
       discount_label TEXT DEFAULT '',
       tax_amount REAL DEFAULT 0,
-      apply_service_charge INTEGER DEFAULT 1,
+      apply_service_charge INTEGER DEFAULT 0,
       service_charge REAL DEFAULT 0,
       delivery_fee REAL DEFAULT 0,
       tip_amount REAL DEFAULT 0,
@@ -314,16 +314,24 @@ export function round2(num) {
 
 export function generateInvoiceNo(restaurantId) {
   const now = new Date();
-  const ym = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const row = db.prepare('SELECT COUNT(*) as c FROM bills WHERE restaurant_id = ?').get(restaurantId);
-  const seq = String((row?.c || 0) + 1).padStart(4, '0');
-  return `INV-${ym}-${seq}`;
+  const ym = `${String(now.getUTCFullYear()).slice(-2)}${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  const prefix = `INV-${ym}-`;
+  const row = db
+    .prepare(
+      `SELECT MAX(CAST(substr(invoice_no, ${prefix.length + 1}) AS INTEGER)) as max_seq
+       FROM bills WHERE restaurant_id = ? AND invoice_no LIKE ?`
+    )
+    .get(restaurantId, `${prefix}%`);
+  const nextSeq = (Number(row?.max_seq) || 0) + 1;
+  return `${prefix}${String(nextSeq).padStart(4, '0')}`;
 }
 
 export function generateOrderNo(restaurantId) {
-  const row = db.prepare('SELECT COUNT(*) as c FROM orders WHERE restaurant_id = ?').get(restaurantId);
-  const seq = ((row?.c || 0) % 900) + 101;
-  return `KOT-${seq}`;
+  const row = db
+    .prepare("SELECT MAX(CAST(substr(order_no, 5) AS INTEGER)) as max_seq FROM orders WHERE restaurant_id = ? AND order_no LIKE 'KOT-%'")
+    .get(restaurantId);
+  const nextSeq = Math.max(100, Number(row?.max_seq) || 100) + 1;
+  return `KOT-${nextSeq}`;
 }
 
 export function recalculateBill(billId) {

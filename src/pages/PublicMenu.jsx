@@ -203,7 +203,7 @@ export default function PublicMenu() {
   }
 
   const { restaurant, table, activeBill, categories } = data;
-  const canTableOrder = restaurant.plan === 'growth' || restaurant.plan === 'pro';
+  const canTableOrder = Boolean(table) && (restaurant.plan === 'growth' || restaurant.plan === 'pro');
   const canDelivery = restaurant.plan === 'pro';
   const sym = restaurant.currency_symbol || '₹';
   const initials = restaurant.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();

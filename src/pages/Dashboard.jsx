@@ -112,18 +112,20 @@ export default function Dashboard() {
           </p>
         </div>
 
+        {hasKitchen && (
         <div className="tf-card p-4">
           <div className="flex items-center justify-between text-xs text-zinc-500">
             <span className="font-medium">Kitchen Queue</span>
             <ChefHat className="h-4 w-4 text-zinc-500" />
           </div>
           <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">{kitchenTotal}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-medium">
+          <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-medium">
             <span className="rounded-md bg-[#fbf3f0] px-2 py-0.5 text-[#b84323]">{data.kitchen.newCount || 0} new</span>
             <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-zinc-700">{data.kitchen.preparingCount || 0} cooking</span>
             <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-800">{data.kitchen.readyCount || 0} ready</span>
           </div>
         </div>
+        )}
 
         <div className="tf-card p-4">
           <div className="flex items-center justify-between text-xs text-zinc-500">
@@ -145,45 +147,61 @@ export default function Dashboard() {
 
       {/* Main Split */}
       <div className="grid gap-5 lg:grid-cols-12">
+        {hasRevenue ? (
         <div className="tf-card min-w-0 overflow-hidden p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-zinc-900">Last 7 Days Revenue</h2>
               <p className="text-xs text-zinc-500">Dine-in vs online delivery &amp; pickup</p>
             </div>
-            {hasRevenue && (
-              <Link to="/app/revenue" className="inline-flex items-center gap-1 text-xs font-semibold text-[#b84323] hover:underline">
-                Full report <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            )}
+            <Link to="/app/revenue" className="inline-flex items-center gap-1 text-xs font-semibold text-[#b84323] hover:underline">
+              Full report <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
           <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={data.dailyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e9e6de" vertical={false} />
-                <XAxis dataKey="day" tickFormatter={(d) => d?.slice(5)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={52} />
+                <XAxis dataKey="day" tickFormatter={(d) => d?.slice(5)} tick={{ fontSize: 12, fill: '#5b635e' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 12, fill: '#5b635e' }} axisLine={false} tickLine={false} width={56} />
                 <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
                 <Bar dataKey="dine_in" name="Dine-In" stackId="a" fill="#b84323" maxBarSize={38} isAnimationActive={false} />
-                <Bar dataKey="online" name="Delivery / Pickup" stackId="a" fill="#122019" maxBarSize={38} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                {hasDelivery && <Bar dataKey="online" name="Delivery / Pickup" stackId="a" fill="#122019" maxBarSize={38} radius={[3, 3, 0, 0]} isAnimationActive={false} />}
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-zinc-100 pt-4 text-center">
+          <div className={`mt-4 grid gap-3 border-t border-zinc-100 pt-4 text-center ${hasDelivery ? 'grid-cols-3' : 'grid-cols-1'}`}>
             <div>
-              <p className="text-[11px] text-zinc-500">Dine-In (Month)</p>
+              <p className="text-xs text-zinc-600">Dine-In (Month)</p>
               <p className="font-mono-num text-sm font-semibold text-[#b84323]">{formatMoneyCompact(data.month.dineIn, sym)}</p>
             </div>
-            <div>
-              <p className="text-[11px] text-zinc-500">Delivery (Month)</p>
-              <p className="font-mono-num text-sm font-semibold text-zinc-900">{formatMoneyCompact(data.month.delivery, sym)}</p>
-            </div>
-            <div>
-              <p className="text-[11px] text-zinc-500">Pickup (Month)</p>
-              <p className="font-mono-num text-sm font-semibold text-zinc-600">{formatMoneyCompact(data.month.pickup, sym)}</p>
-            </div>
+            {hasDelivery && (
+              <>
+                <div>
+                  <p className="text-xs text-zinc-600">Delivery (Month)</p>
+                  <p className="font-mono-num text-sm font-semibold text-zinc-900">{formatMoneyCompact(data.month.delivery, sym)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-zinc-600">Pickup (Month)</p>
+                  <p className="font-mono-num text-sm font-semibold text-zinc-700">{formatMoneyCompact(data.month.pickup, sym)}</p>
+                </div>
+              </>
+            )}
           </div>
         </div>
+        ) : (
+        <div className="tf-card flex flex-col justify-between p-5 lg:col-span-7">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900">Quick Actions</h2>
+            <p className="mt-1 text-xs text-zinc-600">Core digital menu, QR, and billing tools for your active package.</p>
+          </div>
+          <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+            <Link to="/app/tables" className="tf-btn-dark px-3 py-2.5 text-xs">Open Billing</Link>
+            <Link to="/app/menu" className="tf-btn-secondary px-3 py-2.5 text-xs">Edit Menu</Link>
+            <Link to="/app/qr-studio" className="tf-btn-secondary px-3 py-2.5 text-xs">Print QR Codes</Link>
+          </div>
+        </div>
+        )}
 
         <div className="space-y-5 lg:col-span-5">
           <div className="tf-card p-5">
@@ -238,9 +256,15 @@ export default function Dashboard() {
       <div className="tf-card overflow-hidden">
         <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
           <h2 className="text-sm font-semibold text-zinc-900">Recent Orders</h2>
-          <Link to="/app/kitchen" className="text-xs font-semibold text-[#b84323] hover:underline">
-            Open kitchen →
-          </Link>
+          {hasKitchen ? (
+            <Link to="/app/kitchen" className="text-xs font-semibold text-[#b84323] hover:underline">
+              Open kitchen →
+            </Link>
+          ) : (
+            <Link to="/app/billing" className="text-xs font-semibold text-[#b84323] hover:underline">
+              View bills →
+            </Link>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">

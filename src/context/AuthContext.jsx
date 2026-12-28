@@ -66,10 +66,10 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const switchRole = async (role) => {
+  const switchRole = async (role, pin) => {
     const data = await apiFetch('/api/auth/switch-role', {
       method: 'POST',
-      body: { role },
+      body: { role, ...(pin ? { pin } : {}) },
     });
     setToken(data.token);
     setUser(data.user);

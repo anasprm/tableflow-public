@@ -552,7 +552,9 @@ export default function PublicDelivery() {
                 {channel === 'delivery' && (
                   <div className="flex justify-between text-zinc-600">
                     <span>Delivery fee</span>
-                    <span className="font-mono-num">{deliveryFee === 0 ? 'Free' : formatMoney(deliveryFee, sym)}</span>
+                    <span className="font-mono-num">
+                      {cart.length === 0 ? '—' : deliveryFee === 0 ? 'Free' : formatMoney(deliveryFee, sym)}
+                    </span>
                   </div>
                 )}
                 <div className="flex justify-between border-t border-zinc-200 pt-2.5 text-sm font-bold text-zinc-950">

@@ -1,8 +1,9 @@
 import express from 'express';
 import { db } from '../db.js';
-import { hashPassword, verifyPassword, signToken, sanitizeUser, requireAuth } from '../auth.js';
+import { hashPassword, verifyPassword, hashPin, verifyPin, signToken, sanitizeUser, requireAuth, rateLimit } from '../auth.js';
 
 const router = express.Router();
+const authLimiter = rateLimit({ windowMs: 60000, max: 20, message: 'Too many sign-in attempts. Please wait a minute.' });
 
 function slugify(text) {
   return String(text || 'restaurant')
@@ -13,7 +14,7 @@ function slugify(text) {
 }
 
 // POST /api/auth/login
-router.post('/login', (req, res) => {
+router.post('/login', authLimiter, (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required' });
@@ -27,10 +28,12 @@ router.post('/login', (req, res) => {
   res.json({ token, user: sanitizeUser(user), restaurant });
 });
 
-// POST /api/auth/demo — Instant demo access for Spice & Ember Bistro
-router.post('/demo', (req, res) => {
+// POST /api/auth/demo — Instant demo access
+router.post('/demo', authLimiter, (req, res) => {
   const role = req.body?.role || 'owner';
-  const restaurant = db.prepare("SELECT * FROM restaurants WHERE slug = 'spice-ember'").get() || db.prepare('SELECT * FROM restaurants ORDER BY id ASC LIMIT 1').get();
+  const restaurant =
+    db.prepare("SELECT * FROM restaurants WHERE slug = 'harbour-road-kitchen' OR slug = 'spice-ember' ORDER BY id ASC LIMIT 1").get() ||
+    db.prepare('SELECT * FROM restaurants ORDER BY id ASC LIMIT 1').get();
   if (!restaurant) {
     return res.status(404).json({ error: 'No demo workspace found' });
   }
@@ -42,7 +45,7 @@ router.post('/demo', (req, res) => {
 });
 
 // POST /api/auth/register — SaaS workspace signup
-router.post('/register', (req, res) => {
+router.post('/register', authLimiter, (req, res) => {
   const { restaurantName, ownerName, email, password, cuisine, currencySymbol, upiId, phone, plan } = req.body || {};
   const validPlan = ['starter', 'growth', 'pro'].includes(plan) ? plan : 'starter';
   if (!restaurantName || !ownerName || !email || !password) {
@@ -96,8 +99,8 @@ router.post('/register', (req, res) => {
 
   const userRes = db.prepare(`
     INSERT INTO users (restaurant_id, name, email, password_hash, role, pin)
-    VALUES (?, ?, ?, ?, 'owner', '1111')
-  `).run(rid, ownerName.trim(), email.trim().toLowerCase(), hashPassword(password));
+    VALUES (?, ?, ?, ?, 'owner', ?)
+  `).run(rid, ownerName.trim(), email.trim().toLowerCase(), hashPassword(password), hashPin('1111'));
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userRes.lastInsertRowid));
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
@@ -111,14 +114,30 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ user: req.user, restaurant: req.restaurant });
 });
 
-// POST /api/auth/switch-role — Quick staff switch in demo/workspace
-router.post('/switch-role', requireAuth, (req, res) => {
-  const { role } = req.body || {};
+// POST /api/auth/switch-role — Protected staff switch (PIN required when switching to another/higher role)
+router.post('/switch-role', requireAuth, authLimiter, (req, res) => {
+  const { role, pin } = req.body || {};
+  const allowedRoles = ['owner', 'manager', 'kitchen', 'waiter', 'cashier'];
+  if (!allowedRoles.includes(role)) {
+    return res.status(400).json({ error: 'Invalid role' });
+  }
   const target = db
     .prepare('SELECT * FROM users WHERE restaurant_id = ? AND role = ? AND active = 1')
     .get(req.restaurant.id, role);
   if (!target) {
     return res.status(404).json({ error: 'No active staff member with that role' });
+  }
+  // Never allow privilege escalation without verifying the target user's PIN
+  if (req.user.role !== 'owner' && target.id !== req.user.id) {
+    if (!pin) {
+      return res.status(403).json({
+        error: 'Enter the target staff PIN to switch accounts.',
+        requiresPin: true,
+      });
+    }
+    if (!verifyPin(pin, target.pin)) {
+      return res.status(403).json({ error: 'Incorrect PIN.' });
+    }
   }
   const token = signToken({ userId: target.id, restaurantId: target.restaurant_id, role: target.role });
   res.json({ token, user: sanitizeUser(target), restaurant: req.restaurant });

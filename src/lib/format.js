@@ -23,7 +23,9 @@ export function formatMoneyCompact(amount, symbol = '₹') {
 
 export function parseSqlDate(str) {
   if (!str) return null;
-  const iso = str.includes('T') ? str : str.replace(' ', 'T') + (str.endsWith('Z') ? '' : '');
+  const s = String(str).trim();
+  const hasZone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(s);
+  const iso = s.includes('T') ? (hasZone ? s : `${s}Z`) : `${s.replace(' ', 'T')}Z`;
   const d = new Date(iso);
   return isNaN(d.getTime()) ? null : d;
 }
@@ -39,8 +41,13 @@ export function formatElapsed(sqlDateStr) {
   if (m < 1) return 'Just now';
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
-  const rem = m % 60;
-  return `${h}h ${rem}m`;
+  if (h < 24) {
+    const rem = m % 60;
+    return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
+  }
+  const d = Math.floor(h / 24);
+  const remH = h % 24;
+  return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
 }
 
 export function formatDateTime(sqlDateStr) {

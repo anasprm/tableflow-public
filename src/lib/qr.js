@@ -30,6 +30,16 @@ export function getAppBaseUrl() {
   return window.location.origin;
 }
 
+export function isLocalhostUrl(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  try {
+    const u = new URL(url);
+    return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '::1';
+  } catch {
+    return false;
+  }
+}
+
 export function buildMenuUrl(slug, tableCode = null) {
   const base = `${getAppBaseUrl()}/menu/${slug}`;
   return tableCode ? `${base}?table=${encodeURIComponent(tableCode)}` : base;
