@@ -1,0 +1,258 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Plus, Trash2, Edit3, X, ExternalLink } from 'lucide-react';
+import { apiFetch } from '../lib/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { formatMoney } from '../lib/format.js';
+import { DietaryDot } from '../components/Badges.jsx';
+import { buildMenuUrl } from '../lib/qr.js';
+import { planHasFeature } from '../lib/plans.js';
+
+export default function MenuManager() {
+  const { restaurant } = useAuth();
+  const sym = restaurant?.currency_symbol || '₹';
+  const hasInventory = planHasFeature(restaurant?.plan, 'inventory');
+  const [data, setData] = useState({ categories: [], items: [] });
+  const [catFilter, setCatFilter] = useState('all');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [newCatName, setNewCatName] = useState('');
+  const [form, setForm] = useState({
+    category_id: '', name: '', description: '', price: '', cost_price: '',
+    dietary: 'veg', is_spicy: false, is_bestseller: false, prep_minutes: 12, stock_count: '', image_url: '',
+  });
+
+  const load = useCallback(async () => {
+    const res = await apiFetch('/api/admin/menu');
+    setData(res);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({
+      category_id: data.categories[0]?.id || '', name: '', description: '', price: '', cost_price: '',
+      dietary: 'veg', is_spicy: false, is_bestseller: false, prep_minutes: 12, stock_count: '', image_url: '',
+    });
+    setModalOpen(true);
+  };
+
+  const openEdit = (it) => {
+    setEditing(it);
+    setForm({
+      category_id: it.category_id, name: it.name, description: it.description, price: it.price, cost_price: it.cost_price,
+      dietary: it.dietary, is_spicy: !!it.is_spicy, is_bestseller: !!it.is_bestseller, prep_minutes: it.prep_minutes,
+      stock_count: it.stock_count ?? '', image_url: it.image_url || '',
+    });
+    setModalOpen(true);
+  };
+
+  const saveItem = async (e) => {
+    e.preventDefault();
+    const payload = {
+      ...form,
+      price: Number(form.price),
+      cost_price: Number(form.cost_price || 0),
+      prep_minutes: Number(form.prep_minutes || 12),
+      stock_count: form.stock_count === '' ? null : Number(form.stock_count),
+    };
+    if (editing) await apiFetch(`/api/admin/menu/items/${editing.id}`, { method: 'PATCH', body: payload });
+    else await apiFetch('/api/admin/menu/items', { method: 'POST', body: payload });
+    setModalOpen(false);
+    load();
+  };
+
+  const toggleAvailable = async (it) => {
+    await apiFetch(`/api/admin/menu/items/${it.id}`, { method: 'PATCH', body: { is_available: it.is_available ? 0 : 1 } });
+    load();
+  };
+
+  const deleteItem = async (id) => {
+    if (!window.confirm('Delete this dish from your menu?')) return;
+    await apiFetch(`/api/admin/menu/items/${id}`, { method: 'DELETE' });
+    load();
+  };
+
+  const addCategory = async (e) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    await apiFetch('/api/admin/menu/categories', { method: 'POST', body: { name: newCatName } });
+    setNewCatName('');
+    load();
+  };
+
+  const visible = data.items.filter((i) => catFilter === 'all' || String(i.category_id) === String(catFilter));
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Menu</h1>
+          <p className="text-xs text-zinc-500">Categories, prices, margins, stock, and availability</p>
+        </div>
+        <div className="flex gap-2">
+          <a href={buildMenuUrl(restaurant?.slug || 'spice-ember')} target="_blank" rel="noreferrer" className="tf-btn-secondary px-3 py-2 text-xs">
+            Preview Menu <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+          <button onClick={openNew} className="tf-btn-primary px-3.5 py-2 text-xs"><Plus className="h-3.5 w-3.5" /> Add Dish</button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5">
+          <button onClick={() => setCatFilter('all')} className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium ${catFilter === 'all' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-500'}`}>
+            All ({data.items.length})
+          </button>
+          {data.categories.map((c) => (
+            <button key={c.id} onClick={() => setCatFilter(c.id)} className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium ${String(catFilter) === String(c.id) ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-500'}`}>
+              {c.name}
+            </button>
+          ))}
+        </div>
+        <form onSubmit={addCategory} className="ml-auto flex gap-1.5">
+          <input value={newCatName} onChange={(e) => setNewCatName(e.target.value)} placeholder="New category…" className="tf-input w-40 px-3 py-1.5 text-xs" />
+          <button type="submit" className="tf-btn-dark px-3 py-1.5 text-xs">Add</button>
+        </form>
+      </div>
+
+      <div className="tf-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-zinc-200 bg-[#faf9f6] text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+              <tr>
+                <th className="px-4 py-3">Dish</th>
+                <th className="px-4 py-3">Category</th>
+                <th className="px-4 py-3 text-right">Price</th>
+                {hasInventory && <th className="px-4 py-3 text-right">Cost / Margin</th>}
+                {hasInventory && <th className="px-4 py-3 text-center">Stock</th>}
+                <th className="px-4 py-3 text-center">Availability</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {visible.map((it) => {
+                const cat = data.categories.find((c) => c.id === it.category_id);
+                const margin = it.price > 0 ? Math.round(((it.price - (it.cost_price || 0)) / it.price) * 100) : 0;
+                return (
+                  <tr key={it.id} className="hover:bg-[#faf9f6]">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <img src={it.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=120&q=60'} alt={it.name} className="h-10 w-10 rounded-lg bg-[#efede7] object-cover" />
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <DietaryDot dietary={it.dietary} />
+                            <span className="font-semibold text-zinc-900">{it.name}</span>
+                          </div>
+                          <p className="line-clamp-1 max-w-xs text-[11px] text-zinc-400">{it.description}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-zinc-600">{cat?.name}</td>
+                    <td className="font-mono-num px-4 py-3 text-right font-semibold text-zinc-950">{formatMoney(it.price, sym)}</td>
+                    {hasInventory && (
+                      <td className="font-mono-num px-4 py-3 text-right text-zinc-500">
+                        {formatMoney(it.cost_price, sym)} <span className="ml-1 font-semibold text-emerald-700">{margin}%</span>
+                      </td>
+                    )}
+                    {hasInventory && (
+                      <td className="font-mono-num px-4 py-3 text-center">
+                        {it.stock_count === null || it.stock_count === undefined ? (
+                          <span className="text-zinc-400">Unlimited</span>
+                        ) : (
+                          <span className={it.stock_count <= 5 ? 'font-semibold text-amber-700' : 'text-zinc-700'}>{it.stock_count}</span>
+                        )}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-center">
+                      <button
+                        onClick={() => toggleAvailable(it)}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+                          it.is_available ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100' : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                        }`}
+                      >
+                        {it.is_available ? 'Available' : 'Sold Out'}
+                      </button>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex gap-1">
+                        <button onClick={() => openEdit(it)} className="rounded-md border border-[#e4e1d9] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50"><Edit3 className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => deleteItem(it.id)} className="rounded-md border border-transparent p-1.5 text-zinc-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setModalOpen(false)}>
+          <form onSubmit={saveItem} onClick={(e) => e.stopPropagation()} className="tf-card-elevated max-h-[90vh] w-full max-w-lg overflow-y-auto p-5">
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+              <h3 className="text-sm font-semibold text-zinc-900">{editing ? 'Edit Dish' : 'Add Dish'}</h3>
+              <button type="button" onClick={() => setModalOpen(false)}><X className="h-4 w-4 text-zinc-400" /></button>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+              <div className="col-span-2">
+                <label className="mb-1 block font-medium text-zinc-600">Name *</label>
+                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <div className="col-span-2">
+                <label className="mb-1 block font-medium text-zinc-600">Description</label>
+                <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-600">Category *</label>
+                <select required value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })} className="tf-input px-3 py-2 text-sm">
+                  {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-600">Dietary</label>
+                <select value={form.dietary} onChange={(e) => setForm({ ...form, dietary: e.target.value })} className="tf-input px-3 py-2 text-sm">
+                  <option value="veg">Veg</option>
+                  <option value="non_veg">Non-Veg</option>
+                  <option value="vegan">Vegan</option>
+                  <option value="egg">Egg</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-600">Price ({sym}) *</label>
+                <input required type="number" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-600">Cost ({sym})</label>
+                <input type="number" step="0.01" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-600">Prep Time (min)</label>
+                <input type="number" value={form.prep_minutes} onChange={(e) => setForm({ ...form, prep_minutes: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-600">Stock (blank = unlimited)</label>
+                <input type="number" value={form.stock_count} onChange={(e) => setForm({ ...form, stock_count: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <div className="col-span-2">
+                <label className="mb-1 block font-medium text-zinc-600">Image URL</label>
+                <input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} placeholder="https://…" className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <label className="flex items-center gap-2 font-medium text-zinc-700">
+                <input type="checkbox" checked={form.is_bestseller} onChange={(e) => setForm({ ...form, is_bestseller: e.target.checked })} className="accent-[#b84323]" /> Popular Tag
+              </label>
+              <label className="flex items-center gap-2 font-medium text-zinc-700">
+                <input type="checkbox" checked={form.is_spicy} onChange={(e) => setForm({ ...form, is_spicy: e.target.checked })} className="accent-[#b84323]" /> Spicy Tag
+              </label>
+            </div>
+            <button type="submit" className="tf-btn-primary mt-5 w-full py-2.5 text-sm">
+              {editing ? 'Save Changes' : 'Create Dish'}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

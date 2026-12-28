@@ -1,0 +1,51 @@
+import QRCode from 'qrcode';
+
+const QR_BASE_KEY = 'tableflow_public_qr_url';
+
+export async function generateQrDataUrl(text, options = {}) {
+  return QRCode.toDataURL(text, {
+    width: options.width || 360,
+    margin: options.margin ?? 2,
+    errorCorrectionLevel: 'M',
+    color: {
+      dark: options.dark || '#122019',
+      light: options.light || '#ffffff',
+    },
+  });
+}
+
+export function setPublicQrBaseUrl(url) {
+  const clean = String(url || '').trim().replace(/\/+$/, '');
+  try {
+    if (clean) localStorage.setItem(QR_BASE_KEY, clean);
+    else localStorage.removeItem(QR_BASE_KEY);
+  } catch {}
+}
+
+export function getAppBaseUrl() {
+  try {
+    const saved = localStorage.getItem(QR_BASE_KEY);
+    if (saved && /^https?:\/\//i.test(saved)) return saved;
+  } catch {}
+  return window.location.origin;
+}
+
+export function buildMenuUrl(slug, tableCode = null) {
+  const base = `${getAppBaseUrl()}/menu/${slug}`;
+  return tableCode ? `${base}?table=${encodeURIComponent(tableCode)}` : base;
+}
+
+export function buildDeliveryUrl(slug) {
+  return `${getAppBaseUrl()}/order/${slug}`;
+}
+
+export function buildPayUrl(billId) {
+  return `${getAppBaseUrl()}/pay/${billId}`;
+}
+
+export function downloadDataUrl(dataUrl, filename) {
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = filename;
+  a.click();
+}

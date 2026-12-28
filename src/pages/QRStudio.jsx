@@ -1,0 +1,112 @@
+import React, { useState, useEffect } from 'react';
+import { Printer, Download, ExternalLink, QrCode, Smartphone } from 'lucide-react';
+import { apiFetch } from '../lib/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, downloadDataUrl } from '../lib/qr.js';
+import { planHasFeature } from '../lib/plans.js';
+import { Lock } from 'lucide-react';
+
+function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', restaurant }) {
+  const [dataUrl, setDataUrl] = useState('');
+
+  useEffect(() => {
+    generateQrDataUrl(url, { width: 320, margin: 2 }).then(setDataUrl).catch(() => {});
+  }, [url]);
+
+  return (
+    <div className="print-break-inside-avoid tf-card flex flex-col items-center p-5 text-center">
+      <p className="text-xs font-semibold text-zinc-500">{restaurant?.name}</p>
+      <span className="mt-1.5 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: accent }}>
+        {badge}
+      </span>
+      <h3 className="font-mono-num mt-2 text-base font-bold text-zinc-950">{title}</h3>
+      <p className="text-[11px] text-zinc-500">{subtitle}</p>
+      <div className="my-3 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-2.5">
+        {dataUrl ? <img src={dataUrl} alt={title} className="h-36 w-36" /> : <div className="flex h-36 w-36 items-center justify-center text-xs text-zinc-400">QR…</div>}
+      </div>
+      <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-400">Scan to open</p>
+      <div className="no-print mt-3 flex w-full gap-1.5">
+        <button onClick={() => dataUrl && downloadDataUrl(dataUrl, filename)} className="tf-btn-secondary flex-1 py-1.5 text-[11px]">
+          <Download className="h-3 w-3" /> PNG
+        </button>
+        {url.startsWith('http') && (
+          <a href={url} target="_blank" rel="noreferrer" className="tf-btn-dark flex-1 py-1.5 text-[11px]">
+            <ExternalLink className="h-3 w-3" /> Open
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function QRStudio() {
+  const { restaurant } = useAuth();
+  const [tables, setTables] = useState([]);
+
+  useEffect(() => {
+    apiFetch('/api/admin/tables').then((r) => setTables(r.tables || [])).catch(() => {});
+  }, []);
+
+  const slug = restaurant?.slug || 'spice-ember';
+  const hasDelivery = planHasFeature(restaurant?.plan, 'delivery');
+  const hasTableQr = planHasFeature(restaurant?.plan, 'table_qr');
+  const counterUpiUri = restaurant?.upi_id
+    ? `upi://pay?pa=${encodeURIComponent(restaurant.upi_id)}&pn=${encodeURIComponent(restaurant.upi_name || restaurant.name)}&cu=INR`
+    : '';
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 p-4 lg:p-6">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-zinc-950">QR Codes</h1>
+          <p className="text-xs text-zinc-500">Download or print table menu QRs, online delivery QR, and counter UPI QR</p>
+        </div>
+        <button onClick={() => window.print()} className="tf-btn-dark px-3.5 py-2 text-xs">
+          <Printer className="h-3.5 w-3.5" /> Print All Cards
+        </button>
+      </div>
+
+      <div>
+        <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          <QrCode className="h-3.5 w-3.5" /> Storefront &amp; Counter
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <QrCard restaurant={restaurant} badge="Digital Menu" title="General Menu QR" subtitle="Browse-only menu" url={buildMenuUrl(slug)} filename={`${slug}-menu-qr.png`} accent="#b84323" />
+          {hasDelivery ? (
+            <QrCard restaurant={restaurant} badge="Delivery" title="Online Order QR" subtitle="Flyers, boxes & social" url={buildDeliveryUrl(slug)} filename={`${slug}-delivery-qr.png`} accent="#122019" />
+          ) : (
+            <div className="tf-card flex flex-col items-center justify-center p-6 text-center text-xs text-zinc-500">
+              <Lock className="mb-2 h-6 w-6 text-zinc-300" />
+              <p className="font-semibold text-zinc-700">Online Delivery QR</p>
+              <p className="mt-0.5">Included in Full Suite package</p>
+            </div>
+          )}
+          {counterUpiUri ? (
+            <QrCard restaurant={restaurant} badge="Counter Pay" title="UPI Quick-Pay" subtitle={restaurant.upi_id} url={counterUpiUri} filename={`${slug}-upi-qr.png`} accent="#166534" />
+          ) : (
+            <div className="tf-card flex flex-col items-center justify-center p-6 text-center text-xs text-zinc-500">
+              <Smartphone className="mb-2 h-7 w-7 text-zinc-300" /> Add your UPI ID in Settings for a counter payment QR.
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Table QR Cards ({tables.length})</h2>
+        {hasTableQr ? (
+          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+            {tables.map((t) => (
+              <QrCard key={t.id} restaurant={restaurant} badge={t.zone} title={`Table ${t.code}`} subtitle={t.name} url={buildMenuUrl(slug, t.code)} filename={`${slug}-table-${t.code}-qr.png`} accent="#122019" />
+            ))}
+          </div>
+        ) : (
+          <div className="tf-card flex flex-col items-center justify-center p-8 text-center text-xs text-zinc-500">
+            <Lock className="mb-2 h-6 w-6 text-zinc-300" />
+            <p className="font-semibold text-zinc-800">Per-table QR ordering cards</p>
+            <p className="mt-1">Upgrade to <strong>Table Orders</strong> or <strong>Full Suite</strong> to unlock table-specific QR ordering cards.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,474 @@
+import { DatabaseSync } from 'node:sqlite';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = path.join(__dirname, 'data');
+fs.mkdirSync(dataDir, { recursive: true });
+
+const dbPath = process.env.DB_PATH || path.join(dataDir, 'tableflow.sqlite');
+const backupDir = process.env.BACKUP_DIR || path.join(path.dirname(dbPath), 'backups');
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+fs.mkdirSync(backupDir, { recursive: true });
+export { dbPath, dataDir, backupDir };
+export const db = new DatabaseSync(dbPath);
+
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA foreign_keys = ON;');
+
+export function initSchema() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS restaurants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      tagline TEXT DEFAULT '',
+      cuisine TEXT DEFAULT 'Modern Dining',
+      address TEXT DEFAULT '',
+      phone TEXT DEFAULT '',
+      email TEXT DEFAULT '',
+      currency TEXT DEFAULT 'INR',
+      currency_symbol TEXT DEFAULT '₹',
+      tax_rate REAL DEFAULT 5,
+      tax_label TEXT DEFAULT 'GST',
+      split_tax INTEGER DEFAULT 1,
+      service_charge_rate REAL DEFAULT 0,
+      delivery_fee REAL DEFAULT 49,
+      free_delivery_min REAL DEFAULT 499,
+      upi_id TEXT DEFAULT '',
+      upi_name TEXT DEFAULT '',
+      accent_color TEXT DEFAULT '#c2410c',
+      monthly_target REAL DEFAULT 450000,
+      plan TEXT DEFAULT 'growth',
+      logo_emoji TEXT DEFAULT '',
+      accept_dine_in INTEGER DEFAULT 1,
+      accept_delivery INTEGER DEFAULT 1,
+      accept_pickup INTEGER DEFAULT 1,
+      open_hours TEXT DEFAULT '11:00 AM – 11:00 PM',
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'owner',
+      pin TEXT DEFAULT '1234',
+      active INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS dining_tables (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      zone TEXT DEFAULT 'Main Hall',
+      capacity INTEGER DEFAULT 4,
+      status TEXT DEFAULT 'available',
+      active_bill_id INTEGER,
+      current_guests INTEGER DEFAULT 0,
+      seated_at TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      UNIQUE(restaurant_id, code),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS menu_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      icon TEXT DEFAULT 'Utensils',
+      sort_order INTEGER DEFAULT 0,
+      active INTEGER DEFAULT 1,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS menu_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      category_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      price REAL NOT NULL,
+      cost_price REAL DEFAULT 0,
+      image_url TEXT DEFAULT '',
+      dietary TEXT DEFAULT 'veg',
+      is_spicy INTEGER DEFAULT 0,
+      is_bestseller INTEGER DEFAULT 0,
+      is_available INTEGER DEFAULT 1,
+      prep_minutes INTEGER DEFAULT 12,
+      stock_count INTEGER,
+      modifiers_json TEXT DEFAULT '[]',
+      sort_order INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE,
+      FOREIGN KEY (category_id) REFERENCES menu_categories(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      invoice_no TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'dine_in',
+      table_id INTEGER,
+      customer_name TEXT DEFAULT 'Walk-in Guest',
+      customer_phone TEXT DEFAULT '',
+      customer_address TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      subtotal REAL DEFAULT 0,
+      discount_type TEXT DEFAULT 'flat',
+      discount_value REAL DEFAULT 0,
+      discount_amount REAL DEFAULT 0,
+      discount_label TEXT DEFAULT '',
+      tax_amount REAL DEFAULT 0,
+      apply_service_charge INTEGER DEFAULT 1,
+      service_charge REAL DEFAULT 0,
+      delivery_fee REAL DEFAULT 0,
+      tip_amount REAL DEFAULT 0,
+      total_amount REAL DEFAULT 0,
+      paid_amount REAL DEFAULT 0,
+      payment_method TEXT DEFAULT 'unpaid',
+      payment_ref TEXT DEFAULT '',
+      guest_count INTEGER DEFAULT 1,
+      notes TEXT DEFAULT '',
+      opened_at TEXT DEFAULT (datetime('now')),
+      closed_at TEXT,
+      bill_requested_at TEXT,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE,
+      FOREIGN KEY (table_id) REFERENCES dining_tables(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS bill_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bill_id INTEGER NOT NULL,
+      restaurant_id INTEGER NOT NULL,
+      amount REAL NOT NULL,
+      method TEXT NOT NULL,
+      reference TEXT DEFAULT '',
+      note TEXT DEFAULT '',
+      paid_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (bill_id) REFERENCES bills(id) ON DELETE CASCADE,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      order_no TEXT NOT NULL,
+      bill_id INTEGER NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'dine_in',
+      source TEXT NOT NULL DEFAULT 'pos',
+      table_id INTEGER,
+      customer_name TEXT DEFAULT 'Walk-in Guest',
+      customer_phone TEXT DEFAULT '',
+      customer_address TEXT DEFAULT '',
+      delivery_instructions TEXT DEFAULT '',
+      delivery_status TEXT,
+      kitchen_status TEXT NOT NULL DEFAULT 'new',
+      notes TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      ready_at TEXT,
+      served_at TEXT,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE,
+      FOREIGN KEY (bill_id) REFERENCES bills(id) ON DELETE CASCADE,
+      FOREIGN KEY (table_id) REFERENCES dining_tables(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL,
+      bill_id INTEGER NOT NULL,
+      restaurant_id INTEGER NOT NULL,
+      menu_item_id INTEGER,
+      name TEXT NOT NULL,
+      unit_price REAL NOT NULL,
+      cost_price REAL DEFAULT 0,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      modifiers_json TEXT DEFAULT '[]',
+      notes TEXT DEFAULT '',
+      item_status TEXT NOT NULL DEFAULT 'pending',
+      void_reason TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+      FOREIGN KEY (bill_id) REFERENCES bills(id) ON DELETE CASCADE,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      month TEXT NOT NULL,
+      expense_date TEXT NOT NULL,
+      category TEXT NOT NULL,
+      description TEXT NOT NULL,
+      amount REAL NOT NULL,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS promos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      code TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'percent',
+      value REAL NOT NULL,
+      min_order REAL DEFAULT 0,
+      max_discount REAL,
+      channel TEXT DEFAULT 'all',
+      usage_count INTEGER DEFAULT 0,
+      active INTEGER DEFAULT 1,
+      expires_at TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      UNIQUE(restaurant_id, code),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS alerts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      table_id INTEGER,
+      bill_id INTEGER,
+      type TEXT NOT NULL,
+      message TEXT NOT NULL,
+      resolved INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS customers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      email TEXT DEFAULT '',
+      address TEXT DEFAULT '',
+      order_count INTEGER DEFAULT 0,
+      total_spent REAL DEFAULT 0,
+      last_order_at TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      UNIQUE(restaurant_id, phone),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_orders_restaurant_status ON orders(restaurant_id, kitchen_status, created_at);
+    CREATE INDEX IF NOT EXISTS idx_bills_restaurant_date ON bills(restaurant_id, status, opened_at);
+    CREATE INDEX IF NOT EXISTS idx_order_items_bill ON order_items(bill_id);
+    CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
+    CREATE INDEX IF NOT EXISTS idx_expenses_restaurant_month ON expenses(restaurant_id, month);
+    CREATE INDEX IF NOT EXISTS idx_alerts_restaurant_resolved ON alerts(restaurant_id, resolved, created_at);
+
+    CREATE TABLE IF NOT EXISTS qr_sync_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      entity TEXT NOT NULL,
+      entity_id TEXT DEFAULT '',
+      payload_json TEXT NOT NULL,
+      status TEXT DEFAULT 'pending',
+      created_at TEXT DEFAULT (datetime('now')),
+      synced_at TEXT,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+  `);
+
+  // Safe additive migrations for existing offline databases
+  try { db.exec("ALTER TABLE restaurants ADD COLUMN public_qr_url TEXT DEFAULT '';"); } catch {}
+  try { db.exec("ALTER TABLE restaurants ADD COLUMN cloud_sync_endpoint TEXT DEFAULT '';"); } catch {}
+}
+
+export function createLocalBackup(label = 'auto') {
+  try {
+    if (!fs.existsSync(dbPath)) return null;
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const filename = `tableflow-${label}-${stamp}.sqlite`;
+    const dest = path.join(backupDir, filename);
+    // Use SQLite VACUUM INTO for a consistent snapshot even in WAL mode
+    const escaped = dest.replace(/'/g, "''");
+    db.exec(`VACUUM INTO '${escaped}';`);
+
+    // Retain most recent 14 backups
+    const files = fs
+      .readdirSync(backupDir)
+      .filter((f) => f.endsWith('.sqlite'))
+      .map((f) => ({ name: f, mtime: fs.statSync(path.join(backupDir, f)).mtimeMs }))
+      .sort((a, b) => b.mtime - a.mtime);
+    for (const old of files.slice(14)) {
+      try { fs.unlinkSync(path.join(backupDir, old.name)); } catch {}
+    }
+    return { filename, path: dest, sizeBytes: fs.statSync(dest).size };
+  } catch (err) {
+    console.error('Local backup failed:', err.message);
+    return null;
+  }
+}
+
+export function round2(num) {
+  return Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
+}
+
+export function generateInvoiceNo(restaurantId) {
+  const now = new Date();
+  const ym = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const row = db.prepare('SELECT COUNT(*) as c FROM bills WHERE restaurant_id = ?').get(restaurantId);
+  const seq = String((row?.c || 0) + 1).padStart(4, '0');
+  return `INV-${ym}-${seq}`;
+}
+
+export function generateOrderNo(restaurantId) {
+  const row = db.prepare('SELECT COUNT(*) as c FROM orders WHERE restaurant_id = ?').get(restaurantId);
+  const seq = ((row?.c || 0) % 900) + 101;
+  return `KOT-${seq}`;
+}
+
+export function recalculateBill(billId) {
+  const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(billId);
+  if (!bill) return null;
+
+  const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(bill.restaurant_id);
+  const items = db
+    .prepare("SELECT * FROM order_items WHERE bill_id = ? AND item_status != 'voided'")
+    .all(billId);
+
+  let subtotal = 0;
+  for (const item of items) {
+    let modTotal = 0;
+    try {
+      const mods = JSON.parse(item.modifiers_json || '[]');
+      for (const m of mods) modTotal += Number(m.price || 0);
+    } catch {}
+    subtotal += (Number(item.unit_price) + modTotal) * Number(item.quantity);
+  }
+  subtotal = round2(subtotal);
+
+  let discountAmount = 0;
+  if (bill.discount_type === 'percent' && bill.discount_value > 0) {
+    discountAmount = round2(subtotal * (Math.min(100, Number(bill.discount_value)) / 100));
+  } else if (bill.discount_value > 0) {
+    discountAmount = round2(Math.min(subtotal, Number(bill.discount_value)));
+  }
+
+  const taxable = Math.max(0, round2(subtotal - discountAmount));
+  const taxRate = Number(restaurant?.tax_rate ?? 0);
+  const taxAmount = round2(taxable * (taxRate / 100));
+
+  let serviceCharge = 0;
+  if (bill.channel === 'dine_in' && bill.apply_service_charge && Number(restaurant?.service_charge_rate || 0) > 0) {
+    serviceCharge = round2(taxable * (Number(restaurant.service_charge_rate) / 100));
+  }
+
+  const deliveryFee = bill.channel === 'delivery' ? round2(bill.delivery_fee || 0) : 0;
+  const tipAmount = round2(bill.tip_amount || 0);
+  const totalAmount = round2(taxable + taxAmount + serviceCharge + deliveryFee + tipAmount);
+
+  const paidRow = db.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM bill_payments WHERE bill_id = ?').get(billId);
+  const paidAmount = round2(paidRow?.total || 0);
+
+  db.prepare(`
+    UPDATE bills
+    SET subtotal = ?, discount_amount = ?, tax_amount = ?, service_charge = ?,
+        delivery_fee = ?, total_amount = ?, paid_amount = ?
+    WHERE id = ?
+  `).run(subtotal, discountAmount, taxAmount, serviceCharge, deliveryFee, totalAmount, paidAmount, billId);
+
+  return db.prepare('SELECT * FROM bills WHERE id = ?').get(billId);
+}
+
+export function buildUpiUri(restaurant, bill, overrideAmount = null) {
+  const upiId = restaurant?.upi_id?.trim();
+  if (!upiId) return null;
+  const amount = round2(overrideAmount ?? Math.max(0, Number(bill.total_amount) - Number(bill.paid_amount)));
+  const params = new URLSearchParams({
+    pa: upiId,
+    pn: restaurant.upi_name || restaurant.name,
+    tn: `Bill ${bill.invoice_no}`,
+    cu: restaurant.currency === 'INR' ? 'INR' : 'INR',
+  });
+  if (amount > 0) {
+    params.set('am', amount.toFixed(2));
+  }
+  return `upi://pay?${params.toString()}`;
+}
+
+export function upsertCustomer(restaurantId, { name, phone, email = '', address = '', spent = 0 }) {
+  if (!phone || !String(phone).trim()) return;
+  const cleanPhone = String(phone).trim();
+  const existing = db
+    .prepare('SELECT * FROM customers WHERE restaurant_id = ? AND phone = ?')
+    .get(restaurantId, cleanPhone);
+  if (existing) {
+    db.prepare(`
+      UPDATE customers
+      SET name = COALESCE(NULLIF(?, ''), name),
+          email = COALESCE(NULLIF(?, ''), email),
+          address = COALESCE(NULLIF(?, ''), address),
+          order_count = order_count + 1,
+          total_spent = total_spent + ?,
+          last_order_at = datetime('now')
+      WHERE id = ?
+    `).run(name || '', email || '', address || '', round2(spent), existing.id);
+  } else {
+    db.prepare(`
+      INSERT INTO customers (restaurant_id, name, phone, email, address, order_count, total_spent, last_order_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?, datetime('now'))
+    `).run(restaurantId, name || 'Guest', cleanPhone, email || '', address || '', round2(spent));
+  }
+}
+
+export function getFullBill(billId, restaurantId = null) {
+  const bill = restaurantId
+    ? db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(billId, restaurantId)
+    : db.prepare('SELECT * FROM bills WHERE id = ?').get(billId);
+  if (!bill) return null;
+
+  const table = bill.table_id
+    ? db.prepare('SELECT id, code, name, zone, capacity, status FROM dining_tables WHERE id = ?').get(bill.table_id)
+    : null;
+
+  const items = db
+    .prepare(`
+      SELECT oi.*, o.order_no, o.source, o.kitchen_status, o.created_at as ordered_at
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      WHERE oi.bill_id = ?
+      ORDER BY oi.id ASC
+    `)
+    .all(billId)
+    .map((item) => ({
+      ...item,
+      modifiers: (() => {
+        try {
+          return JSON.parse(item.modifiers_json || '[]');
+        } catch {
+          return [];
+        }
+      })(),
+    }));
+
+  const orders = db
+    .prepare('SELECT * FROM orders WHERE bill_id = ? ORDER BY id DESC')
+    .all(billId);
+
+  const payments = db
+    .prepare('SELECT * FROM bill_payments WHERE bill_id = ? ORDER BY paid_at DESC')
+    .all(billId);
+
+  const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(bill.restaurant_id);
+  const balanceDue = round2(Math.max(0, Number(bill.total_amount) - Number(bill.paid_amount)));
+  const upiUri = buildUpiUri(restaurant, bill, balanceDue > 0 ? balanceDue : Number(bill.total_amount));
+
+  return {
+    ...bill,
+    table,
+    items,
+    orders,
+    payments,
+    balance_due: balanceDue,
+    upi_uri: upiUri,
+  };
+}

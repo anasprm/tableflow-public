@@ -1,0 +1,150 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Bike, ShoppingBag, Phone, MapPin, ExternalLink, QrCode, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { apiFetch } from '../lib/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useRealtime } from '../context/RealtimeContext.jsx';
+import { formatMoney, formatElapsed } from '../lib/format.js';
+import { StatusPill } from '../components/Badges.jsx';
+import { buildDeliveryUrl } from '../lib/qr.js';
+import QRModal from '../components/QRModal.jsx';
+
+const STAGES = [
+  { key: 'pending', label: 'New', next: 'preparing', nextLabel: 'Start Prep' },
+  { key: 'preparing', label: 'Preparing', next: 'ready', nextLabel: 'Mark Ready' },
+  { key: 'ready', label: 'Ready', next: 'out_for_delivery', nextLabel: 'Dispatch' },
+  { key: 'out_for_delivery', label: 'Out for Delivery', next: 'delivered', nextLabel: 'Delivered' },
+  { key: 'delivered', label: 'Completed', next: null, nextLabel: '' },
+];
+
+export default function DeliveryHub() {
+  const { restaurant } = useAuth();
+  const { subscribe } = useRealtime();
+  const sym = restaurant?.currency_symbol || '₹';
+  const [orders, setOrders] = useState([]);
+  const [qrBill, setQrBill] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/admin/orders?scope=delivery');
+      setOrders(res.orders || []);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    load();
+    return subscribe((evt) => {
+      if (['order_created', 'order_updated', 'bill_paid'].includes(evt.type)) load();
+    });
+  }, [load, subscribe]);
+
+  const moveStage = async (order, nextStatus) => {
+    const finalStatus = order.channel === 'pickup' && nextStatus === 'out_for_delivery' ? 'delivered' : nextStatus;
+    await apiFetch(`/api/admin/orders/${order.id}/status`, { method: 'PATCH', body: { delivery_status: finalStatus } });
+    load();
+  };
+
+  const openPaymentQr = async (billId) => {
+    const res = await apiFetch(`/api/admin/bills/${billId}`);
+    setQrBill(res.bill);
+  };
+
+  const markPaid = async (amt, method) => {
+    if (!qrBill) return;
+    await apiFetch(`/api/admin/bills/${qrBill.id}/pay`, { method: 'POST', body: { amount: amt, method } });
+    setQrBill(null);
+    load();
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Delivery &amp; Pickup</h1>
+          <p className="text-xs text-zinc-500">Order dispatch board synced with the kitchen</p>
+        </div>
+        <a href={buildDeliveryUrl(restaurant?.slug || 'spice-ember')} target="_blank" rel="noreferrer" className="tf-btn-primary px-3.5 py-2 text-xs">
+          <Bike className="h-3.5 w-3.5" /> Open Storefront <ExternalLink className="h-3 w-3" />
+        </a>
+      </div>
+
+      <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-5">
+        {STAGES.map((stage) => {
+          const list = orders.filter((o) => (o.delivery_status || 'pending') === stage.key);
+          return (
+            <div key={stage.key} className="flex min-h-[300px] flex-col rounded-xl border border-[#e4e1d9] bg-[#efede7]/70 p-2.5">
+              <div className="mb-2.5 flex items-center justify-between px-1.5 pt-0.5">
+                <span className="text-xs font-semibold text-zinc-800">{stage.label}</span>
+                <span className="font-mono-num rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-zinc-600">
+                  {list.length}
+                </span>
+              </div>
+              <div className="space-y-2.5">
+                {list.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-[#cfcac0] py-8 text-center text-[11px] text-zinc-400">
+                    None
+                  </div>
+                ) : (
+                  list.map((o) => (
+                    <div key={o.id} className="tf-card p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono-num text-xs font-bold text-zinc-900">{o.order_no}</span>
+                        <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium capitalize text-zinc-600">
+                          {o.channel === 'pickup' ? <ShoppingBag className="h-2.5 w-2.5" /> : <Bike className="h-2.5 w-2.5" />}
+                          {o.channel}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs font-semibold text-zinc-900">{o.customer_name}</p>
+                      {o.customer_phone && (
+                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-zinc-500">
+                          <Phone className="h-3 w-3" /> {o.customer_phone}
+                        </p>
+                      )}
+                      {o.customer_address && (
+                        <p className="mt-0.5 flex items-start gap-1 text-[11px] text-zinc-500">
+                          <MapPin className="mt-0.5 h-3 w-3 shrink-0" /> <span className="line-clamp-2">{o.customer_address}</span>
+                        </p>
+                      )}
+
+                      <div className="mt-2 space-y-0.5 border-t border-zinc-100 pt-2 text-[11px] text-zinc-600">
+                        {(o.items || []).slice(0, 4).map((it) => (
+                          <div key={it.id} className="truncate">{it.quantity}× {it.name}</div>
+                        ))}
+                        {(o.items || []).length > 4 && <div className="text-zinc-400">+{o.items.length - 4} more</div>}
+                      </div>
+
+                      <div className="mt-2.5 flex items-center justify-between border-t border-zinc-100 pt-2">
+                        <span className="font-mono-num text-xs font-semibold text-zinc-950">{formatMoney(o.total_amount, sym)}</span>
+                        <StatusPill status={o.bill_status} />
+                      </div>
+                      <p className="mt-1 text-[10px] text-zinc-400">{formatElapsed(o.created_at)}</p>
+
+                      <div className="mt-2.5 flex gap-1.5">
+                        {o.bill_status !== 'paid' && (
+                          <button onClick={() => openPaymentQr(o.bill_id)} title="Payment QR" className="tf-btn-secondary px-2 py-1.5">
+                            <QrCode className="h-3.5 w-3.5 text-[#b84323]" />
+                          </button>
+                        )}
+                        {stage.next ? (
+                          <button onClick={() => moveStage(o, stage.next)} className="tf-btn-dark flex-1 py-1.5 text-[11px]">
+                            {o.channel === 'pickup' && stage.key === 'ready' ? 'Handed Over' : stage.nextLabel}
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                        ) : (
+                          <span className="flex flex-1 items-center justify-center gap-1 text-[11px] font-medium text-emerald-700">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <QRModal open={!!qrBill} onClose={() => setQrBill(null)} mode="payment" restaurant={restaurant} bill={qrBill} onMarkPaid={markPaid} />
+    </div>
+  );
+}

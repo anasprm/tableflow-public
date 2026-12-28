@@ -1,0 +1,276 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  TrendingUp,
+  ChefHat,
+  UtensilsCrossed,
+  Bike,
+  QrCode,
+  ReceiptText,
+  ArrowRight,
+  AlertTriangle,
+  Bell,
+} from 'lucide-react';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
+import { apiFetch } from '../lib/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useRealtime } from '../context/RealtimeContext.jsx';
+import { formatMoney, formatMoneyCompact, formatElapsed } from '../lib/format.js';
+import { ChannelBadge, StatusPill } from '../components/Badges.jsx';
+import { getPlan, planHasFeature } from '../lib/plans.js';
+import { LoadingRows } from '../components/ui.jsx';
+
+export default function Dashboard() {
+  const { restaurant } = useAuth();
+  const { subscribe } = useRealtime();
+  const [data, setData] = useState(null);
+  const sym = restaurant?.currency_symbol || '₹';
+
+  const load = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/admin/dashboard');
+      setData(res);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    load();
+    return subscribe(() => load());
+  }, [load, subscribe]);
+
+  if (!data) {
+    return <LoadingRows count={4} />;
+  }
+
+  const targetPct = Math.min(100, Math.round((data.month.revenue / Math.max(1, data.month.target)) * 100));
+  const kitchenTotal = (data.kitchen.newCount || 0) + (data.kitchen.preparingCount || 0) + (data.kitchen.readyCount || 0);
+  const currentPlan = getPlan(restaurant?.plan);
+  const hasKitchen = planHasFeature(restaurant?.plan, 'kitchen');
+  const hasRevenue = planHasFeature(restaurant?.plan, 'revenue');
+  const hasDelivery = planHasFeature(restaurant?.plan, 'delivery');
+  const hasInventory = planHasFeature(restaurant?.plan, 'inventory');
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      {/* Header actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-zinc-950">{restaurant?.name}</h1>
+            <span className="rounded-md border border-[#e4e1d9] bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-600">
+              {currentPlan.name}
+            </span>
+          </div>
+          <p className="text-xs text-zinc-500">Daily shift summary, active orders, and alerts</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/app/tables" className="tf-btn-primary px-3.5 py-2 text-xs">
+            <UtensilsCrossed className="h-3.5 w-3.5" /> Tables &amp; POS
+          </Link>
+          {hasKitchen && (
+            <Link to="/app/kitchen" className="tf-btn-dark px-3.5 py-2 text-xs">
+              <ChefHat className="h-3.5 w-3.5" /> Kitchen Display
+            </Link>
+          )}
+          <Link to="/app/qr-studio" className="tf-btn-secondary px-3.5 py-2 text-xs">
+            <QrCode className="h-3.5 w-3.5 text-zinc-500" /> QR Codes
+          </Link>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="tf-card p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500">
+            <span className="font-medium">Month Revenue</span>
+            <TrendingUp className="h-4 w-4 text-emerald-700" />
+          </div>
+          <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">
+            {formatMoneyCompact(data.month.revenue, sym)}
+          </p>
+          <div className="mt-3">
+            <div className="mb-1 flex justify-between text-[11px] text-zinc-500">
+              <span>{targetPct}% of target</span>
+              <span className="font-mono-num">{formatMoneyCompact(data.month.target, sym)}</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-zinc-100">
+              <div className="h-full rounded-full bg-[#b84323]" style={{ width: `${targetPct}%` }} />
+            </div>
+          </div>
+        </div>
+
+        <div className="tf-card p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500">
+            <span className="font-medium">Open Bills</span>
+            <ReceiptText className="h-4 w-4 text-[#b84323]" />
+          </div>
+          <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">
+            {formatMoney(data.openBills.pendingAmount, sym)}
+          </p>
+          <p className="mt-2 text-xs text-zinc-500">
+            <span className="font-semibold text-zinc-900">{data.openBills.count}</span> active · {data.tables.billing || 0} requesting bill
+          </p>
+        </div>
+
+        <div className="tf-card p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500">
+            <span className="font-medium">Kitchen Queue</span>
+            <ChefHat className="h-4 w-4 text-zinc-500" />
+          </div>
+          <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">{kitchenTotal}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-medium">
+            <span className="rounded-md bg-[#fbf3f0] px-2 py-0.5 text-[#b84323]">{data.kitchen.newCount || 0} new</span>
+            <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-zinc-700">{data.kitchen.preparingCount || 0} cooking</span>
+            <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-800">{data.kitchen.readyCount || 0} ready</span>
+          </div>
+        </div>
+
+        <div className="tf-card p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500">
+            <span className="font-medium">{hasDelivery ? 'Tables & Delivery' : 'Tables Occupied'}</span>
+            <Bike className="h-4 w-4 text-zinc-500" />
+          </div>
+          <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">
+            {(data.tables.occupied || 0) + (data.tables.billing || 0)}/{data.tables.total || 0}
+          </p>
+          <p className="mt-2 text-xs text-zinc-500">
+            {hasDelivery ? (
+              <>seated · <span className="font-semibold text-zinc-900">{data.deliveryActive}</span> active online</>
+            ) : (
+              <>{data.tables.available || 0} available</>
+            )}
+          </p>
+        </div>
+      </div>
+
+      {/* Main Split */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="tf-card min-w-0 overflow-hidden p-5 lg:col-span-7">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900">Last 7 Days Revenue</h2>
+              <p className="text-xs text-zinc-500">Dine-in vs online delivery &amp; pickup</p>
+            </div>
+            {hasRevenue && (
+              <Link to="/app/revenue" className="inline-flex items-center gap-1 text-xs font-semibold text-[#b84323] hover:underline">
+                Full report <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+          </div>
+          <div className="h-64 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <BarChart data={data.dailyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e9e6de" vertical={false} />
+                <XAxis dataKey="day" tickFormatter={(d) => d?.slice(5)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={52} />
+                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
+                <Bar dataKey="dine_in" name="Dine-In" stackId="a" fill="#b84323" maxBarSize={38} isAnimationActive={false} />
+                <Bar dataKey="online" name="Delivery / Pickup" stackId="a" fill="#122019" maxBarSize={38} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-zinc-100 pt-4 text-center">
+            <div>
+              <p className="text-[11px] text-zinc-500">Dine-In (Month)</p>
+              <p className="font-mono-num text-sm font-semibold text-[#b84323]">{formatMoneyCompact(data.month.dineIn, sym)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-zinc-500">Delivery (Month)</p>
+              <p className="font-mono-num text-sm font-semibold text-zinc-900">{formatMoneyCompact(data.month.delivery, sym)}</p>
+            </div>
+            <div>
+              <p className="text-[11px] text-zinc-500">Pickup (Month)</p>
+              <p className="font-mono-num text-sm font-semibold text-zinc-600">{formatMoneyCompact(data.month.pickup, sym)}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-5 lg:col-span-5">
+          <div className="tf-card p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
+                <Bell className="h-4 w-4 text-[#b84323]" /> Pending Alerts
+              </h2>
+              <span className="font-mono-num rounded-md bg-[#fbf3f0] px-2 py-0.5 text-[11px] font-semibold text-[#b84323]">
+                {data.alerts.length}
+              </span>
+            </div>
+            {data.alerts.length === 0 ? (
+              <p className="rounded-lg bg-[#f6f5f1] py-6 text-center text-xs text-zinc-500">No pending alerts.</p>
+            ) : (
+              <div className="space-y-2">
+                {data.alerts.slice(0, 5).map((a) => (
+                  <div key={a.id} className="flex items-start justify-between gap-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-zinc-900">{a.message}</p>
+                      <p className="mt-0.5 text-[10px] text-zinc-400">{formatElapsed(a.created_at)}</p>
+                    </div>
+                    <Link to="/app/tables" className="tf-btn-secondary shrink-0 px-2.5 py-1 text-[10px]">
+                      View
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {hasInventory && data.lowStock.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+              <h3 className="flex items-center gap-2 text-xs font-semibold text-amber-900">
+                <AlertTriangle className="h-4 w-4" /> Low Stock
+              </h3>
+              <div className="mt-2.5 space-y-1.5">
+                {data.lowStock.map((it) => (
+                  <div key={it.id} className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-zinc-800">{it.name}</span>
+                    <span className="font-mono-num rounded-md border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                      {it.stock_count} left
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Recent Orders */}
+      <div className="tf-card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-zinc-900">Recent Orders</h2>
+          <Link to="/app/kitchen" className="text-xs font-semibold text-[#b84323] hover:underline">
+            Open kitchen →
+          </Link>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-zinc-100 bg-[#faf9f6] text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+              <tr>
+                <th className="px-5 py-2.5">Order</th>
+                <th className="px-5 py-2.5">Channel</th>
+                <th className="px-5 py-2.5">Table / Guest</th>
+                <th className="px-5 py-2.5">Kitchen</th>
+                <th className="px-5 py-2.5">Bill</th>
+                <th className="px-5 py-2.5 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {data.recentOrders.map((o) => (
+                <tr key={o.id} className="hover:bg-[#faf9f6]">
+                  <td className="font-mono-num px-5 py-3 font-semibold text-zinc-900">{o.order_no}</td>
+                  <td className="px-5 py-3"><ChannelBadge channel={o.channel} source={o.source} /></td>
+                  <td className="px-5 py-3 font-medium text-zinc-700">
+                    {o.table_code ? `Table ${o.table_code} · ` : ''}{o.customer_name}
+                  </td>
+                  <td className="px-5 py-3"><StatusPill status={o.kitchen_status} /></td>
+                  <td className="px-5 py-3"><StatusPill status={o.bill_status} /></td>
+                  <td className="font-mono-num px-5 py-3 text-right font-semibold text-zinc-900">{formatMoney(o.total_amount, sym)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

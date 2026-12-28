@@ -1,0 +1,478 @@
+import express from 'express';
+import {
+  db,
+  generateInvoiceNo,
+  generateOrderNo,
+  recalculateBill,
+  round2,
+  getFullBill,
+  upsertCustomer,
+} from '../db.js';
+import { emitToRestaurant } from '../sse.js';
+
+const router = express.Router();
+
+function getPublicRestaurant(slug) {
+  return db
+    .prepare(`
+      SELECT id, name, slug, tagline, cuisine, address, phone, currency, currency_symbol,
+             tax_rate, tax_label, split_tax, service_charge_rate, delivery_fee, free_delivery_min,
+             upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
+             accept_dine_in, accept_delivery, accept_pickup, open_hours
+      FROM restaurants
+      WHERE slug = ?
+    `)
+    .get(slug);
+}
+
+// GET /api/public/restaurants — List public demo storefronts (for Landing page)
+router.get('/restaurants', (req, res) => {
+  const rows = db
+    .prepare('SELECT id, name, slug, tagline, cuisine, logo_emoji, currency_symbol FROM restaurants ORDER BY id ASC LIMIT 6')
+    .all();
+  res.json({ restaurants: rows });
+});
+
+// GET /api/public/:slug/menu — Full digital menu for QR scan & online ordering
+router.get('/:slug/menu', (req, res) => {
+  const restaurant = getPublicRestaurant(req.params.slug);
+  if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
+
+  const tableCode = req.query.table ? String(req.query.table).trim().toUpperCase() : null;
+  let table = null;
+  let activeBill = null;
+
+  if (tableCode) {
+    table = db
+      .prepare('SELECT id, code, name, zone, capacity, status, active_bill_id FROM dining_tables WHERE restaurant_id = ? AND UPPER(code) = ?')
+      .get(restaurant.id, tableCode);
+    if (table?.active_bill_id) {
+      activeBill = getFullBill(table.active_bill_id, restaurant.id);
+    }
+  }
+
+  const categories = db
+    .prepare('SELECT * FROM menu_categories WHERE restaurant_id = ? AND active = 1 ORDER BY sort_order ASC, id ASC')
+    .all(restaurant.id);
+
+  const items = db
+    .prepare('SELECT * FROM menu_items WHERE restaurant_id = ? ORDER BY sort_order ASC, id ASC')
+    .all(restaurant.id)
+    .map((it) => ({
+      ...it,
+      modifiers: (() => {
+        try {
+          return JSON.parse(it.modifiers_json || '[]');
+        } catch {
+          return [];
+        }
+      })(),
+    }));
+
+  const activePromos = db
+    .prepare('SELECT code, type, value, min_order, max_discount, channel FROM promos WHERE restaurant_id = ? AND active = 1')
+    .all(restaurant.id);
+
+  res.json({ restaurant, table, activeBill, categories, items, promos: activePromos });
+});
+
+// POST /api/public/:slug/validate-promo
+router.post('/:slug/validate-promo', (req, res) => {
+  const restaurant = getPublicRestaurant(req.params.slug);
+  if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
+  const { code, subtotal = 0, channel = 'delivery' } = req.body || {};
+  if (!code) return res.status(400).json({ error: 'Enter a promo code' });
+
+  const promo = db
+    .prepare('SELECT * FROM promos WHERE restaurant_id = ? AND UPPER(code) = UPPER(?) AND active = 1')
+    .get(restaurant.id, String(code).trim());
+  if (!promo) return res.status(404).json({ error: 'Promo code not found or inactive' });
+  if (promo.channel !== 'all' && promo.channel !== channel) {
+    return res.status(400).json({ error: `Promo is valid for ${promo.channel} orders only` });
+  }
+  if (Number(subtotal) < Number(promo.min_order || 0)) {
+    return res.status(400).json({
+      error: `Minimum order of ${restaurant.currency_symbol}${promo.min_order} required`,
+    });
+  }
+
+  let discount = promo.type === 'percent' ? (Number(subtotal) * Number(promo.value)) / 100 : Number(promo.value);
+  if (promo.max_discount) discount = Math.min(discount, Number(promo.max_discount));
+  discount = round2(Math.min(Number(subtotal), discount));
+
+  res.json({
+    promo: {
+      code: promo.code,
+      type: promo.type,
+      value: promo.value,
+      discountAmount: discount,
+      label: `${promo.code} (${promo.type === 'percent' ? `${promo.value}% off` : `${restaurant.currency_symbol}${promo.value} off`})`,
+    },
+  });
+});
+
+// POST /api/public/:slug/orders — Submit order from QR Digital Menu OR Online Delivery/Pickup
+router.post('/:slug/orders', (req, res) => {
+  const restaurant = getPublicRestaurant(req.params.slug);
+  if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
+
+  const {
+    channel = 'dine_in',
+    tableCode,
+    items = [],
+    customerName = '',
+    customerPhone = '',
+    customerAddress = '',
+    deliveryInstructions = '',
+    notes = '',
+    promoCode = '',
+    guestCount = 2,
+    paymentPreference = 'pay_later',
+  } = req.body || {};
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Your cart is empty' });
+  }
+  if (channel === 'dine_in' && restaurant.plan === 'starter') {
+    return res.status(403).json({ error: 'Table-based QR ordering requires the Table Orders or Full Suite package' });
+  }
+  if ((channel === 'delivery' || channel === 'pickup') && restaurant.plan !== 'pro') {
+    return res.status(403).json({ error: 'Online delivery and pickup require the Full Suite package' });
+  }
+  if (channel === 'delivery' && (!customerName.trim() || !customerPhone.trim() || !customerAddress.trim())) {
+    return res.status(400).json({ error: 'Name, phone, and delivery address are required' });
+  }
+  if (channel === 'pickup' && (!customerName.trim() || !customerPhone.trim())) {
+    return res.status(400).json({ error: 'Name and phone are required for pickup' });
+  }
+
+  let table = null;
+  if (channel === 'dine_in') {
+    if (!tableCode) {
+      return res.status(400).json({ error: 'Table code is required for dine-in QR orders' });
+    }
+    table = db
+      .prepare('SELECT * FROM dining_tables WHERE restaurant_id = ? AND UPPER(code) = UPPER(?)')
+      .get(restaurant.id, tableCode);
+    if (!table) {
+      return res.status(404).json({ error: `Table ${tableCode} not found` });
+    }
+  }
+
+  // Validate items & compute raw subtotal
+  const validatedItems = [];
+  let rawSubtotal = 0;
+  for (const cartItem of items) {
+    const dbItem = db
+      .prepare('SELECT * FROM menu_items WHERE id = ? AND restaurant_id = ?')
+      .get(cartItem.menuItemId, restaurant.id);
+    if (!dbItem || !dbItem.is_available) {
+      return res.status(400).json({ error: `${cartItem.name || 'Item'} is currently unavailable` });
+    }
+    const qty = Math.max(1, Math.min(50, Math.floor(Number(cartItem.quantity || 1))));
+    const selectedMods = Array.isArray(cartItem.modifiers) ? cartItem.modifiers : [];
+    const modSum = selectedMods.reduce((s, m) => s + Number(m.price || 0), 0);
+    rawSubtotal += (Number(dbItem.price) + modSum) * qty;
+    validatedItems.push({
+      dbItem,
+      qty,
+      modifiers: selectedMods,
+      notes: String(cartItem.notes || '').slice(0, 200),
+    });
+  }
+
+  // Reuse table's open bill if dine-in, otherwise create a brand new bill!
+  let billId = null;
+  let isNewBill = false;
+  if (channel === 'dine_in' && table.active_bill_id) {
+    const existingBill = db
+      .prepare("SELECT * FROM bills WHERE id = ? AND status IN ('open', 'pending_payment')")
+      .get(table.active_bill_id);
+    if (existingBill) {
+      billId = existingBill.id;
+    }
+  }
+
+  if (!billId) {
+    isNewBill = true;
+    const deliveryFee =
+      channel === 'delivery' && rawSubtotal < Number(restaurant.free_delivery_min || 0)
+        ? Number(restaurant.delivery_fee || 0)
+        : 0;
+    const invNo = generateInvoiceNo(restaurant.id);
+    const bRes = db
+      .prepare(`
+        INSERT INTO bills (
+          restaurant_id, invoice_no, channel, table_id, customer_name, customer_phone,
+          customer_address, status, delivery_fee, guest_count, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+      `)
+      .run(
+        restaurant.id,
+        invNo,
+        channel,
+        table?.id || null,
+        customerName.trim() || (table ? `Table ${table.code} Guest` : 'Online Guest'),
+        customerPhone.trim(),
+        customerAddress.trim(),
+        deliveryFee,
+        Number(guestCount) || 2,
+        notes.trim()
+      );
+    billId = Number(bRes.lastInsertRowid);
+  }
+
+  // Apply promo code if valid
+  if (promoCode) {
+    const promo = db
+      .prepare('SELECT * FROM promos WHERE restaurant_id = ? AND UPPER(code) = UPPER(?) AND active = 1')
+      .get(restaurant.id, promoCode.trim());
+    if (promo && rawSubtotal >= Number(promo.min_order || 0) && (promo.channel === 'all' || promo.channel === channel)) {
+      db.prepare(`
+        UPDATE bills SET discount_type = ?, discount_value = ?, discount_label = ? WHERE id = ?
+      `).run(
+        promo.type,
+        promo.value,
+        `${promo.code} (${promo.type === 'percent' ? `${promo.value}% off` : `${restaurant.currency_symbol}${promo.value} off`})`,
+        billId
+      );
+      db.prepare('UPDATE promos SET usage_count = usage_count + 1 WHERE id = ?').run(promo.id);
+    }
+  }
+
+  // Create order ticket for Kitchen Display System
+  const source =
+    channel === 'dine_in' ? 'qr_menu' : channel === 'delivery' ? 'online_delivery' : 'online_pickup';
+  const orderNo = generateOrderNo(restaurant.id);
+  const oRes = db
+    .prepare(`
+      INSERT INTO orders (
+        restaurant_id, order_no, bill_id, channel, source, table_id,
+        customer_name, customer_phone, customer_address, delivery_instructions,
+        delivery_status, kitchen_status, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
+    `)
+    .run(
+      restaurant.id,
+      orderNo,
+      billId,
+      channel,
+      source,
+      table?.id || null,
+      customerName.trim() || (table ? `Table ${table.code} Guest` : 'Online Guest'),
+      customerPhone.trim(),
+      customerAddress.trim(),
+      deliveryInstructions.trim(),
+      channel === 'dine_in' ? null : 'pending',
+      notes.trim()
+    );
+  const orderId = Number(oRes.lastInsertRowid);
+
+  // Insert order items attached directly to the running bill
+  const insertOi = db.prepare(`
+    INSERT INTO order_items (
+      order_id, bill_id, restaurant_id, menu_item_id, name, unit_price, cost_price,
+      quantity, modifiers_json, notes, item_status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+  `);
+  for (const v of validatedItems) {
+    insertOi.run(
+      orderId,
+      billId,
+      restaurant.id,
+      v.dbItem.id,
+      v.dbItem.name,
+      v.dbItem.price,
+      v.dbItem.cost_price || 0,
+      v.qty,
+      JSON.stringify(v.modifiers),
+      v.notes
+    );
+    // Decrement finite stock count if tracked
+    if (v.dbItem.stock_count !== null && v.dbItem.stock_count !== undefined) {
+      const nextStock = Math.max(0, Number(v.dbItem.stock_count) - v.qty);
+      db.prepare('UPDATE menu_items SET stock_count = ?, is_available = CASE WHEN ? = 0 THEN 0 ELSE is_available END WHERE id = ?').run(
+        nextStock,
+        nextStock,
+        v.dbItem.id
+      );
+      if (nextStock <= 3) {
+        db.prepare('INSERT INTO alerts (restaurant_id, type, message) VALUES (?, ?, ?)').run(
+          restaurant.id,
+          'low_stock',
+          nextStock === 0 ? `${v.dbItem.name} sold out (auto-hidden)` : `${v.dbItem.name} is running low (${nextStock} left)`
+        );
+      }
+    }
+  }
+
+  // Update dining table state
+  if (table) {
+    db.prepare(`
+      UPDATE dining_tables
+      SET status = CASE WHEN status = 'billing' THEN 'billing' ELSE 'occupied' END,
+          active_bill_id = ?,
+          current_guests = CASE WHEN ? = 1 THEN ? ELSE current_guests END,
+          seated_at = COALESCE(seated_at, datetime('now'))
+      WHERE id = ?
+    `).run(billId, isNewBill ? 1 : 0, Number(guestCount) || 2, table.id);
+  }
+
+  // Recalculate bill totals immediately
+  const updatedBill = recalculateBill(billId);
+
+  // Record customer CRM if phone given
+  if (customerPhone.trim()) {
+    upsertCustomer(restaurant.id, {
+      name: customerName.trim() || 'Guest',
+      phone: customerPhone.trim(),
+      address: customerAddress.trim(),
+      spent: rawSubtotal,
+    });
+  }
+
+  // Create live alert for kitchen / floor staff
+  const alertType = channel === 'dine_in' ? 'new_qr_order' : 'new_delivery';
+  const alertMsg =
+    channel === 'dine_in'
+      ? `New QR order ${orderNo} from Table ${table.code} (${validatedItems.reduce((s, v) => s + v.qty, 0)} items)`
+      : `New ${channel} order ${orderNo} from ${customerName.trim()} (${restaurant.currency_symbol}${updatedBill.total_amount})`;
+  db.prepare('INSERT INTO alerts (restaurant_id, table_id, bill_id, type, message) VALUES (?, ?, ?, ?, ?)').run(
+    restaurant.id,
+    table?.id || null,
+    billId,
+    alertType,
+    alertMsg
+  );
+
+  // If online customer chose pay_now, keep bill pending_payment
+  if (paymentPreference === 'pay_now' && channel !== 'dine_in') {
+    db.prepare("UPDATE bills SET status = 'pending_payment' WHERE id = ?").run(billId);
+  }
+
+  emitToRestaurant(restaurant.id, 'order_created', {
+    orderId,
+    orderNo,
+    billId,
+    channel,
+    source,
+    tableCode: table?.code || null,
+    message: alertMsg,
+  });
+
+  const fullBill = getFullBill(billId, restaurant.id);
+  res.status(201).json({
+    order: { id: orderId, order_no: orderNo, kitchen_status: 'new', channel, delivery_status: channel === 'dine_in' ? null : 'pending' },
+    bill: fullBill,
+  });
+});
+
+// POST /api/public/:slug/table/:tableCode/action — Call waiter or Request bill
+router.post('/:slug/table/:tableCode/action', (req, res) => {
+  const restaurant = getPublicRestaurant(req.params.slug);
+  if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
+
+  const table = db
+    .prepare('SELECT * FROM dining_tables WHERE restaurant_id = ? AND UPPER(code) = UPPER(?)')
+    .get(restaurant.id, req.params.tableCode);
+  if (!table) return res.status(404).json({ error: 'Table not found' });
+
+  const { action, note = '' } = req.body || {};
+  if (action === 'request_bill') {
+    if (table.active_bill_id) {
+      db.prepare("UPDATE bills SET status = 'pending_payment', bill_requested_at = datetime('now') WHERE id = ?").run(table.active_bill_id);
+      db.prepare("UPDATE dining_tables SET status = 'billing' WHERE id = ?").run(table.id);
+    }
+    const msg = `Table ${table.code} requested their bill${note ? ` — ${note}` : ''}`;
+    db.prepare('INSERT INTO alerts (restaurant_id, table_id, bill_id, type, message) VALUES (?, ?, ?, ?, ?)').run(
+      restaurant.id,
+      table.id,
+      table.active_bill_id || null,
+      'request_bill',
+      msg
+    );
+    emitToRestaurant(restaurant.id, 'alert_created', { type: 'request_bill', tableCode: table.code, billId: table.active_bill_id, message: msg });
+    return res.json({ ok: true, message: 'Bill requested! Staff will bring your QR payment code shortly.', billId: table.active_bill_id });
+  }
+
+  const msg = `Table ${table.code} called a waiter${note ? ` — ${note}` : ''}`;
+  db.prepare('INSERT INTO alerts (restaurant_id, table_id, bill_id, type, message) VALUES (?, ?, ?, ?, ?)').run(
+    restaurant.id,
+    table.id,
+    table.active_bill_id || null,
+    'call_waiter',
+    msg
+  );
+  emitToRestaurant(restaurant.id, 'alert_created', { type: 'call_waiter', tableCode: table.code, message: msg });
+  res.json({ ok: true, message: 'Waiter notified! Someone will be right with you.' });
+});
+
+// GET /api/public/bill/:billId — Public bill/payment page when customer scans Payment QR
+router.get('/bill/:billId', (req, res) => {
+  const bill = getFullBill(req.params.billId);
+  if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  const restaurant = db
+    .prepare(`
+      SELECT id, name, slug, tagline, address, phone, currency, currency_symbol,
+             tax_rate, tax_label, split_tax, service_charge_rate, upi_id, upi_name, logo_emoji
+      FROM restaurants WHERE id = ?
+    `)
+    .get(bill.restaurant_id);
+  res.json({ bill, restaurant });
+});
+
+// POST /api/public/bill/:billId/pay — Simulated customer payment confirmation from QR pay page
+router.post('/bill/:billId/pay', (req, res) => {
+  const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.billId);
+  if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  if (bill.status === 'paid') return res.json({ bill: getFullBill(bill.id) });
+  if (bill.status === 'voided' || bill.status === 'refunded') {
+    return res.status(400).json({ error: 'This bill is no longer payable' });
+  }
+
+  const { amount, method = 'upi_qr', tip = 0, reference = '' } = req.body || {};
+  if (Number(tip) > 0) {
+    db.prepare('UPDATE bills SET tip_amount = ? WHERE id = ?').run(round2(Number(bill.tip_amount || 0) + Number(tip)), bill.id);
+    recalculateBill(bill.id);
+  }
+  const latestBill = db.prepare('SELECT * FROM bills WHERE id = ?').get(bill.id);
+  const balance = round2(Math.max(0, Number(latestBill.total_amount) - Number(latestBill.paid_amount)));
+  const payAmt = round2(Math.min(balance, amount ? Number(amount) : balance));
+  if (payAmt <= 0) {
+    return res.status(400).json({ error: 'No balance remaining' });
+  }
+
+  db.prepare('INSERT INTO bill_payments (bill_id, restaurant_id, amount, method, reference, note) VALUES (?, ?, ?, ?, ?, ?)').run(
+    bill.id,
+    bill.restaurant_id,
+    payAmt,
+    method,
+    reference || `QR-${Date.now().toString().slice(-6)}`,
+    'Paid via customer QR page'
+  );
+  const updated = recalculateBill(bill.id);
+  if (Number(updated.paid_amount) >= Number(updated.total_amount) - 0.01) {
+    db.prepare(`
+      UPDATE bills SET status = 'paid', payment_method = ?, closed_at = datetime('now') WHERE id = ?
+    `).run(method, bill.id);
+    if (bill.table_id) {
+      db.prepare(`
+        UPDATE dining_tables SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL WHERE id = ? AND active_bill_id = ?
+      `).run(bill.table_id, bill.id);
+    }
+    db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
+  }
+
+  const full = getFullBill(bill.id);
+  emitToRestaurant(bill.restaurant_id, 'bill_paid', {
+    billId: bill.id,
+    invoiceNo: bill.invoice_no,
+    amount: payAmt,
+    status: full.status,
+    message: `Payment of ${payAmt} received for ${bill.invoice_no} (${method.toUpperCase()})`,
+  });
+
+  res.json({ bill: full });
+});
+
+export default router;

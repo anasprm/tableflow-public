@@ -1,0 +1,312 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  TrendingUp,
+  TrendingDown,
+  Download,
+  Printer,
+  Plus,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  Wallet,
+  ReceiptText,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  ComposedChart,
+  BarChart,
+  Bar,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+} from 'recharts';
+import { apiFetch } from '../lib/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { formatMoney, formatMoneyCompact, formatMonthLabel, currentMonthKey, downloadCsv } from '../lib/format.js';
+import { LoadingRows } from '../components/ui.jsx';
+
+const PIE_COLORS = ['#b84323', '#122019', '#71717a', '#166534', '#b45309'];
+
+function shiftMonth(ym, delta) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export default function RevenueAnalytics() {
+  const { restaurant } = useAuth();
+  const sym = restaurant?.currency_symbol || '₹';
+
+  const [month, setMonth] = useState(currentMonthKey());
+  const [data, setData] = useState(null);
+  const [expForm, setExpForm] = useState({
+    expense_date: `${currentMonthKey()}-01`,
+    category: 'ingredients',
+    description: '',
+    amount: '',
+  });
+
+  const load = useCallback(async () => {
+    try {
+      const res = await apiFetch(`/api/admin/analytics/revenue?month=${month}`);
+      setData(res);
+    } catch {}
+  }, [month]);
+
+  useEffect(() => {
+    load();
+    setExpForm((f) => ({ ...f, expense_date: `${month}-15` }));
+  }, [month, load]);
+
+  const handleExport = async () => {
+    const csv = await apiFetch(`/api/admin/analytics/revenue/export?month=${month}`);
+    downloadCsv(csv, `${restaurant?.slug || 'tableflow'}-revenue-${month}.csv`);
+  };
+
+  const addExpense = async (e) => {
+    e.preventDefault();
+    if (!expForm.description || !expForm.amount) return;
+    await apiFetch('/api/admin/expenses', { method: 'POST', body: { ...expForm, amount: Number(expForm.amount) } });
+    setExpForm({ ...expForm, description: '', amount: '' });
+    load();
+  };
+
+  const deleteExpense = async (id) => {
+    await apiFetch(`/api/admin/expenses/${id}`, { method: 'DELETE' });
+    load();
+  };
+
+  if (!data) return <LoadingRows count={4} />;
+
+  const { kpis } = data;
+  const positiveGrowth = kpis.momGrowth >= 0;
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Revenue &amp; Expenses</h1>
+          <p className="text-xs text-zinc-500">Monthly sales, costs, and net profit</p>
+        </div>
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-0.5 rounded-lg border border-[#e4e1d9] bg-white p-0.5">
+            <button onClick={() => setMonth(shiftMonth(month, -1))} className="rounded-md p-1.5 hover:bg-zinc-100"><ChevronLeft className="h-3.5 w-3.5" /></button>
+            <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="px-2 text-xs font-semibold text-zinc-900 outline-none" />
+            <button onClick={() => setMonth(shiftMonth(month, 1))} className="rounded-md p-1.5 hover:bg-zinc-100"><ChevronRight className="h-3.5 w-3.5" /></button>
+          </div>
+          <button onClick={handleExport} className="tf-btn-secondary px-3 py-2 text-xs"><Download className="h-3.5 w-3.5" /> CSV</button>
+          <button onClick={() => window.print()} className="tf-btn-dark px-3 py-2 text-xs"><Printer className="h-3.5 w-3.5" /> Print P&amp;L</button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="tf-card p-4">
+          <p className="text-xs text-zinc-500">Net Revenue ({formatMonthLabel(month)})</p>
+          <p className="font-mono-num mt-1.5 text-2xl font-bold text-zinc-950">{formatMoney(kpis.netRevenue, sym)}</p>
+          <p className={`mt-1.5 inline-flex items-center gap-1 text-xs font-medium ${positiveGrowth ? 'text-emerald-700' : 'text-red-600'}`}>
+            {positiveGrowth ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+            {positiveGrowth ? '+' : ''}{kpis.momGrowth}% vs {formatMonthLabel(data.prevMonth)}
+          </p>
+        </div>
+
+        <div className="tf-card p-4">
+          <p className="text-xs text-zinc-500">Orders &amp; AOV</p>
+          <p className="font-mono-num mt-1.5 text-2xl font-bold text-zinc-950">{kpis.orders}</p>
+          <p className="font-mono-num mt-1.5 text-xs text-zinc-500">
+            AOV <span className="font-semibold text-zinc-800">{formatMoney(kpis.aov, sym)}</span> · Tips {formatMoney(kpis.tips, sym)}
+          </p>
+        </div>
+
+        <div className="tf-card p-4">
+          <div className="flex items-center justify-between text-xs text-zinc-500">
+            <span>Expenses</span><Wallet className="h-4 w-4 text-zinc-400" />
+          </div>
+          <p className="font-mono-num mt-1.5 text-2xl font-bold text-zinc-950">{formatMoney(kpis.expenses, sym)}</p>
+          <p className="mt-1.5 text-xs text-zinc-500">
+            Food COGS <span className="font-mono-num font-semibold text-zinc-800">{formatMoney(kpis.cogs, sym)}</span>
+          </p>
+        </div>
+
+        <div className={`rounded-xl border p-4 ${kpis.netProfit >= 0 ? 'border-emerald-200 bg-emerald-50/60' : 'border-red-200 bg-red-50/60'}`}>
+          <p className="text-xs text-zinc-600">Net Profit</p>
+          <p className={`font-mono-num mt-1.5 text-2xl font-bold ${kpis.netProfit >= 0 ? 'text-emerald-800' : 'text-red-700'}`}>
+            {formatMoney(kpis.netProfit, sym)}
+          </p>
+          <p className="mt-1.5 text-xs font-medium text-zinc-700">
+            Margin <span className="font-mono-num font-semibold">{kpis.profitMargin}%</span>
+          </p>
+        </div>
+      </div>
+
+      {/* Secondary metrics */}
+      <div className="tf-card grid grid-cols-2 divide-y divide-zinc-100 sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+        {[
+          ['Gross Sales', formatMoney(kpis.grossSales, sym), 'text-zinc-900'],
+          ['Discounts', `-${formatMoney(kpis.discounts, sym)}`, 'text-red-600'],
+          [`${restaurant?.tax_label || 'Tax'} Collected`, formatMoney(kpis.taxCollected, sym), 'text-zinc-900'],
+          ['Delivery Fees', formatMoney(kpis.deliveryFees, sym), 'text-zinc-900'],
+          ['Voided / Refunded', `${kpis.refundedCount} (${formatMoney(kpis.refundedAmount, sym)})`, 'text-zinc-500'],
+        ].map(([label, val, cls]) => (
+          <div key={label} className="px-4 py-3">
+            <p className="text-[11px] text-zinc-500">{label}</p>
+            <p className={`font-mono-num mt-0.5 text-xs font-semibold ${cls}`}>{val}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Charts Row 1 */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="tf-card min-w-0 overflow-hidden p-5 lg:col-span-8">
+          <h2 className="text-sm font-semibold text-zinc-900">12-Month Revenue vs Expenses &amp; Profit</h2>
+          <p className="mb-4 text-xs text-zinc-500">Monthly trend</p>
+          <div className="h-72 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <ComposedChart data={data.twelveMonth}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e9e6de" vertical={false} />
+                <XAxis dataKey="month" tickFormatter={(m) => formatMonthLabel(m).split(' ')[0]} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={52} />
+                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Bar dataKey="revenue" name="Revenue" fill="#b84323" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="expenses" name="Expenses" fill="#d4d4d8" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Line type="monotone" dataKey="profit" name="Net Profit" stroke="#166534" strokeWidth={2} dot={{ r: 2.5 }} isAnimationActive={false} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="tf-card min-w-0 p-5 lg:col-span-4">
+          <h2 className="text-sm font-semibold text-zinc-900">Payment Methods</h2>
+          <p className="mb-2 text-xs text-zinc-500">Share by tender type</p>
+          <div className="h-64 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <PieChart>
+                <Pie data={data.byPayment} dataKey="amount" nameKey="method" innerRadius={48} outerRadius={78} paddingAngle={2}>
+                  {data.byPayment.map((_, idx) => <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />)}
+                </Pie>
+                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v) => String(v).replace('_', ' ').toUpperCase()} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* Charts Row 2 */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="tf-card min-w-0 overflow-hidden p-5 lg:col-span-7">
+          <h2 className="text-sm font-semibold text-zinc-900">Daily Revenue · {formatMonthLabel(month)}</h2>
+          <p className="mb-4 text-xs text-zinc-500">Dine-in, delivery, and pickup</p>
+          <div className="h-64 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <BarChart data={data.daily}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e9e6de" vertical={false} />
+                <XAxis dataKey="day_num" tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={52} />
+                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
+                <Bar dataKey="dine_in" name="Dine-In" stackId="s" fill="#b84323" isAnimationActive={false} />
+                <Bar dataKey="delivery" name="Delivery" stackId="s" fill="#122019" isAnimationActive={false} />
+                <Bar dataKey="pickup" name="Pickup" stackId="s" fill="#a1a1aa" radius={[2, 2, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="tf-card min-w-0 overflow-hidden p-5 lg:col-span-5">
+          <h2 className="text-sm font-semibold text-zinc-900">Peak Hours</h2>
+          <p className="mb-4 text-xs text-zinc-500">Orders by hour of day</p>
+          <div className="h-64 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%" debounce={60}>
+              <BarChart data={data.peakHours}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e9e6de" vertical={false} />
+                <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={36} />
+                <Tooltip labelFormatter={(h) => `${h}:00 – ${h}:59`} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
+                <Bar dataKey="orders" name="Orders" fill="#122019" maxBarSize={26} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Row */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="tf-card overflow-hidden lg:col-span-6">
+          <div className="border-b border-zinc-100 px-5 py-3.5">
+            <h2 className="text-sm font-semibold text-zinc-900">Top Dishes ({formatMonthLabel(month)})</h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-zinc-100 bg-[#faf9f6] text-[11px] font-medium uppercase text-zinc-400">
+                <tr>
+                  <th className="px-5 py-2.5">Dish</th>
+                  <th className="px-5 py-2.5 text-right">Qty</th>
+                  <th className="px-5 py-2.5 text-right">Revenue</th>
+                  <th className="px-5 py-2.5 text-right">Gross Profit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {data.topItems.map((it) => (
+                  <tr key={it.name} className="hover:bg-[#faf9f6]">
+                    <td className="px-5 py-2.5 font-medium text-zinc-900">{it.name}</td>
+                    <td className="font-mono-num px-5 py-2.5 text-right text-zinc-500">{it.qty}</td>
+                    <td className="font-mono-num px-5 py-2.5 text-right font-semibold">{formatMoney(it.revenue, sym)}</td>
+                    <td className="font-mono-num px-5 py-2.5 text-right font-semibold text-emerald-700">{formatMoney(it.gross_profit, sym)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="tf-card p-5 lg:col-span-6">
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-900">
+            <ReceiptText className="h-4 w-4 text-zinc-500" /> Monthly Expenses
+          </h2>
+          <form onSubmit={addExpense} className="no-print mb-4 grid grid-cols-12 gap-2">
+            <select value={expForm.category} onChange={(e) => setExpForm({ ...expForm, category: e.target.value })} className="tf-input col-span-4 px-2 py-1.5 text-xs font-medium">
+              <option value="ingredients">Ingredients</option>
+              <option value="payroll">Payroll</option>
+              <option value="rent">Rent</option>
+              <option value="utilities">Utilities</option>
+              <option value="delivery_ops">Delivery Ops</option>
+              <option value="marketing">Marketing</option>
+              <option value="other">Other</option>
+            </select>
+            <input required placeholder="Description" value={expForm.description} onChange={(e) => setExpForm({ ...expForm, description: e.target.value })} className="tf-input col-span-4 px-2.5 py-1.5 text-xs" />
+            <input required type="number" placeholder={sym} value={expForm.amount} onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })} className="tf-input col-span-2 px-2 py-1.5 text-xs" />
+            <button type="submit" className="tf-btn-dark col-span-2 py-1.5"><Plus className="h-4 w-4" /></button>
+          </form>
+
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {data.expenses.length === 0 ? (
+              <p className="py-6 text-center text-xs text-zinc-400">No expenses for {formatMonthLabel(month)}.</p>
+            ) : (
+              data.expenses.map((ex) => (
+                <div key={ex.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="inline-block rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600 ring-1 ring-zinc-200">
+                      {ex.category.replace('_', ' ')}
+                    </span>
+                    <p className="mt-0.5 truncate font-medium text-zinc-800">{ex.description}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-num font-semibold text-zinc-900">{formatMoney(ex.amount, sym)}</span>
+                    <button onClick={() => deleteExpense(ex.id)} className="no-print text-zinc-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
