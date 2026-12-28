@@ -103,10 +103,10 @@ export default function Landing() {
               <button onClick={() => handleDemo('owner', '/app')} disabled={loadingDemo} className="tf-btn-primary px-5 py-3 text-sm disabled:opacity-70">
                 {loadingDemo ? 'Opening…' : 'Open Live Demo'} <ArrowRight className="h-4 w-4" />
               </button>
-              <Link to="/menu/spice-ember?table=T-01" className="tf-btn-secondary px-4 py-3 text-sm">
+              <Link to="/menu/harbour-road-kitchen?table=T-01" className="tf-btn-secondary px-4 py-3 text-sm">
                 <QrCode className="h-4 w-4 text-zinc-500" /> QR Menu
               </Link>
-              <Link to="/order/spice-ember" className="tf-btn-secondary px-4 py-3 text-sm">
+              <Link to="/order/harbour-road-kitchen" className="tf-btn-secondary px-4 py-3 text-sm">
                 <Bike className="h-4 w-4 text-zinc-500" /> Delivery Store
               </Link>
             </div>

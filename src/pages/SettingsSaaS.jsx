@@ -13,6 +13,7 @@ export default function SettingsSaaS() {
   const [storage, setStorage] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'waiter', pin: '1234' });
+  const [planForm, setPlanForm] = useState({ plan: 'starter', licenceKey: '', error: '', busy: false });
 
   const load = async () => {
     const [res, st] = await Promise.all([apiFetch('/api/admin/settings'), apiFetch('/api/admin/storage')]);
@@ -139,8 +140,9 @@ export default function SettingsSaaS() {
               <input type="number" step="0.1" value={form.tax_rate ?? 5} onChange={(e) => setForm({ ...form, tax_rate: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="mb-1 block font-medium text-zinc-600">Service Charge (%)</label>
+              <label className="mb-1 block font-medium text-zinc-700">Optional Service Charge (%)</label>
               <input type="number" step="0.1" value={form.service_charge_rate ?? 0} onChange={(e) => setForm({ ...form, service_charge_rate: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
+              <p className="mt-1 text-xs text-zinc-500">Opt-in per bill only (0% default).</p>
             </div>
             <div>
               <label className="mb-1 block font-medium text-zinc-600">Delivery Fee ({form.currency_symbol})</label>
@@ -163,39 +165,42 @@ export default function SettingsSaaS() {
 
       <div className="tf-card p-5">
         <div className="mb-3">
-          <h2 className="text-sm font-semibold text-zinc-900">Package</h2>
-          <p className="text-xs text-zinc-500">Switch between packages anytime to enable or hide modules.</p>
+          <h2 className="text-sm font-semibold text-zinc-900">Package &amp; Licence</h2>
+          <p className="text-xs text-zinc-600">Upgrades require a verified TableFlow licence key for your shop ID #{restaurant?.id}.</p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {PLANS.map((p) => {
             const active = (form.plan || 'starter') === p.id;
+            const selected = planForm.plan === p.id;
             return (
               <button
                 key={p.id}
                 type="button"
-                onClick={async () => {
-                  const res = await apiFetch('/api/admin/settings', { method: 'PATCH', body: { plan: p.id } });
-                  setForm(res.restaurant);
-                  updateRestaurant(res.restaurant);
-                  setSavedMsg(`Switched package to ${p.name}.`);
-                  setTimeout(() => setSavedMsg(''), 3000);
-                }}
+                onClick={() => setPlanForm((pf) => ({ ...pf, plan: p.id, error: '' }))}
                 className={`flex flex-col rounded-lg border-2 p-4 text-left transition ${
-                  active ? 'border-[#b84323] bg-[#fbf3f0]/40' : 'border-[#e4e1d9] hover:bg-[#faf9f6]'
+                  active
+                    ? 'border-[#166534] bg-emerald-50/40'
+                    : selected
+                      ? 'border-[#b84323] bg-[#fbf3f0]/40'
+                      : 'border-[#e4e1d9] hover:bg-[#faf9f6]'
                 }`}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-zinc-900">{p.name}</span>
-                  {active && <Check className="h-4 w-4 text-[#b84323]" />}
+                  {active ? (
+                    <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">Active</span>
+                  ) : (
+                    selected && <Check className="h-4 w-4 text-[#b84323]" />
+                  )}
                 </div>
                 <p className="font-mono-num mt-1 text-base font-bold text-zinc-900">
-                  {p.priceLabel}<span className="text-[11px] font-normal text-zinc-500">/mo</span>
+                  {p.priceLabel}<span className="text-xs font-normal text-zinc-600">/mo</span>
                 </p>
-                <p className="mt-1 text-[11px] text-zinc-500">{p.shortDesc}</p>
-                <ul className="mt-3 space-y-1 text-[11px] text-zinc-700">
+                <p className="mt-1 text-xs text-zinc-600">{p.shortDesc}</p>
+                <ul className="mt-3 space-y-1 text-xs text-zinc-700">
                   {p.highlights.slice(0, 4).map((h) => (
                     <li key={h} className="flex items-start gap-1.5">
-                      <Check className="mt-0.5 h-3 w-3 shrink-0 text-emerald-700" />
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
                       <span>{h}</span>
                     </li>
                   ))}
@@ -204,6 +209,43 @@ export default function SettingsSaaS() {
             );
           })}
         </div>
+        {planForm.plan !== (form.plan || 'starter') && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setPlanForm((pf) => ({ ...pf, busy: true, error: '' }));
+              try {
+                const res = await apiFetch('/api/admin/plan/activate', {
+                  method: 'POST',
+                  body: { plan: planForm.plan, licenceKey: planForm.licenceKey.trim() },
+                });
+                setForm(res.restaurant);
+                updateRestaurant(res.restaurant);
+                setPlanForm((pf) => ({ ...pf, licenceKey: '', busy: false, error: '' }));
+                setSavedMsg(`Activated package: ${res.restaurant.plan}.`);
+                setTimeout(() => setSavedMsg(''), 3000);
+              } catch (err) {
+                setPlanForm((pf) => ({ ...pf, busy: false, error: err.message }));
+              }
+            }}
+            className="mt-4 flex flex-wrap items-end gap-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3"
+          >
+            <div className="min-w-[220px] flex-1">
+              <label className="tf-label">Licence key for {planForm.plan.toUpperCase()}</label>
+              <input
+                required
+                value={planForm.licenceKey}
+                onChange={(e) => setPlanForm((pf) => ({ ...pf, licenceKey: e.target.value, error: '' }))}
+                placeholder="TF-PRO-XXXX-XXXX-XXXX"
+                className="tf-input font-mono-num px-3 py-2 text-xs uppercase"
+              />
+            </div>
+            <button type="submit" disabled={planForm.busy} className="tf-btn-primary px-4 py-2 text-xs disabled:opacity-60">
+              {planForm.busy ? 'Verifying…' : 'Activate Package'}
+            </button>
+            {planForm.error && <p className="w-full text-xs font-medium text-red-700">{planForm.error}</p>}
+          </form>
+        )}
       </div>
 
       <div className="tf-card p-5">
@@ -251,8 +293,25 @@ export default function SettingsSaaS() {
                 Apply URL
               </button>
             </div>
-            <p className="mt-1 text-[11px] text-[#6e7671]">
+            <p className="mt-1 text-xs text-[#525c56]">
               Every QR code in QR Codes &amp; Payment QR links will use this online address when set.
+            </p>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="tf-label">Cloud QR Relay Endpoint (optional HTTPS URL)</label>
+            <div className="flex gap-2">
+              <input
+                value={form.cloud_sync_endpoint || ''}
+                onChange={(e) => setForm({ ...form, cloud_sync_endpoint: e.target.value })}
+                placeholder="https://relay.yourshop.com/tableflow-sync"
+                className="tf-input px-3 py-2 text-sm"
+              />
+              <button type="button" onClick={saveSettings} className="tf-btn-secondary shrink-0 px-4 py-2 text-xs">
+                Save Relay
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-[#525c56]">
+              Status: {form.cloud_sync_endpoint ? 'Cloud relay configured — Sync pushes queued menu & bill deltas.' : 'Local direct mode — QR pages read directly from this computer over Wi-Fi or tunnel.'}
             </p>
           </div>
         </div>
@@ -289,8 +348,8 @@ export default function SettingsSaaS() {
                 <p className="text-zinc-400">{s.email}</p>
               </div>
               <div className="flex items-center gap-3">
-                <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-zinc-700">{s.role}</span>
-                <span className="font-mono-num text-zinc-400">PIN {s.pin}</span>
+                <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-semibold uppercase text-zinc-700">{s.role}</span>
+                <span className="text-xs text-zinc-600">{s.hasPin ? 'PIN set' : 'No PIN'}</span>
                 <button onClick={() => removeStaff(s.id)} className="text-zinc-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
             </div>

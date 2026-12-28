@@ -21,14 +21,15 @@ export default function DeliveryHub() {
   const { subscribe } = useRealtime();
   const sym = restaurant?.currency_symbol || '₹';
   const [orders, setOrders] = useState([]);
+  const [showCompleted, setShowCompleted] = useState(false);
   const [qrBill, setQrBill] = useState(null);
 
   const load = useCallback(async () => {
     try {
-      const res = await apiFetch('/api/admin/orders?scope=delivery');
+      const res = await apiFetch(`/api/admin/orders?scope=delivery${showCompleted ? '&includeCompleted=1' : ''}`);
       setOrders(res.orders || []);
     } catch {}
-  }, []);
+  }, [showCompleted]);
 
   useEffect(() => {
     load();
@@ -62,9 +63,27 @@ export default function DeliveryHub() {
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">Delivery &amp; Pickup</h1>
           <p className="text-xs text-zinc-500">Order dispatch board synced with the kitchen</p>
         </div>
-        <a href={buildDeliveryUrl(restaurant?.slug || '')} target="_blank" rel="noreferrer" className="tf-btn-primary px-3.5 py-2 text-xs">
-          <Bike className="h-3.5 w-3.5" /> Open Storefront <ExternalLink className="h-3 w-3" />
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-[#e4e1d9] bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setShowCompleted(false)}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${!showCompleted ? 'bg-[#122019] text-white' : 'text-zinc-600 hover:text-zinc-950'}`}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCompleted(true)}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${showCompleted ? 'bg-[#122019] text-white' : 'text-zinc-600 hover:text-zinc-950'}`}
+            >
+              Include Completed
+            </button>
+          </div>
+          <a href={buildDeliveryUrl(restaurant?.slug || '')} target="_blank" rel="noreferrer" className="tf-btn-primary px-3.5 py-2 text-xs">
+            <Bike className="h-3.5 w-3.5" /> Open Storefront <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
       </div>
 
       <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-5">

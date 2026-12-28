@@ -19,6 +19,7 @@ export default function MenuManager() {
   const [form, setForm] = useState({
     category_id: '', name: '', description: '', price: '', cost_price: '',
     dietary: 'veg', is_spicy: false, is_bestseller: false, prep_minutes: 12, stock_count: '', image_url: '',
+    modifiers: [],
   });
 
   const load = useCallback(async () => {
@@ -35,6 +36,7 @@ export default function MenuManager() {
     setForm({
       category_id: data.categories[0]?.id || '', name: '', description: '', price: '', cost_price: '',
       dietary: 'veg', is_spicy: false, is_bestseller: false, prep_minutes: 12, stock_count: '', image_url: '',
+      modifiers: [],
     });
     setModalOpen(true);
   };
@@ -45,6 +47,7 @@ export default function MenuManager() {
       category_id: it.category_id, name: it.name, description: it.description, price: it.price, cost_price: it.cost_price,
       dietary: it.dietary, is_spicy: !!it.is_spicy, is_bestseller: !!it.is_bestseller, prep_minutes: it.prep_minutes,
       stock_count: it.stock_count ?? '', image_url: it.image_url || '',
+      modifiers: Array.isArray(it.modifiers) ? it.modifiers.map((m) => ({ name: m.name || '', price: m.price ?? 0 })) : [],
     });
     setModalOpen(true);
   };
@@ -57,6 +60,9 @@ export default function MenuManager() {
       cost_price: Number(form.cost_price || 0),
       prep_minutes: Number(form.prep_minutes || 12),
       stock_count: form.stock_count === '' ? null : Number(form.stock_count),
+      modifiers: (form.modifiers || [])
+        .filter((m) => m.name && m.name.trim())
+        .map((m) => ({ name: m.name.trim(), price: Number(m.price || 0) })),
     };
     if (editing) await apiFetch(`/api/admin/menu/items/${editing.id}`, { method: 'PATCH', body: payload });
     else await apiFetch('/api/admin/menu/items', { method: 'POST', body: payload });
@@ -93,7 +99,7 @@ export default function MenuManager() {
           <p className="text-xs text-zinc-500">Categories, prices, margins, stock, and availability</p>
         </div>
         <div className="flex gap-2">
-          <a href={buildMenuUrl(restaurant?.slug || 'spice-ember')} target="_blank" rel="noreferrer" className="tf-btn-secondary px-3 py-2 text-xs">
+          <a href={buildMenuUrl(restaurant?.slug || '')} target="_blank" rel="noreferrer" className="tf-btn-secondary px-3 py-2 text-xs">
             Preview Menu <ExternalLink className="h-3.5 w-3.5" />
           </a>
           <button onClick={openNew} className="tf-btn-primary px-3.5 py-2 text-xs"><Plus className="h-3.5 w-3.5" /> Add Dish</button>
@@ -246,6 +252,59 @@ export default function MenuManager() {
               <label className="flex items-center gap-2 font-medium text-zinc-700">
                 <input type="checkbox" checked={form.is_spicy} onChange={(e) => setForm({ ...form, is_spicy: e.target.checked })} className="accent-[#b84323]" /> Spicy Tag
               </label>
+
+              <div className="col-span-2 border-t border-zinc-100 pt-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <label className="font-medium text-zinc-700">Add-ons &amp; Modifiers</label>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, modifiers: [...(form.modifiers || []), { name: '', price: 0 }] })}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#e4e1d9] bg-[#faf9f6] px-2 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-100"
+                  >
+                    <Plus className="h-3 w-3" /> Add Option
+                  </button>
+                </div>
+                {(form.modifiers || []).length === 0 ? (
+                  <p className="text-xs text-zinc-500">No add-ons configured (e.g. Extra Cheese, Butter Naan, Large).</p>
+                ) : (
+                  <div className="space-y-2">
+                    {form.modifiers.map((mod, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <input
+                          placeholder="Option name"
+                          value={mod.name}
+                          onChange={(e) => {
+                            const next = [...form.modifiers];
+                            next[idx] = { ...next[idx], name: e.target.value };
+                            setForm({ ...form, modifiers: next });
+                          }}
+                          className="tf-input flex-1 px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder={`+${sym}`}
+                          value={mod.price}
+                          onChange={(e) => {
+                            const next = [...form.modifiers];
+                            next[idx] = { ...next[idx], price: e.target.value };
+                            setForm({ ...form, modifiers: next });
+                          }}
+                          className="tf-input font-mono-num w-24 px-2.5 py-1.5 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, modifiers: form.modifiers.filter((_, i) => i !== idx) })}
+                          className="rounded p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-700"
+                          aria-label="Remove modifier"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             <button type="submit" className="tf-btn-primary mt-5 w-full py-2.5 text-sm">
               {editing ? 'Save Changes' : 'Create Dish'}
