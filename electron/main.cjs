@@ -27,9 +27,11 @@ function getUserDataDirs() {
   const base = path.join(app.getPath('appData'), 'TableFlow');
   const dataDir = path.join(base, 'data');
   const backupDir = path.join(base, 'backups');
+  const uploadsDir = path.join(dataDir, 'uploads');
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(backupDir, { recursive: true });
-  return { base, dataDir, backupDir, dbPath: path.join(dataDir, 'tableflow.sqlite') };
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  return { base, dataDir, backupDir, uploadsDir, dbPath: path.join(dataDir, 'tableflow.sqlite') };
 }
 
 function getIconPath() {
@@ -50,9 +52,10 @@ async function waitForServer(timeoutMs = 20000) {
 }
 
 async function startEmbeddedServer() {
-  const { dbPath, backupDir } = getUserDataDirs();
+  const { dbPath, backupDir, uploadsDir } = getUserDataDirs();
   process.env.DB_PATH = dbPath;
   process.env.BACKUP_DIR = backupDir;
+  process.env.UPLOADS_DIR = uploadsDir;
   process.env.PORT = String(PORT);
   process.env.HOST = '0.0.0.0';
   // Fresh shop installs launch the First-Run Setup Wizard with zero demo clutter
