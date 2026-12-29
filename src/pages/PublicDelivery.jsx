@@ -13,6 +13,7 @@ import {
   Clock,
   MapPin,
   Utensils,
+  X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { formatMoney } from '../lib/format.js';
@@ -34,6 +35,7 @@ export default function PublicDelivery() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [placedOrder, setPlacedOrder] = useState(null);
+  const [cartSheetOpen, setCartSheetOpen] = useState(false);
 
   useEffect(() => {
     apiFetch(`/api/public/${slug}/menu`).then(setData).catch((e) => setError(e.message));
@@ -119,6 +121,7 @@ export default function PublicDelivery() {
       });
       setPlacedOrder(res);
       setCart([]);
+      setCartSheetOpen(false);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -209,23 +212,31 @@ export default function PublicDelivery() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#f6f5f1]">
+    <div className="min-h-screen bg-[#f6f5f1] pb-28 lg:pb-8">
       {/* Storefront Header */}
       <header className="sticky top-0 z-30 border-b border-[#e4e1d9] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#122019] text-xs font-bold text-white">
-              {initials}
-            </div>
-            <div>
-              <h1 className="text-base font-bold leading-tight tracking-tight text-[#141715]">{restaurant?.name}</h1>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#6e7671]">
-                <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {restaurant?.open_hours}</span>
-                {restaurant?.address && (
-                  <span className="hidden items-center gap-1 sm:inline-flex"><MapPin className="h-3 w-3" /> {restaurant.address.split(',')[0]}</span>
-                )}
+        <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#122019] text-xs font-bold text-white">
+                {initials}
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate text-base font-bold leading-tight tracking-tight text-[#141715]">{restaurant?.name}</h1>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#525c56]">
+                  <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 shrink-0" /> {restaurant?.open_hours}</span>
+                  {restaurant?.address && (
+                    <span className="hidden items-center gap-1 sm:inline-flex"><MapPin className="h-3 w-3 shrink-0" /> {restaurant.address.split(',')[0]}</span>
+                  )}
+                </div>
               </div>
             </div>
+            <Link
+              to={`/menu/${slug}`}
+              className="tf-btn-secondary inline-flex min-h-9 shrink-0 px-2.5 py-1.5 text-xs sm:hidden"
+            >
+              <QrCode className="h-3.5 w-3.5 text-[#525c56]" /> Menu
+            </Link>
           </div>
 
           <div className="flex items-center gap-2">
@@ -233,21 +244,21 @@ export default function PublicDelivery() {
               to={`/menu/${slug}`}
               className="tf-btn-secondary hidden px-3 py-1.5 text-xs sm:inline-flex"
             >
-              <QrCode className="h-3.5 w-3.5 text-[#6e7671]" /> Digital Menu
+              <QrCode className="h-3.5 w-3.5 text-[#525c56]" /> Digital Menu
             </Link>
-            <div className="flex rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5">
+            <div className="grid w-full grid-cols-2 rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5 sm:flex sm:w-auto">
               <button
                 onClick={() => setChannel('delivery')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  channel === 'delivery' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-500 hover:text-zinc-800'
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 ${
+                  channel === 'delivery' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
                 <Bike className="h-3.5 w-3.5" /> Delivery
               </button>
               <button
                 onClick={() => setChannel('pickup')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  channel === 'pickup' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-500 hover:text-zinc-800'
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 ${
+                  channel === 'pickup' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-600 hover:text-zinc-900'
                 }`}
               >
                 <ShoppingBag className="h-3.5 w-3.5" /> Pickup
@@ -257,21 +268,21 @@ export default function PublicDelivery() {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-4 sm:px-6 sm:py-6 lg:grid-cols-12">
         {/* Menu Catalog */}
         <div className="min-w-0 lg:col-span-8">
           {/* Search & Dietary Bar */}
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="mb-3 flex flex-col gap-2.5 sm:mb-4 sm:flex-row sm:items-center">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search dishes…"
-                className="tf-input py-2 pl-9 pr-3 text-sm"
+                className="tf-input min-h-11 py-2 pl-9 pr-3 text-base sm:min-h-0 sm:text-sm"
               />
             </div>
-            <div className="flex gap-1.5 overflow-x-auto">
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
               {[
                 ['all', 'All'],
                 ['veg', 'Veg'],
@@ -281,10 +292,10 @@ export default function PublicDelivery() {
                 <button
                   key={val}
                   onClick={() => setDietFilter(val)}
-                  className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                  className={`min-h-10 shrink-0 rounded-lg border px-3.5 py-2 text-xs font-medium transition sm:min-h-0 ${
                     dietFilter === val
                       ? 'border-zinc-900 bg-[#122019] text-white'
-                      : 'border-[#e4e1d9] bg-white text-zinc-600 hover:bg-zinc-50'
+                      : 'border-[#e4e1d9] bg-white text-zinc-700 hover:bg-zinc-50'
                   }`}
                 >
                   {label}
@@ -382,26 +393,28 @@ export default function PublicDelivery() {
                             <div className="flex items-center gap-1 rounded-lg bg-[#122019] px-1 py-0.5 text-white">
                               <button
                                 onClick={() => updateQty(it.id, -1)}
-                                className="rounded p-1 hover:bg-zinc-700"
+                                aria-label={`Remove one ${it.name}`}
+                                className="flex min-h-9 min-w-9 items-center justify-center rounded hover:bg-zinc-700 sm:min-h-7 sm:min-w-7"
                               >
-                                <Minus className="h-3 w-3" />
+                                <Minus className="h-3.5 w-3.5" />
                               </button>
-                              <span className="font-mono-num w-5 text-center text-xs font-semibold">
+                              <span className="font-mono-num w-6 text-center text-xs font-semibold">
                                 {inCart.quantity}
                               </span>
                               <button
                                 onClick={() => updateQty(it.id, 1)}
-                                className="rounded p-1 hover:bg-zinc-700"
+                                aria-label={`Add one more ${it.name}`}
+                                className="flex min-h-9 min-w-9 items-center justify-center rounded hover:bg-zinc-700 sm:min-h-7 sm:min-w-7"
                               >
-                                <Plus className="h-3 w-3" />
+                                <Plus className="h-3.5 w-3.5" />
                               </button>
                             </div>
                           ) : (
                             <button
                               onClick={() => addItem(it)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#eed3ca] bg-[#fbf3f0] px-3 py-1 text-xs font-semibold text-[#b84323] transition hover:bg-[#b84323] hover:text-white"
+                              className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-[#eed3ca] bg-[#fbf3f0] px-4 py-1.5 text-xs font-semibold text-[#96341a] transition hover:bg-[#b84323] hover:text-white sm:min-h-8 sm:px-3 sm:py-1"
                             >
-                              <Plus className="h-3 w-3" /> Add
+                              <Plus className="h-3.5 w-3.5" /> Add
                             </button>
                           ))}
                       </div>
@@ -413,17 +426,42 @@ export default function PublicDelivery() {
           )}
         </div>
 
-        {/* Sticky Order & Checkout Column */}
-        <div className="lg:col-span-4">
-          <form onSubmit={handleCheckout} className="tf-card-elevated sticky top-20 overflow-hidden">
+        {/* Sticky Order & Checkout Column (desktop inline, mobile opens as bottom sheet) */}
+        <div
+          className={
+            cartSheetOpen
+              ? 'fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] lg:static lg:z-auto lg:col-span-4 lg:block lg:bg-transparent lg:backdrop-blur-none'
+              : 'hidden lg:col-span-4 lg:block'
+          }
+          onClick={() => cartSheetOpen && setCartSheetOpen(false)}
+        >
+          <form
+            onSubmit={(e) => {
+              handleCheckout(e);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className={`tf-card-elevated overflow-hidden lg:sticky lg:top-20 ${
+              cartSheetOpen ? 'max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-b-none rounded-t-2xl safe-bottom lg:max-h-none lg:rounded-xl lg:pb-0' : ''
+            }`}
+          >
             <div className="border-b border-[#e4e1d9] bg-[#faf9f6] px-5 py-3.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-zinc-900">
                   {channel === 'delivery' ? 'Delivery Order' : 'Pickup Order'}
                 </h2>
-                <span className="font-mono-num rounded-md border border-[#e4e1d9] bg-white px-2 py-0.5 text-[11px] font-semibold text-zinc-700">
-                  {itemCount} {itemCount === 1 ? 'item' : 'items'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-num rounded-md border border-[#e4e1d9] bg-white px-2 py-0.5 text-xs font-semibold text-zinc-700">
+                    {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCartSheetOpen(false)}
+                    aria-label="Close cart"
+                    className="rounded-lg p-1.5 text-zinc-600 hover:bg-zinc-200 lg:hidden"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
               {channel === 'delivery' && restaurant && freeMin > 0 && (
                 <div className="mt-2.5">
@@ -484,10 +522,10 @@ export default function PublicDelivery() {
                     value={promoCode}
                     onChange={(e) => setPromoCode(e.target.value)}
                     placeholder="Promo code"
-                    className="tf-input py-1.5 pl-8 pr-2.5 text-xs uppercase"
+                    className="tf-input min-h-11 py-1.5 pl-8 pr-2.5 text-base uppercase sm:min-h-0 sm:text-xs"
                   />
                 </div>
-                <button type="button" onClick={applyPromo} className="tf-btn-secondary px-3 py-1.5 text-xs">
+                <button type="button" onClick={applyPromo} className="tf-btn-secondary min-h-11 px-3.5 py-1.5 text-xs sm:min-h-0 sm:px-3">
                   Apply
                 </button>
               </div>
@@ -499,37 +537,42 @@ export default function PublicDelivery() {
 
               {/* Contact / Address */}
               <div className="mt-4 space-y-2.5 border-t border-zinc-100 pt-4">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <input
                     required
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     placeholder="Full name *"
-                    className="tf-input px-3 py-2 text-xs"
+                    autoComplete="name"
+                    className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
                   />
                   <input
                     required
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     placeholder="Phone *"
-                    className="tf-input px-3 py-2 text-xs"
+                    className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
                   />
                 </div>
                 {channel === 'delivery' && (
                   <textarea
                     required
                     rows={2}
+                    autoComplete="street-address"
                     value={form.address}
                     onChange={(e) => setForm({ ...form, address: e.target.value })}
                     placeholder="Delivery address *"
-                    className="tf-input px-3 py-2 text-xs"
+                    className="tf-input px-3 py-2 text-base sm:text-xs"
                   />
                 )}
                 <input
                   value={form.instructions}
                   onChange={(e) => setForm({ ...form, instructions: e.target.value })}
                   placeholder="Instructions (optional)"
-                  className="tf-input px-3 py-2 text-xs"
+                  className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
                 />
               </div>
 
@@ -578,6 +621,30 @@ export default function PublicDelivery() {
           </form>
         </div>
       </div>
+
+      {/* Floating Mobile Cart Bar */}
+      {itemCount > 0 && !cartSheetOpen && (
+        <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
+          <button
+            type="button"
+            onClick={() => setCartSheetOpen(true)}
+            className="flex min-h-14 w-full items-center justify-between rounded-xl bg-[#b84323] px-5 py-3 text-white shadow-2xl transition active:scale-[0.99] hover:bg-[#96341a]"
+          >
+            <div className="flex items-center gap-3">
+              <span className="font-mono-num flex h-8 w-8 items-center justify-center rounded-lg bg-white/20 text-sm font-bold">
+                {itemCount}
+              </span>
+              <div className="text-left">
+                <p className="text-sm font-semibold leading-tight">View Cart &amp; Checkout</p>
+                <p className="text-xs text-white/85 capitalize">{channel} order</p>
+              </div>
+            </div>
+            <span className="font-mono-num flex items-center gap-1.5 text-base font-bold">
+              {formatMoney(grandTotal, sym)} <ArrowRight className="h-4 w-4" />
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

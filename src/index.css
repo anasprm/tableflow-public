@@ -68,6 +68,7 @@
   button,
   [role="button"] {
     cursor: pointer;
+    touch-action: manipulation;
   }
 
   button:disabled {
@@ -242,4 +243,8 @@
 
 .print-only {
   display: none;
+}
+
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

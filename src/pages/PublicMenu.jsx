@@ -318,7 +318,7 @@ export default function PublicMenu() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search dishes, ingredients, drinks…"
-                className="tf-input py-2 pl-9 pr-3 text-sm"
+                className="tf-input min-h-11 py-2 pl-9 pr-3 text-base sm:min-h-0 sm:text-sm"
               />
             </div>
             <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
@@ -480,10 +480,10 @@ export default function PublicMenu() {
 
       {/* Floating Cart Bar */}
       {canTableOrder && cartCount > 0 && (
-        <div className="fixed bottom-4 left-1/2 z-30 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2">
+        <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             onClick={() => setCartOpen(true)}
-            className="flex w-full items-center justify-between rounded-xl bg-[#b84323] px-5 py-3.5 text-white shadow-2xl transition hover:bg-[#96341a]"
+            className="flex min-h-14 w-full max-w-lg items-center justify-between rounded-xl bg-[#b84323] px-5 py-3 text-white shadow-2xl transition active:scale-[0.99] hover:bg-[#96341a]"
           >
             <div className="flex items-center gap-3">
               <span className="font-mono-num flex h-7 w-7 items-center justify-center rounded-lg bg-white/20 text-xs font-bold">
@@ -581,7 +581,7 @@ export default function PublicMenu() {
                   value={itemNote}
                   onChange={(e) => setItemNote(e.target.value)}
                   placeholder="e.g. less spicy, no onions"
-                  className="tf-input px-3 py-2 text-xs"
+                  className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
                 />
               </div>
 
@@ -591,18 +591,18 @@ export default function PublicMenu() {
                     type="button"
                     aria-label="Decrease quantity"
                     onClick={() => setModalQty((q) => Math.max(1, q - 1))}
-                    className="rounded-md p-1.5 hover:bg-white"
+                    className="flex min-h-10 min-w-10 items-center justify-center rounded-md hover:bg-white sm:min-h-8 sm:min-w-8"
                   >
-                    <Minus className="h-3.5 w-3.5" />
+                    <Minus className="h-4 w-4" />
                   </button>
-                  <span className="font-mono-num w-6 text-center text-sm font-semibold">{modalQty}</span>
+                  <span className="font-mono-num w-7 text-center text-sm font-semibold">{modalQty}</span>
                   <button
                     type="button"
                     aria-label="Increase quantity"
                     onClick={() => setModalQty((q) => Math.min(20, q + 1))}
-                    className="rounded-md p-1.5 hover:bg-white"
+                    className="flex min-h-10 min-w-10 items-center justify-center rounded-md hover:bg-white sm:min-h-8 sm:min-w-8"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-4 w-4" />
                   </button>
                 </div>
                 <button
