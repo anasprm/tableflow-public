@@ -264,9 +264,9 @@ export default function PublicMenu() {
 
             {table ? (
               <div className="shrink-0 rounded-xl border border-[#2f4b3d] bg-[#1a2d24] px-4 py-2 text-center">
-                <p className="text-[10px] font-medium uppercase tracking-wide text-[#8fa599]">Ordering for</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-[#9db5a7]">Ordering for</p>
                 <p className="font-mono-num text-base font-bold text-white">Table {table.code}</p>
-                {table.name && <p className="text-[10px] text-[#b3c3ba]">{table.name}</p>}
+                {table.name && <p className="text-xs text-[#d1ddd6]">{table.name}</p>}
               </div>
             ) : canDelivery ? (
               <Link
@@ -328,7 +328,7 @@ export default function PublicMenu() {
       </header>
 
       {/* Sticky Search, Dietary & Category Navigation */}
-      <div className="sticky top-0 z-20 border-b border-[#e4e1d9] bg-white/95 backdrop-blur-md">
+      <div className="sticky top-0 z-20 border-b border-[#e4e1d9] bg-white">
         <div className="mx-auto max-w-5xl px-4 py-3 sm:px-6">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="relative flex-1">
@@ -449,7 +449,7 @@ export default function PublicMenu() {
                       </div>
                     )}
                     {item.is_bestseller && item.is_available ? (
-                      <span className="absolute left-1.5 top-1.5 rounded-md bg-[#122019]/90 px-1.5 py-0.5 text-[11px] font-semibold tracking-tight text-white shadow-sm backdrop-blur-xs">
+                      <span className="absolute left-1.5 top-1.5 rounded-md bg-[#122019] px-1.5 py-0.5 text-xs font-semibold tracking-tight text-white shadow-sm">
                         Popular
                       </span>
                     ) : null}
@@ -515,7 +515,7 @@ export default function PublicMenu() {
         <div className="tf-animate-bar fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             onClick={() => setCartOpen(true)}
-            className="flex min-h-14 w-full max-w-lg items-center justify-between rounded-xl bg-[#b84323] px-5 py-3 text-white shadow-2xl transition active:scale-[0.99] hover:bg-[#96341a]"
+            className="flex min-h-14 w-full max-w-lg items-center justify-between rounded-xl bg-[#b84323] px-5 py-3 text-white shadow-xl transition active:scale-[0.99] hover:bg-[#96341a]"
           >
             <div className="flex items-center gap-3">
               <span className="font-mono-num flex h-7 w-7 items-center justify-center rounded-lg bg-white/20 text-xs font-bold">
@@ -536,13 +536,13 @@ export default function PublicMenu() {
       {/* Item Detail / Customization Modal */}
       {selectedItem && (
         <div
-          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={selectedItem.name}
           onClick={() => setSelectedItem(null)}
         >
-          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white shadow-2xl sm:rounded-xl sm:pb-0" onClick={(e) => e.stopPropagation()}>
+          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white shadow-xl sm:rounded-xl sm:pb-0" onClick={(e) => e.stopPropagation()}>
             {selectedItem.image_url && (
               <div className="relative h-48 w-full bg-[#efede7]">
                 <img src={selectedItem.image_url} alt={selectedItem.name} className="h-full w-full object-cover" />
@@ -574,7 +574,7 @@ export default function PublicMenu() {
 
               {(selectedItem.modifiers || []).length > 0 && (
                 <div className="mt-4 space-y-2 border-t border-[#efede7] pt-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6e7671]">Customizations</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#525c56]">Customizations</p>
                   {(selectedItem.modifiers || []).map((mod) => {
                     const checked = selectedMods.some((m) => m.name === mod.name);
                     return (
@@ -655,13 +655,13 @@ export default function PublicMenu() {
       {/* Cart Drawer */}
       {cartOpen && (
         <div
-          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Your order cart"
           onClick={() => setCartOpen(false)}
         >
-          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white p-5 shadow-2xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white p-5 shadow-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#efede7] pb-3">
               <div>
                 <h3 className="text-base font-semibold text-[#141715]">Your Order</h3>
@@ -732,13 +732,13 @@ export default function PublicMenu() {
       {/* Active Table Bill Drawer */}
       {billDrawerOpen && activeBill && (
         <div
-          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Active table bill"
           onClick={() => setBillDrawerOpen(false)}
         >
-          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white p-5 shadow-2xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white p-5 shadow-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between border-b border-[#efede7] pb-3">
               <div>
                 <h3 className="text-base font-semibold text-[#141715]">Table {table?.code} Bill</h3>
@@ -749,7 +749,7 @@ export default function PublicMenu() {
               </button>
             </div>
             <div className="mt-4 space-y-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6e7671]">Order Status</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#525c56]">Order Status</p>
               {(activeBill.orders || []).map((o) => (
                 <div key={o.id} className="flex items-center justify-between rounded-lg border border-[#e4e1d9] bg-[#faf9f6] px-3 py-2 text-xs">
                   <span className="font-mono-num font-semibold text-[#141715]">{o.order_no}</span>
@@ -761,7 +761,7 @@ export default function PublicMenu() {
               {(activeBill.items || []).filter((i) => i.item_status !== 'voided').map((it) => (
                 <div key={it.id} className="flex justify-between text-xs">
                   <span className="text-[#4a524d]">
-                    {it.quantity}× {it.name} <span className="text-[10px] capitalize text-[#6e7671]">({it.item_status})</span>
+                    {it.quantity}× {it.name} <span className="text-xs capitalize text-[#525c56]">({it.item_status})</span>
                   </span>
                   <span className="font-mono-num font-semibold text-[#141715]">
                     {formatMoney(Number(it.unit_price) * Number(it.quantity), sym)}

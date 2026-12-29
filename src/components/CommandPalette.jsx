@@ -55,14 +55,14 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
 
   return (
     <div
-      className="tf-animate-fade no-print fixed inset-0 z-50 flex items-start justify-center bg-black/55 p-4 pt-16 backdrop-blur-[1px] sm:pt-20"
+      className="tf-animate-fade no-print fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-16 sm:pt-20"
       role="dialog"
       aria-modal="true"
       aria-label="Global search"
       onClick={onClose}
     >
       <div
-        className="tf-animate-modal w-full max-w-xl overflow-hidden rounded-xl border border-[#e4e1d9] bg-white shadow-2xl"
+        className="tf-animate-modal w-full max-w-xl overflow-hidden rounded-xl border border-[#e4e1d9] bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-[#efede7] px-4 py-3">

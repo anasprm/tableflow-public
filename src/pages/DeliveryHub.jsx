@@ -107,7 +107,7 @@ export default function DeliveryHub() {
                     <div key={o.id} className="tf-card p-3">
                       <div className="flex items-center justify-between">
                         <span className="font-mono-num text-xs font-bold text-zinc-900">{o.order_no}</span>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium capitalize text-zinc-600">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-xs font-medium capitalize text-zinc-700">
                           {o.channel === 'pickup' ? <ShoppingBag className="h-2.5 w-2.5" /> : <Bike className="h-2.5 w-2.5" />}
                           {o.channel}
                         </span>
@@ -135,7 +135,7 @@ export default function DeliveryHub() {
                         <span className="font-mono-num text-xs font-semibold text-zinc-950">{formatMoney(o.total_amount, sym)}</span>
                         <StatusPill status={o.bill_status} />
                       </div>
-                      <p className="mt-1 text-[10px] text-zinc-400">{formatElapsed(o.created_at)}</p>
+                      <p className="mt-1 text-xs text-zinc-500">{formatElapsed(o.created_at)}</p>
 
                       <div className="mt-2.5 flex gap-1.5">
                         {o.bill_status !== 'paid' && (

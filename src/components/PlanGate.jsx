@@ -52,7 +52,7 @@ export default function PlanGate({ feature, featureLabel, children }) {
         </div>
 
         <p className="mt-4 text-sm text-[#4a524d]">
-          Switch to <span className="font-semibold text-[#141715]">{requiredPlan.name}</span> ({requiredPlan.priceLabel}/month) to unlock {featureLabel.toLowerCase()}.
+          Switch to <span className="font-semibold text-[#141715]">{requiredPlan.name}</span> ({requiredPlan.priceLabel}/month) to enable {featureLabel.toLowerCase()}.
         </p>
 
         <ul className="mt-4 space-y-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-4 text-xs text-[#4a524d]">

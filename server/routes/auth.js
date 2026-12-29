@@ -69,7 +69,7 @@ router.post('/register', authLimiter, (req, res) => {
   `).run(
     restaurantName.trim(),
     slug,
-    cuisine?.trim() || 'Multi-Cuisine Bistro',
+    cuisine?.trim() || 'Indian & Local',
     email.trim(),
     phone?.trim() || '',
     currencySymbol === '$' ? 'USD' : currencySymbol === '€' ? 'EUR' : 'INR',

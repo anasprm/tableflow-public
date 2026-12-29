@@ -63,7 +63,7 @@ export default function Landing() {
 
   return (
     <div className="min-h-screen bg-[#f6f5f1] text-zinc-900">
-      <header className="sticky top-0 z-30 border-b border-[#e4e1d9] bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#e4e1d9] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#b84323] text-xs font-bold text-white">
@@ -116,11 +116,11 @@ export default function Landing() {
             <div className="tf-card-elevated overflow-hidden">
               <div className="flex items-center justify-between border-b border-[#e4e1d9] bg-[#122019] px-4 py-3 text-white">
                 <div>
-                  <p className="text-[11px] text-zinc-400">Harbour Road Kitchen</p>
-                  <p className="text-xs font-semibold">Live shift overview</p>
+                  <p className="text-xs text-[#9db5a7]">Harbour Road Kitchen</p>
+                  <p className="text-xs font-semibold">Shift overview</p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Live
+                <span className="rounded-md bg-[#22352c] px-2 py-0.5 text-xs font-medium text-[#d1ddd6]">
+                  Sample
                 </span>
               </div>
               <div className="divide-y divide-zinc-100 text-xs">
@@ -182,7 +182,7 @@ export default function Landing() {
 
       <section id="pricing" className="mx-auto max-w-6xl px-6 py-16">
         <h2 className="text-2xl font-bold tracking-tight text-zinc-950">Packages</h2>
-        <p className="mt-1 text-sm text-zinc-500">Choose the package you need. Switch or upgrade anytime from Settings.</p>
+        <p className="mt-1 text-sm text-zinc-500">Choose the package you need. Upgrades require a licence key in Settings.</p>
         <div className="mt-8 grid gap-5 lg:grid-cols-3">
           {PLANS.map((p) => (
             <div key={p.id} className={`flex flex-col rounded-xl bg-white p-6 ${p.recommended ? 'border-2 border-[#b84323]' : 'border border-[#e4e1d9]'}`}>
@@ -216,7 +216,7 @@ export default function Landing() {
         <div className="tf-card mt-8 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-[#faf9f6] text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+              <thead className="border-b border-zinc-200 bg-[#faf9f6] text-xs font-semibold uppercase tracking-wide text-zinc-600">
                 <tr>
                   <th className="px-5 py-3">Feature</th>
                   {PLANS.map((p) => (

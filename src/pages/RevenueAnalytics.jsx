@@ -321,7 +321,7 @@ export default function RevenueAnalytics() {
               data.expenses.map((ex) => (
                 <div key={ex.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] px-3 py-2 text-xs">
                   <div className="min-w-0">
-                    <span className="inline-block rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600 ring-1 ring-zinc-200">
+                    <span className="inline-block rounded bg-white px-1.5 py-0.5 text-xs font-semibold uppercase text-zinc-700 ring-1 ring-zinc-200">
                       {ex.category.replace('_', ' ')}
                     </span>
                     <p className="mt-0.5 truncate font-medium text-zinc-800">{ex.description}</p>

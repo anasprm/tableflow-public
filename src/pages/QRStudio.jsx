@@ -17,7 +17,7 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', res
     <div className="print-break-inside-avoid tf-card tf-card-interactive relative flex flex-col items-center overflow-hidden p-5 text-center">
       <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5" style={{ backgroundColor: accent }} />
       <p className="mt-1 text-xs font-semibold text-zinc-700">{restaurant?.name}</p>
-      <span className="mt-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: accent }}>
+      <span className="mt-1.5 rounded-md px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: accent }}>
         {badge}
       </span>
       <h3 className="font-mono-num mt-2 text-lg font-bold tracking-tight text-zinc-950">{title}</h3>
@@ -149,7 +149,7 @@ export default function QRStudio() {
           <div className="tf-card flex flex-col items-center justify-center p-8 text-center text-xs text-zinc-500">
             <Lock className="mb-2 h-6 w-6 text-zinc-300" />
             <p className="font-semibold text-zinc-800">Per-table QR ordering cards</p>
-            <p className="mt-1">Upgrade to <strong>Table Orders</strong> or <strong>Full Suite</strong> to unlock table-specific QR ordering cards.</p>
+            <p className="mt-1">Requires the <strong>Table Orders</strong> or <strong>Full Suite</strong> package for per-table QR ordering cards.</p>
           </div>
         )}
       </div>

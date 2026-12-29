@@ -181,11 +181,11 @@ export default function KitchenDisplay() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-mono-num text-base font-bold text-white">{order.order_no}</span>
-                      <span className="rounded bg-[#223229] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#d1ddd6]">
+                      <span className="rounded bg-[#223229] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#e4ece7]">
                         {order.kitchen_status}
                       </span>
                       {order.source === 'qr_menu' && (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#1a2d24] px-1.5 py-0.5 text-[10px] font-medium text-[#b3c3ba]">
+                        <span className="inline-flex items-center gap-1 rounded bg-[#1a2d24] px-1.5 py-0.5 text-xs font-medium text-[#d1ddd6]">
                           <QrCode className="h-2.5 w-2.5" /> QR
                         </span>
                       )}

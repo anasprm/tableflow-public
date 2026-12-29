@@ -145,7 +145,7 @@ export default function BillingHistory() {
       <div className="tf-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-[#faf9f6] text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+            <thead className="border-b border-zinc-200 bg-[#faf9f6] text-xs font-medium uppercase tracking-wide text-zinc-600">
               <tr>
                 <th className="px-4 py-3">Invoice</th>
                 <th className="px-4 py-3">Date</th>
@@ -219,13 +219,13 @@ export default function BillingHistory() {
 
       {voidModal.open && voidModal.bill && (
         <div
-          className="tf-animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[1px]"
+          className="tf-animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Void or refund invoice"
           onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', error: '', busy: false })}
         >
-          <form onSubmit={submitVoid} onClick={(e) => e.stopPropagation()} className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl">
+          <form onSubmit={submitVoid} onClick={(e) => e.stopPropagation()} className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-semibold text-zinc-950">
               {voidModal.bill.status === 'paid' ? 'Refund' : 'Void'} {voidModal.bill.invoice_no}?
             </h3>

@@ -74,10 +74,10 @@ export const COMPARISON_ROWS = [
   { label: 'Customer table-based QR ordering', starter: false, growth: true, pro: true },
   { label: 'Call Waiter & Request Bill live alerts', starter: false, growth: true, pro: true },
   { label: 'Kitchen Display System (KDS) + SLA timers', starter: false, growth: true, pro: true },
-  { label: 'Multi-staff accounts & role switching', starter: false, growth: true, pro: true },
+  { label: 'Staff accounts with PIN-protected roles', starter: false, growth: true, pro: true },
   { label: 'Monthly Revenue, Expenses & P&L + CSV', starter: false, growth: false, pro: true },
   { label: 'Online Delivery & Pickup storefront', starter: false, growth: false, pro: true },
-  { label: '5-stage Delivery Dispatch board', starter: false, growth: false, pro: true },
+  { label: 'Delivery & pickup dispatch board', starter: false, growth: false, pro: true },
   { label: 'Customer CRM & promo codes', starter: false, growth: false, pro: true },
   { label: 'Low-stock inventory & dish margins', starter: false, growth: false, pro: true },
 ];

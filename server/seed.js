@@ -64,24 +64,24 @@ export function seedIfEmpty() {
     INSERT INTO users (restaurant_id, name, email, password_hash, role, pin)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
-  insertUser.run(rid, 'Ananya Nair', 'owner@spiceember.in', demoPass, 'owner', '1111');
-  insertUser.run(rid, 'Rohan Menon', 'manager@spiceember.in', demoPass, 'manager', '2222');
-  insertUser.run(rid, 'Chef Vikram', 'kitchen@spiceember.in', demoPass, 'kitchen', '3333');
-  insertUser.run(rid, 'Meera Raj', 'waiter@spiceember.in', demoPass, 'waiter', '4444');
-  insertUser.run(rid, 'Arjun Das', 'cashier@spiceember.in', demoPass, 'cashier', '5555');
+  insertUser.run(rid, 'Lakshmi Nair', 'owner@harbourroad.in', demoPass, 'owner', '1111');
+  insertUser.run(rid, 'Deepak Menon', 'manager@harbourroad.in', demoPass, 'manager', '2222');
+  insertUser.run(rid, 'Suresh Babu', 'kitchen@harbourroad.in', demoPass, 'kitchen', '3333');
+  insertUser.run(rid, 'Divya Krishnan', 'waiter@harbourroad.in', demoPass, 'waiter', '4444');
+  insertUser.run(rid, 'Kiran Thomas', 'cashier@harbourroad.in', demoPass, 'cashier', '5555');
 
   // Dining Tables
   const tableData = [
-    ['T-01', 'Window Booth 1', 'Main Hall', 2],
+    ['T-01', 'Window Table 1', 'Main Hall', 2],
     ['T-02', 'Center Table 2', 'Main Hall', 4],
-    ['T-03', 'Corner Booth 3', 'Main Hall', 4],
-    ['T-04', 'Chef Counter 4', 'Main Hall', 6],
+    ['T-03', 'Corner Table 3', 'Main Hall', 4],
+    ['T-04', 'Counter Table 4', 'Main Hall', 6],
     ['T-05', 'Family Table 5', 'Main Hall', 6],
-    ['T-06', 'Garden Two-Top', 'Patio', 2],
-    ['T-07', 'Olive Patio 7', 'Patio', 4],
-    ['T-08', 'Lantern Patio 8', 'Patio', 4],
-    ['T-09', 'Sunset Terrace', 'Rooftop', 6],
-    ['T-10', 'Sky Lounge', 'Rooftop', 8],
+    ['T-06', 'Garden Table 6', 'Patio', 2],
+    ['T-07', 'Patio Table 7', 'Patio', 4],
+    ['T-08', 'Patio Table 8', 'Patio', 4],
+    ['T-09', 'Terrace Table 9', 'Rooftop', 6],
+    ['T-10', 'Terrace Table 10', 'Rooftop', 8],
   ];
   const tableIds = {};
   const insertTable = db.prepare(`
@@ -288,7 +288,7 @@ export function seedIfEmpty() {
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const maxDay = mOffset === 0 ? Math.max(1, now.getDate() - 1) : daysInMonth;
 
-    // Growth curve: thriving 10-table bistro (~125-185 orders/mo -> ₹2.8L-₹4.3L/mo revenue)
+    // Growth curve: 10-table restaurant (~125-185 orders/mo -> ₹2.8L-₹4.3L/mo revenue)
     const growthMultiplier = 0.72 + (11 - mOffset) * 0.036;
     const baseOrders = Math.round((130 + rand() * 24) * growthMultiplier);
     const monthOrders = mOffset === 0 ? Math.max(85, Math.round((baseOrders * maxDay) / daysInMonth)) : baseOrders;
@@ -322,7 +322,7 @@ export function seedIfEmpty() {
       }
       subtotal = round2(subtotal);
 
-      // Multiply historical order sizes slightly so monthly revenue feels like a thriving bistro
+      // Scale historical order count for realistic monthly sales volume
       const discountType = rand() > 0.8 ? 'percent' : 'flat';
       const discountValue = discountType === 'percent' ? 10 : rand() > 0.82 ? 100 : 0;
       const discountAmount =
@@ -415,7 +415,7 @@ export function seedIfEmpty() {
       INSERT INTO expenses (restaurant_id, month, expense_date, category, description, amount)
       VALUES (?, ?, ?, ?, ?, ?)
     `);
-    insertExp.run(rid, monthStr, `${monthStr}-01`, 'rent', 'Bistro space lease & maintenance', 42000);
+    insertExp.run(rid, monthStr, `${monthStr}-01`, 'rent', 'Restaurant rent & maintenance', 42000);
     insertExp.run(rid, monthStr, `${monthStr}-05`, 'payroll', 'Kitchen, service & floor staff salaries', Math.round(68000 + (11 - mOffset) * 1200));
     insertExp.run(rid, monthStr, `${monthStr}-12`, 'ingredients', 'Fresh produce, seafood, dairy & dry spices', Math.round((34000 + rand() * 8000) * growthMultiplier));
     insertExp.run(rid, monthStr, `${monthStr}-18`, 'utilities', 'Electricity, cooking gas & internet', Math.round(11500 + rand() * 2500));

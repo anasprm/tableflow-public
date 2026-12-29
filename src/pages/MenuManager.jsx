@@ -157,7 +157,7 @@ export default function MenuManager() {
       <div className="tf-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-[#faf9f6] text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+            <thead className="border-b border-zinc-200 bg-[#faf9f6] text-xs font-medium uppercase tracking-wide text-zinc-600">
               <tr>
                 <th className="px-4 py-3">Dish</th>
                 <th className="px-4 py-3">Category</th>
@@ -176,7 +176,13 @@ export default function MenuManager() {
                   <tr key={it.id} className="hover:bg-[#faf9f6]">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <img src={it.image_url || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=120&q=60'} alt={it.name} className="h-10 w-10 rounded-lg bg-[#efede7] object-cover" />
+                        {it.image_url ? (
+                          <img src={it.image_url} alt={it.name} className="h-10 w-10 rounded-lg bg-[#efede7] object-cover" />
+                        ) : (
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#e4e1d9] bg-[#f8f7f3] text-xs font-semibold text-zinc-500">
+                            {it.name.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
                         <div>
                           <div className="flex items-center gap-1.5">
                             <DietaryDot dietary={it.dietary} />

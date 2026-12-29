@@ -77,7 +77,7 @@ export default function CustomersPromos() {
                   <tr key={c.id} className="hover:bg-[#faf9f6]">
                     <td className="px-5 py-2.5">
                       <p className="font-semibold text-zinc-900">{c.name}</p>
-                      {c.address && <p className="truncate text-[10px] text-zinc-400">{c.address}</p>}
+                      {c.address && <p className="truncate text-xs text-zinc-500">{c.address}</p>}
                     </td>
                     <td className="font-mono-num px-5 py-2.5 text-zinc-600">{c.phone}</td>
                     <td className="font-mono-num px-5 py-2.5 text-right">{c.order_count}</td>
@@ -130,13 +130,13 @@ export default function CustomersPromos() {
               <div key={p.id} className="flex items-center justify-between rounded-lg border border-[#e4e1d9] px-3.5 py-2.5 text-xs">
                 <div>
                   <span className="font-mono-num font-bold text-zinc-900">{p.code}</span>
-                  <span className="ml-2 rounded-md bg-[#fbf3f0] px-1.5 py-0.5 text-[10px] font-semibold text-[#b84323]">
+                  <span className="ml-2 rounded-md bg-[#fbf3f0] px-1.5 py-0.5 text-xs font-semibold text-[#96341a]">
                     {p.type === 'percent' ? `${p.value}% OFF` : `${sym}${p.value} OFF`}
                   </span>
-                  <p className="mt-0.5 text-[10px] text-zinc-500">Min {sym}{p.min_order} · {p.channel} · {p.usage_count} used</p>
+                  <p className="mt-0.5 text-xs text-zinc-600">Min {sym}{p.min_order} · {p.channel} · {p.usage_count} used</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button onClick={() => togglePromo(p)} className={`rounded-md border px-2 py-1 text-[10px] font-semibold ${p.active ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-zinc-200 bg-zinc-50 text-zinc-500'}`}>
+                  <button onClick={() => togglePromo(p)} className={`rounded-md border px-2 py-1 text-xs font-semibold ${p.active ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-zinc-200 bg-zinc-50 text-zinc-600'}`}>
                     {p.active ? 'Active' : 'Paused'}
                   </button>
                   <button onClick={() => deletePromo(p.id, p.code)} aria-label={`Delete ${p.code}`} className="text-zinc-500 hover:text-red-700"><Trash2 className="h-3.5 w-3.5" /></button>

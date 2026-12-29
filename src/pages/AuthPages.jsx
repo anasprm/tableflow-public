@@ -7,7 +7,7 @@ import { PLANS } from '../lib/plans.js';
 export function LoginPage() {
   const { login, loginDemo } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('owner@spiceember.in');
+  const [email, setEmail] = useState('owner@harbourroad.in');
   const [password, setPassword] = useState('demo1234');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);

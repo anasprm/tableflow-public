@@ -417,7 +417,7 @@ export default function TablesPOS() {
                         <div key={it.id} className={`flex items-center justify-between gap-2 py-2.5 text-xs ${voided ? 'opacity-40 line-through' : ''}`}>
                           <div className="min-w-0">
                             <p className="truncate font-medium text-zinc-900">{it.quantity}× {it.name}</p>
-                            <p className="text-[10px] text-zinc-500">{it.order_no} · {it.source === 'qr_menu' ? 'QR' : 'POS'} · {it.item_status}</p>
+                            <p className="text-xs text-zinc-500">{it.order_no} · {it.source === 'qr_menu' ? 'QR' : 'POS'} · {it.item_status}</p>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="font-mono-num font-semibold text-zinc-900">{formatMoney(lineTotal, sym)}</span>
@@ -546,8 +546,8 @@ export default function TablesPOS() {
 
       {/* POS Modal */}
       {posOpen && selectedTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]" onClick={() => setPosOpen(false)}>
-          <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#e4e1d9] bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setPosOpen(false)}>
+          <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#e4e1d9] bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-900">New Order · Table {selectedTable.code}</h3>
@@ -578,7 +578,7 @@ export default function TablesPOS() {
                 </div>
               </div>
               <div className="flex flex-col bg-[#f6f5f1] p-4 md:col-span-4">
-                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Order Items</h4>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-zinc-600">Order Items</h4>
                 <div className="mt-3 flex-1 space-y-1.5 overflow-y-auto">
                   {posCart.length === 0 ? (
                     <p className="py-10 text-center text-xs text-zinc-400">Select dishes to add</p>
@@ -625,7 +625,7 @@ export default function TablesPOS() {
       {/* Cash Tender Modal */}
       {cashModal.open && activeBill && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Cash payment" onClick={() => setCashModal({ open: false, received: '' })}>
-          <div className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-zinc-950">Cash Payment · {activeBill.invoice_no}</h3>
             <p className="mt-1 text-xs text-zinc-600">Due: <strong className="font-mono-num">{formatMoney(activeBill.balance_due, sym)}</strong></p>
             <label className="tf-label mt-3">Cash received ({sym})</label>
@@ -672,7 +672,7 @@ export default function TablesPOS() {
       {/* Move / Merge Table Modal */}
       {tableOpModal.open && selectedTable && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Move or merge table" onClick={() => setTableOpModal({ open: false, mode: 'move', targetId: '' })}>
-          <form onSubmit={runTableOp} className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <form onSubmit={runTableOp} className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-zinc-950">
               {tableOpModal.mode === 'merge' ? `Merge ${selectedTable.code} into…` : `Move ${selectedTable.code} to…`}
             </h3>

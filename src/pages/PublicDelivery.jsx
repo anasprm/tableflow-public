@@ -230,7 +230,7 @@ export default function PublicDelivery() {
   return (
     <div className="min-h-screen bg-[#f6f5f1] pb-28 lg:pb-8">
       {/* Storefront Header */}
-      <header className="sticky top-0 z-30 border-b border-[#e4e1d9] bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#e4e1d9] bg-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -331,7 +331,7 @@ export default function PublicDelivery() {
           </div>
 
           {/* Sticky Categories Bar */}
-          <div className="no-scrollbar sticky top-[106px] z-20 -mx-4 mb-4 flex gap-1.5 overflow-x-auto border-b border-[#e4e1d9] bg-[#f6f5f1]/95 px-4 py-2.5 backdrop-blur-md sm:static sm:mx-0 sm:mb-5 sm:bg-transparent sm:px-0 sm:pb-3 sm:pt-0 sm:backdrop-blur-none">
+          <div className="no-scrollbar sticky top-[106px] z-20 -mx-4 mb-4 flex gap-1.5 overflow-x-auto border-b border-[#e4e1d9] bg-[#f6f5f1] px-4 py-2.5 sm:static sm:mx-0 sm:mb-5 sm:bg-transparent sm:px-0 sm:pb-3 sm:pt-0">
             <button
               onClick={() => setActiveCat('all')}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
@@ -456,7 +456,7 @@ export default function PublicDelivery() {
         <div
           className={
             cartSheetOpen
-              ? 'tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] lg:static lg:z-auto lg:col-span-4 lg:block lg:bg-transparent lg:backdrop-blur-none'
+              ? 'tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/50 lg:static lg:z-auto lg:col-span-4 lg:block lg:bg-transparent'
               : 'hidden lg:col-span-4 lg:block'
           }
           onClick={() => cartSheetOpen && setCartSheetOpen(false)}
@@ -654,7 +654,7 @@ export default function PublicDelivery() {
           <button
             type="button"
             onClick={() => setCartSheetOpen(true)}
-            className="flex min-h-14 w-full items-center justify-between rounded-xl bg-[#b84323] px-5 py-3 text-white shadow-2xl transition active:scale-[0.99] hover:bg-[#96341a]"
+            className="flex min-h-14 w-full items-center justify-between rounded-xl bg-[#b84323] px-5 py-3 text-white shadow-xl transition active:scale-[0.99] hover:bg-[#96341a]"
           >
             <div className="flex items-center gap-3">
               <span className="font-mono-num flex h-8 w-8 items-center justify-center rounded-lg bg-white/20 text-sm font-bold">

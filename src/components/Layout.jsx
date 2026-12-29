@@ -377,8 +377,8 @@ export default function Layout() {
       {/* Mobile Drawer */}
       {sidebarOpen && (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
-          <div className="w-[260px] shadow-2xl">{renderSidebar(false)}</div>
-          <div className="flex-1 bg-black/50 backdrop-blur-[1px]" onClick={() => setSidebarOpen(false)} />
+          <div className="w-[260px] shadow-xl">{renderSidebar(false)}</div>
+          <div className="flex-1 bg-black/50" onClick={() => setSidebarOpen(false)} />
         </div>
       )}
 
@@ -386,10 +386,10 @@ export default function Layout() {
       <div className={`flex min-w-0 flex-1 flex-col ${isKitchenFull ? 'bg-[#0c110e]' : ''}`}>
         {/* Top Bar */}
         <header
-          className={`no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b px-4 backdrop-blur-md lg:px-6 ${
+          className={`no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b px-4 lg:px-6 ${
             isKitchenFull
-              ? 'border-[#223229] bg-[#101814]/95 text-white'
-              : 'border-[#e4e1d9] bg-white/95 text-[#141715]'
+              ? 'border-[#223229] bg-[#101814] text-white'
+              : 'border-[#e4e1d9] bg-white text-[#141715]'
           }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -499,7 +499,7 @@ export default function Layout() {
                 <Bell className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Alerts</span>
                 {alerts.length > 0 && (
-                  <span className="font-mono-num flex h-4 min-w-4 items-center justify-center rounded-md bg-[#b84323] px-1 text-[10px] font-semibold text-white">
+                  <span className="font-mono-num flex h-5 min-w-5 items-center justify-center rounded-md bg-[#b84323] px-1 text-xs font-semibold text-white">
                     {alerts.length}
                   </span>
                 )}
@@ -532,7 +532,7 @@ export default function Layout() {
                           <div key={a.id} className="flex items-start justify-between gap-2 px-4 py-3 hover:bg-[#faf9f6]">
                             <div className="min-w-0">
                               <span
-                                className={`inline-block rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                className={`inline-block rounded-md border px-1.5 py-0.5 text-xs font-semibold uppercase ${
                                   a.type === 'request_bill'
                                     ? 'border-[#eed3ca] bg-[#fbf3f0] text-[#96341a]'
                                     : a.type === 'call_waiter'
@@ -545,11 +545,11 @@ export default function Layout() {
                                 {a.type.replace(/_/g, ' ')}
                               </span>
                               <p className="mt-1 text-xs font-medium text-[#141715]">{a.message}</p>
-                              <p className="mt-0.5 text-[10px] text-[#6e7671]">{formatElapsed(a.created_at)}</p>
+                              <p className="mt-0.5 text-xs text-[#525c56]">{formatElapsed(a.created_at)}</p>
                             </div>
                             <button
                               onClick={() => resolveAlert(a.id)}
-                              className="tf-btn-secondary shrink-0 px-2 py-1 text-[10px]"
+                              className="tf-btn-secondary shrink-0 px-2 py-1 text-xs"
                             >
                               Done
                             </button>
@@ -598,7 +598,7 @@ export default function Layout() {
 
       {shortcutsOpen && (
         <div className="tf-animate-fade no-print fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(false)}>
-          <div className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
               <h3 className="text-sm font-semibold text-zinc-950">Keyboard Shortcuts</h3>
               <button onClick={() => setShortcutsOpen(false)} className="rounded p-1 text-zinc-500 hover:bg-zinc-100"><X className="h-4 w-4" /></button>
@@ -625,7 +625,7 @@ export default function Layout() {
       {/* Role Switch PIN Modal */}
       {roleModal.open && (
         <div className="tf-animate-fade no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Enter staff PIN">
-          <form onSubmit={confirmRoleSwitch} className="tf-animate-modal w-full max-w-xs rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl">
+          <form onSubmit={confirmRoleSwitch} className="tf-animate-modal w-full max-w-xs rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-semibold text-zinc-950 capitalize">Switch to {roleModal.role}</h3>
             <p className="mt-1 text-xs text-zinc-600">Enter the PIN for the {roleModal.role} account to continue.</p>
             <input

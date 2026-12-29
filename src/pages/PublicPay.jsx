@@ -207,7 +207,7 @@ export default function PublicPay() {
                   <CreditCard className="h-4 w-4" /> Request card machine at table
                 </button>
               </div>
-              <p className="mt-3 flex items-center justify-center gap-1 text-[10px] text-zinc-400">
+              <p className="mt-3 flex items-center justify-center gap-1 text-xs text-zinc-500">
                 <ShieldCheck className="h-3 w-3 text-emerald-600" /> Synced live with {restaurant?.name}
               </p>
             </>

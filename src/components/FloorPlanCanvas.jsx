@@ -78,7 +78,7 @@ export default function FloorPlanCanvas({
     >
       {editMode && (
         <div className="pointer-events-none absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-[#eed3ca] bg-[#fbf3f0] px-2.5 py-1 text-xs font-medium text-[#96341a]">
-          <Move className="h-3.5 w-3.5" /> Drag tables to arrange (auto-saves)
+          <Move className="h-3.5 w-3.5" /> Drag tables to arrange (saves on drop)
         </div>
       )}
 
