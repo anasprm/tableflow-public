@@ -364,34 +364,39 @@ export default function PublicDelivery() {
           {visibleItems.length === 0 ? (
             <div className="tf-card p-12 text-center text-sm text-zinc-500">No dishes match your filter.</div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               {visibleItems.map((it) => {
                 const inCart = cart.find((c) => c.menuItemId === it.id);
                 return (
                   <div
                     key={it.id}
-                    className={`tf-card flex gap-3.5 p-3 transition ${
-                      it.is_available ? 'hover:border-[#cfcac0]' : 'opacity-55'
+                    className={`tf-card group flex gap-3.5 p-3.5 ${
+                      it.is_available ? 'tf-card-interactive' : 'opacity-60'
                     }`}
                   >
-                    <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-[#efede7]">
+                    <div className="relative h-26 w-26 shrink-0 overflow-hidden rounded-xl bg-[#efede7] ring-1 ring-black/6">
                       {it.image_url ? (
                         <img
                           src={it.image_url}
                           alt={it.name}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]"
                           loading="lazy"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
                           }}
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center text-zinc-300">
+                        <div className="flex h-full w-full items-center justify-center text-zinc-400">
                           <Utensils className="h-5 w-5" />
                         </div>
                       )}
+                      {it.is_bestseller && it.is_available ? (
+                        <span className="absolute left-1.5 top-1.5 rounded-md bg-[#122019]/90 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-sm">
+                          Popular
+                        </span>
+                      ) : null}
                       {!it.is_available && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-[10px] font-semibold uppercase tracking-wide text-white">
+                        <div className="absolute inset-0 flex items-center justify-center bg-[#122019]/75 text-xs font-semibold uppercase tracking-wide text-white">
                           Sold Out
                         </div>
                       )}
@@ -400,17 +405,12 @@ export default function PublicDelivery() {
                       <div>
                         <div className="flex items-center gap-1.5">
                           <DietaryDot dietary={it.dietary} />
-                          <span className="text-[11px] text-zinc-400">{it.prep_minutes} min</span>
-                          {it.is_bestseller ? (
-                            <span className="ml-auto rounded-md bg-[#fbf3f0] px-1.5 py-0.5 text-[10px] font-semibold text-[#b84323]">
-                              Popular
-                            </span>
-                          ) : null}
+                          <span className="text-xs text-[#525c56]">{it.prep_minutes} min</span>
                         </div>
-                        <h3 className="mt-1 truncate text-sm font-semibold text-zinc-900">{it.name}</h3>
-                        <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-zinc-500">{it.description}</p>
+                        <h3 className="mt-1 truncate text-[15px] font-semibold leading-snug text-[#141715]">{it.name}</h3>
+                        <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-[#525c56]">{it.description}</p>
                       </div>
-                      <div className="mt-2 flex items-center justify-between">
+                      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#efede7] pt-2">
                         <span className="font-mono-num text-sm font-semibold text-zinc-950">
                           {formatMoney(it.price, sym)}
                         </span>

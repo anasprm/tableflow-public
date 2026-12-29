@@ -14,15 +14,16 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', res
   }, [url]);
 
   return (
-    <div className="print-break-inside-avoid tf-card flex flex-col items-center p-5 text-center">
-      <p className="text-xs font-semibold text-zinc-600">{restaurant?.name}</p>
-      <span className="mt-1.5 rounded-md px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: accent }}>
+    <div className="print-break-inside-avoid tf-card tf-card-interactive relative flex flex-col items-center overflow-hidden p-5 text-center">
+      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5" style={{ backgroundColor: accent }} />
+      <p className="mt-1 text-xs font-semibold text-zinc-700">{restaurant?.name}</p>
+      <span className="mt-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: accent }}>
         {badge}
       </span>
-      <h3 className="font-mono-num mt-2 text-base font-bold text-zinc-950">{title}</h3>
-      <p className="text-xs text-zinc-600">{subtitle}</p>
-      <div className="my-3 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-2.5">
-        {dataUrl ? <img src={dataUrl} alt={title} className="h-36 w-36" /> : <div className="flex h-36 w-36 items-center justify-center text-xs text-zinc-500">QR…</div>}
+      <h3 className="font-mono-num mt-2 text-lg font-bold tracking-tight text-zinc-950">{title}</h3>
+      <p className="text-xs text-[#525c56]">{subtitle}</p>
+      <div className="tf-inset-box my-3.5 p-3 shadow-inner">
+        {dataUrl ? <img src={dataUrl} alt={title} className="h-36 w-36 rounded-md bg-white p-1" /> : <div className="flex h-36 w-36 items-center justify-center text-xs text-zinc-500">QR…</div>}
       </div>
       <p className="text-xs font-medium text-zinc-700">Scan to open</p>
       {malayalamNote && <p className="mt-0.5 text-xs text-zinc-600">{malayalamNote}</p>}

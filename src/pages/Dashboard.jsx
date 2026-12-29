@@ -80,64 +80,72 @@ export default function Dashboard() {
 
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="tf-card p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span className="font-medium">Month Revenue</span>
-            <TrendingUp className="h-4 w-4 text-emerald-700" />
+        <div className="tf-card tf-card-interactive p-5">
+          <div className="flex items-center justify-between text-xs text-[#525c56]">
+            <span className="font-semibold">Month Revenue</span>
+            <span className="tf-icon-box border-emerald-200/80 bg-emerald-50 text-emerald-700">
+              <TrendingUp className="h-4 w-4" />
+            </span>
           </div>
-          <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">
+          <p className="font-mono-num mt-2.5 text-[26px] font-bold leading-none tracking-tight text-zinc-950">
             {formatMoneyCompact(data.month.revenue, sym)}
           </p>
-          <div className="mt-3">
-            <div className="mb-1 flex justify-between text-[11px] text-zinc-500">
+          <div className="mt-3.5">
+            <div className="mb-1.5 flex justify-between text-xs text-[#525c56]">
               <span>{targetPct}% of target</span>
-              <span className="font-mono-num">{formatMoneyCompact(data.month.target, sym)}</span>
+              <span className="font-mono-num font-medium">{formatMoneyCompact(data.month.target, sym)}</span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-zinc-100">
-              <div className="h-full rounded-full bg-[#b84323]" style={{ width: `${targetPct}%` }} />
+            <div className="h-2 overflow-hidden rounded-full bg-[#efede7]">
+              <div className="h-full rounded-full bg-[#b84323] transition-all duration-300" style={{ width: `${targetPct}%` }} />
             </div>
           </div>
         </div>
 
-        <div className="tf-card p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span className="font-medium">Open Bills</span>
-            <ReceiptText className="h-4 w-4 text-[#b84323]" />
+        <div className="tf-card tf-card-interactive p-5">
+          <div className="flex items-center justify-between text-xs text-[#525c56]">
+            <span className="font-semibold">Open Bills</span>
+            <span className="tf-icon-box border-[#ebd0c5] bg-[#fbf3f0] text-[#b84323]">
+              <ReceiptText className="h-4 w-4" />
+            </span>
           </div>
-          <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">
+          <p className="font-mono-num mt-2.5 text-[26px] font-bold leading-none tracking-tight text-zinc-950">
             {formatMoney(data.openBills.pendingAmount, sym)}
           </p>
-          <p className="mt-2 text-xs text-zinc-500">
-            <span className="font-semibold text-zinc-900">{data.openBills.count}</span> active · {data.tables.billing || 0} requesting bill
+          <p className="mt-3 text-xs text-[#525c56]">
+            <span className="font-semibold text-zinc-950">{data.openBills.count}</span> active · {data.tables.billing || 0} requesting bill
           </p>
         </div>
 
         {hasKitchen && (
-        <div className="tf-card p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span className="font-medium">Kitchen Queue</span>
-            <ChefHat className="h-4 w-4 text-zinc-500" />
+        <div className="tf-card tf-card-interactive p-5">
+          <div className="flex items-center justify-between text-xs text-[#525c56]">
+            <span className="font-semibold">Kitchen Queue</span>
+            <span className="tf-icon-box">
+              <ChefHat className="h-4 w-4" />
+            </span>
           </div>
-          <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">{kitchenTotal}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-medium">
-            <span className="rounded-md bg-[#fbf3f0] px-2 py-0.5 text-[#b84323]">{data.kitchen.newCount || 0} new</span>
-            <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-zinc-700">{data.kitchen.preparingCount || 0} cooking</span>
-            <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-800">{data.kitchen.readyCount || 0} ready</span>
+          <p className="font-mono-num mt-2.5 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{kitchenTotal}</p>
+          <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-medium">
+            <span className="rounded-md border border-[#ebd0c5] bg-[#fbf3f0] px-2 py-0.5 text-[#96341a]">{data.kitchen.newCount || 0} new</span>
+            <span className="rounded-md border border-[#e7e4dc] bg-[#f8f7f3] px-2 py-0.5 text-zinc-800">{data.kitchen.preparingCount || 0} cooking</span>
+            <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800">{data.kitchen.readyCount || 0} ready</span>
           </div>
         </div>
         )}
 
-        <div className="tf-card p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span className="font-medium">{hasDelivery ? 'Tables & Delivery' : 'Tables Occupied'}</span>
-            <Bike className="h-4 w-4 text-zinc-500" />
+        <div className="tf-card tf-card-interactive p-5">
+          <div className="flex items-center justify-between text-xs text-[#525c56]">
+            <span className="font-semibold">{hasDelivery ? 'Tables & Delivery' : 'Tables Occupied'}</span>
+            <span className="tf-icon-box">
+              <Bike className="h-4 w-4" />
+            </span>
           </div>
-          <p className="font-mono-num mt-2 text-2xl font-bold text-zinc-950">
+          <p className="font-mono-num mt-2.5 text-[26px] font-bold leading-none tracking-tight text-zinc-950">
             {(data.tables.occupied || 0) + (data.tables.billing || 0)}/{data.tables.total || 0}
           </p>
-          <p className="mt-2 text-xs text-zinc-500">
+          <p className="mt-3 text-xs text-[#525c56]">
             {hasDelivery ? (
-              <>seated · <span className="font-semibold text-zinc-900">{data.deliveryActive}</span> active online</>
+              <>seated · <span className="font-semibold text-zinc-950">{data.deliveryActive}</span> active online</>
             ) : (
               <>{data.tables.available || 0} available</>
             )}

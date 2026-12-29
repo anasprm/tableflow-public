@@ -313,39 +313,40 @@ export default function TablesPOS() {
               const selected = t.id === selectedTableId;
               const accentBar =
                 t.status === 'billing'
-                  ? 'border-l-[#b84323]'
+                  ? 'bg-[#b84323]'
                   : t.status === 'occupied'
-                    ? 'border-l-amber-500'
+                    ? 'bg-amber-500'
                     : t.status === 'reserved'
-                      ? 'border-l-zinc-400'
-                      : 'border-l-emerald-600';
+                      ? 'bg-blue-500'
+                      : 'bg-emerald-600';
               return (
                 <button
                   key={t.id}
                   onClick={() => selectTable(t.id)}
-                  className={`flex flex-col rounded-xl border border-l-[3px] bg-white p-4 text-left transition ${accentBar} ${
-                    selected ? 'border-[#b84323] ring-1 ring-[#b84323]/30' : 'border-[#e4e1d9] hover:border-[#cfcac0]'
+                  className={`tf-card tf-card-interactive relative flex flex-col overflow-hidden p-4 text-left ${
+                    selected ? 'border-[#b84323] ring-2 ring-[#b84323]/25' : ''
                   }`}
                 >
-                  <div className="flex w-full items-center justify-between gap-2">
+                  <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${accentBar}`} />
+                  <div className="flex w-full items-center justify-between gap-2 pt-0.5">
                     <span className="font-mono-num text-base font-bold text-zinc-950">{t.code}</span>
                     <StatusPill status={t.status} />
                   </div>
-                  <p className="mt-1 truncate text-xs font-medium text-zinc-600">{t.name}</p>
-                  <div className="mt-2 flex items-center gap-3 text-[11px] text-zinc-400">
-                    <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {t.capacity}</span>
+                  <p className="mt-1 truncate text-xs font-medium text-[#525c56]">{t.name}</p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#525c56]">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#f4f2ec] px-1.5 py-0.5 font-medium"><Users className="h-3 w-3" /> {t.capacity}</span>
                     <span>{t.zone}</span>
                     {t.seated_at && (
                       <span className="font-mono-num inline-flex items-center gap-0.5"><Clock className="h-3 w-3" /> {formatElapsed(t.seated_at)}</span>
                     )}
                   </div>
-                  <div className="mt-3 flex w-full items-center justify-between border-t border-zinc-100 pt-2.5">
+                  <div className="mt-3 flex w-full items-center justify-between border-t border-[#efede7] pt-2.5">
                     {t.activeBill ? (
-                      <span className="font-mono-num text-sm font-semibold text-[#b84323]">
+                      <span className="font-mono-num text-sm font-bold text-[#b84323]">
                         {formatMoney(t.activeBill.total_amount, sym)}
                       </span>
                     ) : (
-                      <span className="text-[11px] font-medium text-emerald-700">Available</span>
+                      <span className="text-xs font-semibold text-emerald-700">Available</span>
                     )}
                     {hasTableQr && (
                       <span
@@ -354,7 +355,7 @@ export default function TablesPOS() {
                           setQrModal({ open: true, mode: 'menu', table: t, bill: null });
                         }}
                         title="Show Table Menu QR"
-                        className="rounded-md border border-[#e4e1d9] bg-[#faf9f6] p-1.5 text-zinc-600 hover:border-zinc-300 hover:text-[#b84323]"
+                        className="rounded-lg border border-[#e2dfd6] bg-[#f8f7f3] p-1.5 text-zinc-700 hover:border-[#cac4b7] hover:bg-white hover:text-[#b84323]"
                       >
                         <QrCode className="h-3.5 w-3.5" />
                       </span>

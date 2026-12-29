@@ -417,27 +417,28 @@ export default function PublicMenu() {
             </button>
           </div>
         ) : (
-          <div className="grid gap-3.5 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             {filteredItems.map((item) => {
               const inCartQty = cart.filter((c) => c.menuItemId === item.id).reduce((s, c) => s + c.quantity, 0);
               return (
                 <article
                   key={item.id}
                   onClick={() => item.is_available && canTableOrder && openCustomize(item)}
-                  className={`tf-card group flex gap-3.5 p-3.5 transition ${
+                  className={`tf-card group flex gap-4 p-3.5 sm:p-4 ${
                     item.is_available
                       ? canTableOrder
-                        ? 'cursor-pointer hover:border-[#cfcac0] hover:shadow-sm'
-                        : ''
+                        ? 'tf-card-interactive cursor-pointer'
+                        : 'hover:border-[#d5d0c5]'
                       : 'opacity-60'
                   }`}
                 >
-                  <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-lg bg-[#efede7]">
+                  <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl bg-[#efede7] ring-1 ring-black/6 sm:h-[120px] sm:w-[120px]">
                     {item.image_url ? (
                       <img
                         src={item.image_url}
                         alt={item.name}
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]"
+                        loading="lazy"
                         onError={(e) => {
                           e.currentTarget.style.display = 'none';
                         }}
@@ -447,32 +448,32 @@ export default function PublicMenu() {
                         <Utensils className="h-6 w-6" />
                       </div>
                     )}
+                    {item.is_bestseller && item.is_available ? (
+                      <span className="absolute left-1.5 top-1.5 rounded-md bg-[#122019]/90 px-1.5 py-0.5 text-[11px] font-semibold tracking-tight text-white shadow-sm backdrop-blur-xs">
+                        Popular
+                      </span>
+                    ) : null}
                     {!item.is_available && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/65 text-[10px] font-semibold uppercase tracking-wide text-white">
+                      <div className="absolute inset-0 flex items-center justify-center bg-[#122019]/75 text-xs font-semibold uppercase tracking-wide text-white">
                         Sold Out
                       </div>
                     )}
                   </div>
 
-                  <div className="flex min-w-0 flex-1 flex-col justify-between">
+                  <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
                     <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <DietaryDot dietary={item.dietary} />
-                        <span className="inline-flex items-center gap-0.5 text-[11px] text-[#6e7671]">
+                        <span className="inline-flex items-center gap-1 text-xs text-[#525c56]">
                           <Clock className="h-3 w-3" /> {item.prep_minutes}m
                         </span>
                         {item.is_spicy ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-800">
-                            <Flame className="h-2.5 w-2.5" /> Spicy
-                          </span>
-                        ) : null}
-                        {item.is_bestseller ? (
-                          <span className="ml-auto rounded-md border border-[#eed3ca] bg-[#fbf3f0] px-1.5 py-0.5 text-[10px] font-semibold text-[#96341a]">
-                            Popular
+                          <span className="inline-flex items-center gap-0.5 rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-800">
+                            <Flame className="h-3 w-3" /> Spicy
                           </span>
                         ) : null}
                       </div>
-                      <h3 className="mt-1.5 truncate text-[15px] font-semibold text-[#141715]">{item.name}</h3>
+                      <h3 className="mt-1.5 truncate text-[15px] font-semibold leading-snug text-[#141715]">{item.name}</h3>
                       {item.name_ml && <p className="truncate text-xs text-[#525c56]">{item.name_ml}</p>}
                       <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#6e7671]">{item.description}</p>
                     </div>

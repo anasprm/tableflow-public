@@ -134,39 +134,40 @@ export default function RevenueAnalytics() {
 
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="tf-card p-4">
-          <p className="text-xs text-zinc-600">Net Sales ({formatMonthLabel(month)})</p>
-          <p className="font-mono-num mt-1.5 text-2xl font-bold text-zinc-950">{formatMoney(kpis.netRevenue, sym)}</p>
-          <p className={`mt-1.5 inline-flex items-center gap-1 text-xs font-medium ${positiveGrowth ? 'text-emerald-700' : 'text-red-600'}`}>
+        <div className="tf-card tf-card-interactive p-5">
+          <p className="text-xs font-semibold text-[#525c56]">Net Sales ({formatMonthLabel(month)})</p>
+          <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{formatMoney(kpis.netRevenue, sym)}</p>
+          <p className={`mt-2.5 inline-flex items-center gap-1 text-xs font-medium ${positiveGrowth ? 'text-emerald-700' : 'text-red-600'}`}>
             {positiveGrowth ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
             {positiveGrowth ? '+' : ''}{kpis.momGrowth}% vs {formatMonthLabel(data.prevMonth)}
           </p>
         </div>
 
-        <div className="tf-card p-4">
-          <p className="text-xs text-zinc-500">Orders &amp; AOV</p>
-          <p className="font-mono-num mt-1.5 text-2xl font-bold text-zinc-950">{kpis.orders}</p>
-          <p className="font-mono-num mt-1.5 text-xs text-zinc-500">
-            AOV <span className="font-semibold text-zinc-800">{formatMoney(kpis.aov, sym)}</span> · Tips {formatMoney(kpis.tips, sym)}
+        <div className="tf-card tf-card-interactive p-5">
+          <p className="text-xs font-semibold text-[#525c56]">Orders &amp; AOV</p>
+          <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{kpis.orders}</p>
+          <p className="font-mono-num mt-2.5 text-xs text-[#525c56]">
+            AOV <span className="font-semibold text-zinc-900">{formatMoney(kpis.aov, sym)}</span> · Tips {formatMoney(kpis.tips, sym)}
           </p>
         </div>
 
-        <div className="tf-card p-4">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>Expenses</span><Wallet className="h-4 w-4 text-zinc-400" />
+        <div className="tf-card tf-card-interactive p-5">
+          <div className="flex items-center justify-between text-xs text-[#525c56]">
+            <span className="font-semibold">Expenses</span>
+            <span className="tf-icon-box"><Wallet className="h-4 w-4" /></span>
           </div>
-          <p className="font-mono-num mt-1.5 text-2xl font-bold text-zinc-950">{formatMoney(kpis.expenses, sym)}</p>
-          <p className="mt-1.5 text-xs text-zinc-500">
-            Food COGS <span className="font-mono-num font-semibold text-zinc-800">{formatMoney(kpis.cogs, sym)}</span>
+          <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{formatMoney(kpis.expenses, sym)}</p>
+          <p className="mt-2.5 text-xs text-[#525c56]">
+            Food COGS <span className="font-mono-num font-semibold text-zinc-900">{formatMoney(kpis.cogs, sym)}</span>
           </p>
         </div>
 
-        <div className={`rounded-xl border p-4 ${kpis.netProfit >= 0 ? 'border-emerald-200 bg-emerald-50/60' : 'border-red-200 bg-red-50/60'}`}>
-          <p className="text-xs text-zinc-600">Net Profit</p>
-          <p className={`font-mono-num mt-1.5 text-2xl font-bold ${kpis.netProfit >= 0 ? 'text-emerald-800' : 'text-red-700'}`}>
+        <div className={`rounded-[14px] border p-5 shadow-[0_1px_2px_rgba(18,32,25,0.05),0_8px_18px_-12px_rgba(18,32,25,0.18)] ${kpis.netProfit >= 0 ? 'border-emerald-200/90 bg-emerald-50/75' : 'border-red-200/90 bg-red-50/75'}`}>
+          <p className="text-xs font-semibold text-zinc-700">Net Profit</p>
+          <p className={`font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight ${kpis.netProfit >= 0 ? 'text-emerald-800' : 'text-red-700'}`}>
             {formatMoney(kpis.netProfit, sym)}
           </p>
-          <p className="mt-1.5 text-xs font-medium text-zinc-700">
+          <p className="mt-2.5 text-xs font-medium text-zinc-700">
             Margin <span className="font-mono-num font-semibold">{kpis.profitMargin}%</span>
           </p>
         </div>
