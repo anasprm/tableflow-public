@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -275,11 +276,114 @@ export function initSchema() {
       synced_at TEXT,
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      actor_id INTEGER,
+      actor_name TEXT DEFAULT 'System',
+      actor_role TEXT DEFAULT '',
+      approver_name TEXT DEFAULT '',
+      action TEXT NOT NULL,
+      entity TEXT DEFAULT '',
+      entity_id TEXT DEFAULT '',
+      details_json TEXT DEFAULT '{}',
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS day_closes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      business_date TEXT NOT NULL,
+      opening_cash REAL DEFAULT 0,
+      cash_sales REAL DEFAULT 0,
+      cash_refunds REAL DEFAULT 0,
+      cash_paid_out REAL DEFAULT 0,
+      expected_cash REAL DEFAULT 0,
+      counted_cash REAL DEFAULT 0,
+      variance REAL DEFAULT 0,
+      total_sales REAL DEFAULT 0,
+      tax_collected REAL DEFAULT 0,
+      bill_count INTEGER DEFAULT 0,
+      open_bill_count INTEGER DEFAULT 0,
+      payment_breakdown_json TEXT DEFAULT '{}',
+      notes TEXT DEFAULT '',
+      closed_by TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_restaurant ON audit_logs(restaurant_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_day_closes_restaurant ON day_closes(restaurant_id, business_date);
   `);
 
   // Safe additive migrations for existing offline databases
-  try { db.exec("ALTER TABLE restaurants ADD COLUMN public_qr_url TEXT DEFAULT '';"); } catch {}
-  try { db.exec("ALTER TABLE restaurants ADD COLUMN cloud_sync_endpoint TEXT DEFAULT '';"); } catch {}
+  const alterStmts = [
+    "ALTER TABLE restaurants ADD COLUMN public_qr_url TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN cloud_sync_endpoint TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN gstin TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN gst_type TEXT DEFAULT 'regular';",
+    "ALTER TABLE restaurants ADD COLUMN timezone TEXT DEFAULT 'Asia/Kolkata';",
+    "ALTER TABLE restaurants ADD COLUMN round_off_enabled INTEGER DEFAULT 1;",
+    "ALTER TABLE restaurants ADD COLUMN licence_expires_at TEXT DEFAULT '';",
+    "ALTER TABLE dining_tables ADD COLUMN qr_token TEXT DEFAULT '';",
+    "ALTER TABLE dining_tables ADD COLUMN reserved_for TEXT DEFAULT '';",
+    "ALTER TABLE dining_tables ADD COLUMN reserved_phone TEXT DEFAULT '';",
+    "ALTER TABLE dining_tables ADD COLUMN reserved_at TEXT DEFAULT '';",
+    "ALTER TABLE dining_tables ADD COLUMN pos_x INTEGER DEFAULT 0;",
+    "ALTER TABLE dining_tables ADD COLUMN pos_y INTEGER DEFAULT 0;",
+    "ALTER TABLE menu_items ADD COLUMN short_code TEXT DEFAULT '';",
+    "ALTER TABLE menu_items ADD COLUMN name_ml TEXT DEFAULT '';",
+    "ALTER TABLE menu_items ADD COLUMN station TEXT DEFAULT 'main';",
+    "ALTER TABLE menu_items ADD COLUMN allergens TEXT DEFAULT '';",
+    "ALTER TABLE bills ADD COLUMN financial_year TEXT DEFAULT '';",
+    "ALTER TABLE bills ADD COLUMN round_off REAL DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN void_reason TEXT DEFAULT '';",
+    "ALTER TABLE bills ADD COLUMN closed_by TEXT DEFAULT '';",
+    "ALTER TABLE bill_payments ADD COLUMN collected_by TEXT DEFAULT '';",
+    "ALTER TABLE bill_payments ADD COLUMN utr_ref TEXT DEFAULT '';",
+    "ALTER TABLE orders ADD COLUMN client_request_id TEXT DEFAULT '';",
+    "ALTER TABLE orders ADD COLUMN cancel_reason TEXT DEFAULT '';",
+    "ALTER TABLE orders ADD COLUMN rider_name TEXT DEFAULT '';",
+    "ALTER TABLE order_items ADD COLUMN void_reason TEXT DEFAULT '';",
+    "ALTER TABLE order_items ADD COLUMN course TEXT DEFAULT 'main';",
+    "ALTER TABLE customers ADD COLUMN marketing_consent INTEGER DEFAULT 0;",
+  ];
+  for (const sql of alterStmts) {
+    try { db.exec(sql); } catch {}
+  }
+
+  // Ensure every existing dining table has an unguessable QR token
+  try {
+    const missing = db.prepare("SELECT id FROM dining_tables WHERE qr_token IS NULL OR qr_token = ''").all();
+    const upd = db.prepare('UPDATE dining_tables SET qr_token = ? WHERE id = ?');
+    for (const row of missing) {
+      upd.run(generateQrToken(), row.id);
+    }
+  } catch {}
+}
+
+export function generateQrToken() {
+  return crypto.randomBytes(8).toString('hex');
+}
+
+export function logAudit(restaurantId, { actorId = null, actorName = 'System', actorRole = '', approverName = '', action, entity = '', entityId = '', details = {} }) {
+  try {
+    db.prepare(`
+      INSERT INTO audit_logs (restaurant_id, actor_id, actor_name, actor_role, approver_name, action, entity, entity_id, details_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(restaurantId, actorId, actorName, actorRole, approverName, action, entity, String(entityId || ''), JSON.stringify(details || {}));
+  } catch (err) {
+    console.error('Audit log write failed:', err.message);
+  }
+}
+
+export function currentFinancialYear(date = new Date()) {
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth() + 1; // 1..12
+  const startYear = m >= 4 ? y : y - 1;
+  return `${String(startYear).slice(-2)}${String(startYear + 1).slice(-2)}`;
 }
 
 export function createLocalBackup(label = 'auto') {
@@ -313,9 +417,8 @@ export function round2(num) {
 }
 
 export function generateInvoiceNo(restaurantId) {
-  const now = new Date();
-  const ym = `${String(now.getUTCFullYear()).slice(-2)}${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-  const prefix = `INV-${ym}-`;
+  const fy = currentFinancialYear();
+  const prefix = `INV-${fy}-`;
   const row = db
     .prepare(
       `SELECT MAX(CAST(substr(invoice_no, ${prefix.length + 1}) AS INTEGER)) as max_seq
@@ -372,7 +475,10 @@ export function recalculateBill(billId) {
 
   const deliveryFee = bill.channel === 'delivery' ? round2(bill.delivery_fee || 0) : 0;
   const tipAmount = round2(bill.tip_amount || 0);
-  const totalAmount = round2(taxable + taxAmount + serviceCharge + deliveryFee + tipAmount);
+  const rawTotal = round2(taxable + taxAmount + serviceCharge + deliveryFee + tipAmount);
+  const roundOffEnabled = Number(restaurant?.round_off_enabled ?? 1) === 1;
+  const totalAmount = roundOffEnabled ? Math.round(rawTotal) : rawTotal;
+  const roundOff = round2(totalAmount - rawTotal);
 
   const paidRow = db.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM bill_payments WHERE bill_id = ?').get(billId);
   const paidAmount = round2(paidRow?.total || 0);
@@ -380,9 +486,10 @@ export function recalculateBill(billId) {
   db.prepare(`
     UPDATE bills
     SET subtotal = ?, discount_amount = ?, tax_amount = ?, service_charge = ?,
-        delivery_fee = ?, total_amount = ?, paid_amount = ?
+        delivery_fee = ?, round_off = ?, total_amount = ?, paid_amount = ?,
+        financial_year = COALESCE(NULLIF(financial_year, ''), ?)
     WHERE id = ?
-  `).run(subtotal, discountAmount, taxAmount, serviceCharge, deliveryFee, totalAmount, paidAmount, billId);
+  `).run(subtotal, discountAmount, taxAmount, serviceCharge, deliveryFee, roundOff, totalAmount, paidAmount, currentFinancialYear(), billId);
 
   return db.prepare('SELECT * FROM bills WHERE id = ?').get(billId);
 }

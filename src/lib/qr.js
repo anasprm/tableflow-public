@@ -40,9 +40,12 @@ export function isLocalhostUrl(url) {
   }
 }
 
-export function buildMenuUrl(slug, tableCode = null) {
+export function buildMenuUrl(slug, tableCode = null, qrToken = null) {
   const base = `${getAppBaseUrl()}/menu/${slug}`;
-  return tableCode ? `${base}?table=${encodeURIComponent(tableCode)}` : base;
+  if (!tableCode) return base;
+  const params = new URLSearchParams({ table: tableCode });
+  if (qrToken) params.set('t', qrToken);
+  return `${base}?${params.toString()}`;
 }
 
 export function buildDeliveryUrl(slug) {

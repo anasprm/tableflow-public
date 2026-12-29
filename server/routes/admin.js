@@ -3,6 +3,8 @@ import {
   db,
   generateInvoiceNo,
   generateOrderNo,
+  generateQrToken,
+  logAudit,
   recalculateBill,
   round2,
   getFullBill,
@@ -11,6 +13,7 @@ import {
 import {
   hashPassword,
   hashPin,
+  verifyPassword,
   requireAuth,
   requireRole,
   requirePlanFeature,
@@ -165,9 +168,10 @@ router.post('/tables', requireRole('owner', 'manager'), (req, res) => {
   if (!code || !name) return res.status(400).json({ error: 'Table code and name are required' });
   try {
     const result = db
-      .prepare('INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity) VALUES (?, ?, ?, ?, ?)')
-      .run(rid, code.trim().toUpperCase(), name.trim(), zone.trim(), Number(capacity) || 4);
+      .prepare('INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity, qr_token) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(rid, code.trim().toUpperCase(), name.trim(), zone.trim(), Number(capacity) || 4, generateQrToken());
     const table = db.prepare('SELECT * FROM dining_tables WHERE id = ?').get(Number(result.lastInsertRowid));
+    logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'table_created', entity: 'table', entityId: table.id, details: { code: table.code } });
     emitToRestaurant(rid, 'table_updated', { tableId: table.id });
     res.status(201).json({ table });
   } catch (err) {
@@ -209,6 +213,99 @@ router.delete('/tables/:id', requireRole('owner', 'manager'), (req, res) => {
   db.prepare('DELETE FROM dining_tables WHERE id = ? AND restaurant_id = ?').run(existing.id, rid);
   emitToRestaurant(rid, 'table_updated', { tableId: existing.id });
   res.json({ ok: true });
+});
+
+// Reserve / mark cleaned / move / merge / regenerate QR token for a dining table
+router.post('/tables/:id/reserve', (req, res) => {
+  const rid = req.restaurant.id;
+  const table = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  if (!table) return res.status(404).json({ error: 'Table not found' });
+  if (table.active_bill_id) return res.status(400).json({ error: 'Table has an active bill' });
+  const { name = '', phone = '', reservedAt = '' } = req.body || {};
+  db.prepare("UPDATE dining_tables SET status = 'reserved', reserved_for = ?, reserved_phone = ?, reserved_at = ? WHERE id = ?").run(
+    name.trim(), phone.trim(), reservedAt.trim(), table.id
+  );
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'table_reserved', entity: 'table', entityId: table.id, details: { code: table.code, name, reservedAt } });
+  emitToRestaurant(rid, 'table_updated', { tableId: table.id });
+  res.json({ table: db.prepare('SELECT * FROM dining_tables WHERE id = ?').get(table.id) });
+});
+
+router.post('/tables/:id/clean', (req, res) => {
+  const rid = req.restaurant.id;
+  const table = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  if (!table) return res.status(404).json({ error: 'Table not found' });
+  if (table.active_bill_id) return res.status(400).json({ error: 'Close active bill before resetting table' });
+  db.prepare("UPDATE dining_tables SET status = 'available', current_guests = 0, seated_at = NULL, reserved_for = '', reserved_phone = '', reserved_at = '' WHERE id = ?").run(table.id);
+  emitToRestaurant(rid, 'table_updated', { tableId: table.id });
+  res.json({ table: db.prepare('SELECT * FROM dining_tables WHERE id = ?').get(table.id) });
+});
+
+router.post('/tables/:id/move', (req, res) => {
+  const rid = req.restaurant.id;
+  const targetId = Number(req.body?.targetTableId);
+  const src = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  const dst = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(targetId, rid);
+  if (!src || !dst) return res.status(404).json({ error: 'Source or target table not found' });
+  if (!src.active_bill_id) return res.status(400).json({ error: `Table ${src.code} has no active bill to move` });
+  if (dst.active_bill_id) return res.status(400).json({ error: `Table ${dst.code} is already occupied. Use Merge instead.` });
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    db.prepare('UPDATE bills SET table_id = ? WHERE id = ?').run(dst.id, src.active_bill_id);
+    db.prepare('UPDATE orders SET table_id = ? WHERE bill_id = ?').run(dst.id, src.active_bill_id);
+    db.prepare('UPDATE dining_tables SET status = ?, active_bill_id = ?, current_guests = ?, seated_at = ? WHERE id = ?').run(
+      src.status === 'billing' ? 'billing' : 'occupied', src.active_bill_id, src.current_guests, src.seated_at, dst.id
+    );
+    db.prepare("UPDATE dining_tables SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL WHERE id = ?").run(src.id);
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'table_moved', entity: 'table', entityId: src.id, details: { from: src.code, to: dst.code, billId: src.active_bill_id } });
+  emitToRestaurant(rid, 'table_updated', { from: src.id, to: dst.id });
+  res.json({ ok: true, from: src.code, to: dst.code });
+});
+
+router.post('/tables/:id/merge', (req, res) => {
+  const rid = req.restaurant.id;
+  const targetId = Number(req.body?.targetTableId);
+  const src = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  const dst = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(targetId, rid);
+  if (!src || !dst) return res.status(404).json({ error: 'Source or target table not found' });
+  if (!src.active_bill_id || !dst.active_bill_id) return res.status(400).json({ error: 'Both tables must have active bills to merge' });
+  if (src.id === dst.id) return res.status(400).json({ error: 'Choose a different target table' });
+
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    db.prepare('UPDATE orders SET bill_id = ?, table_id = ? WHERE bill_id = ?').run(dst.active_bill_id, dst.id, src.active_bill_id);
+    db.prepare('UPDATE order_items SET bill_id = ? WHERE bill_id = ?').run(dst.active_bill_id, src.active_bill_id);
+    db.prepare('UPDATE bill_payments SET bill_id = ? WHERE bill_id = ?').run(dst.active_bill_id, src.active_bill_id);
+    db.prepare("UPDATE bills SET status = 'voided', void_reason = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(
+      `Merged into Table ${dst.code}`, req.user.name, src.active_bill_id
+    );
+    db.prepare('UPDATE dining_tables SET current_guests = current_guests + ? WHERE id = ?').run(src.current_guests || 0, dst.id);
+    db.prepare("UPDATE dining_tables SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL WHERE id = ?").run(src.id);
+    recalculateBill(dst.active_bill_id);
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'table_merged', entity: 'table', entityId: dst.id, details: { from: src.code, into: dst.code, mergedBillId: src.active_bill_id, targetBillId: dst.active_bill_id } });
+  emitToRestaurant(rid, 'table_updated', { from: src.id, to: dst.id });
+  emitToRestaurant(rid, 'bill_updated', { billId: dst.active_bill_id });
+  res.json({ ok: true, mergedInto: dst.code, bill: getFullBill(dst.active_bill_id, rid) });
+});
+
+router.post('/tables/:id/regenerate-qr', requireRole('owner', 'manager'), (req, res) => {
+  const rid = req.restaurant.id;
+  const table = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  if (!table) return res.status(404).json({ error: 'Table not found' });
+  const token = generateQrToken();
+  db.prepare('UPDATE dining_tables SET qr_token = ? WHERE id = ?').run(token, table.id);
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'table_qr_regenerated', entity: 'table', entityId: table.id, details: { code: table.code } });
+  emitToRestaurant(rid, 'table_updated', { tableId: table.id });
+  res.json({ table: db.prepare('SELECT * FROM dining_tables WHERE id = ?').get(table.id) });
 });
 
 // --- POS / STAFF ORDER CREATION (directly pushes to Kitchen AND attaches to Table Bill!) ---
@@ -300,10 +397,38 @@ router.post('/orders', (req, res) => {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
   `);
 
+  // Prevent double-tap duplicate orders via clientRequestId
+  const clientRequestId = String(req.body?.clientRequestId || '').trim();
+  if (clientRequestId) {
+    const dup = db
+      .prepare('SELECT * FROM orders WHERE restaurant_id = ? AND client_request_id = ?')
+      .get(rid, clientRequestId);
+    if (dup) {
+      return res.json({
+        deduplicated: true,
+        orderId: dup.id,
+        orderNo: dup.order_no,
+        bill: getFullBill(dup.bill_id, rid),
+      });
+    }
+  }
+
   for (const item of items) {
     const dbItem = db.prepare('SELECT * FROM menu_items WHERE id = ? AND restaurant_id = ?').get(item.menuItemId, rid);
     if (!dbItem) continue;
     const qty = Math.max(1, Number(item.quantity || 1));
+    if (dbItem.stock_count !== null && dbItem.stock_count !== undefined) {
+      const dec = db
+        .prepare(
+          'UPDATE menu_items SET stock_count = stock_count - ?, is_available = CASE WHEN stock_count - ? <= 0 THEN 0 ELSE is_available END WHERE id = ? AND stock_count >= ?'
+        )
+        .run(qty, qty, dbItem.id, qty);
+      if (dec.changes === 0) {
+        return res.status(409).json({
+          error: `Only ${dbItem.stock_count} portion(s) of ${dbItem.name} left.`,
+        });
+      }
+    }
     insertOi.run(
       orderId,
       billId,
@@ -316,14 +441,9 @@ router.post('/orders', (req, res) => {
       JSON.stringify(item.modifiers || []),
       item.notes || ''
     );
-    if (dbItem.stock_count !== null && dbItem.stock_count !== undefined) {
-      const nextStock = Math.max(0, Number(dbItem.stock_count) - qty);
-      db.prepare('UPDATE menu_items SET stock_count = ?, is_available = CASE WHEN ? = 0 THEN 0 ELSE is_available END WHERE id = ?').run(
-        nextStock,
-        nextStock,
-        dbItem.id
-      );
-    }
+  }
+  if (clientRequestId) {
+    db.prepare('UPDATE orders SET client_request_id = ? WHERE id = ?').run(clientRequestId, orderId);
   }
 
   if (table) {
@@ -410,9 +530,14 @@ router.patch('/orders/:id/status', (req, res) => {
   const order = db.prepare('SELECT * FROM orders WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!order) return res.status(404).json({ error: 'Order not found' });
 
-  const { kitchen_status, delivery_status } = req.body || {};
+  const { kitchen_status, delivery_status, cancel_reason, rider_name } = req.body || {};
   let nextKitchen = kitchen_status || order.kitchen_status;
   let nextDelivery = delivery_status !== undefined ? delivery_status : order.delivery_status;
+
+  // Enforce Appendix D rule: Pickup orders never enter "out_for_delivery"
+  if (order.channel === 'pickup' && nextDelivery === 'out_for_delivery') {
+    return res.status(400).json({ error: 'Pickup orders cannot be marked Out for Delivery. Mark Completed instead.' });
+  }
 
   // Keep kitchen & delivery synced smoothly
   if (kitchen_status && order.channel !== 'dine_in' && delivery_status === undefined) {
@@ -431,11 +556,17 @@ router.patch('/orders/:id/status', (req, res) => {
     UPDATE orders
     SET kitchen_status = ?,
         delivery_status = ?,
+        cancel_reason = COALESCE(?, cancel_reason),
+        rider_name = COALESCE(?, rider_name),
         updated_at = datetime('now'),
         ready_at = CASE WHEN ? = 'ready' THEN COALESCE(ready_at, datetime('now')) ELSE ready_at END,
         served_at = CASE WHEN ? = 'served' THEN COALESCE(served_at, datetime('now')) ELSE served_at END
     WHERE id = ? AND restaurant_id = ?
-  `).run(nextKitchen, nextDelivery, nextKitchen, nextKitchen, order.id, rid);
+  `).run(nextKitchen, nextDelivery, cancel_reason ?? null, rider_name ?? null, nextKitchen, nextKitchen, order.id, rid);
+
+  if (nextKitchen === 'cancelled' || nextDelivery === 'cancelled') {
+    logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'order_cancelled', entity: 'order', entityId: order.id, details: { orderNo: order.order_no, reason: cancel_reason || '' } });
+  }
 
   // Sync non-voided item statuses
   if (kitchen_status) {
@@ -595,22 +726,22 @@ router.post('/bills/:id/pay', (req, res) => {
   const bill = db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
 
-  const { amount, method = 'upi_qr', reference = '', note = '' } = req.body || {};
+  const { amount, method = 'upi_qr', reference = '', note = '', utrRef = '' } = req.body || {};
   const balance = round2(Math.max(0, Number(bill.total_amount) - Number(bill.paid_amount)));
   const payAmount = amount !== undefined ? round2(Number(amount)) : balance;
   if (payAmount <= 0) return res.status(400).json({ error: 'Payment amount must be greater than 0' });
 
   db.prepare(`
-    INSERT INTO bill_payments (bill_id, restaurant_id, amount, method, reference, note)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(bill.id, rid, payAmount, method, reference || `${method.toUpperCase()}-${Date.now().toString().slice(-5)}`, note);
+    INSERT INTO bill_payments (bill_id, restaurant_id, amount, method, reference, note, collected_by, utr_ref)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(bill.id, rid, payAmount, method, reference || utrRef || `${method.toUpperCase()}-${Date.now().toString().slice(-5)}`, note, req.user.name, utrRef || '');
 
   const updated = recalculateBill(bill.id);
   const existingMethods = db.prepare('SELECT DISTINCT method FROM bill_payments WHERE bill_id = ?').all(bill.id).map((r) => r.method);
   const finalMethod = existingMethods.length > 1 ? 'split' : method;
 
   if (Number(updated.paid_amount) >= Number(updated.total_amount) - 0.01) {
-    db.prepare("UPDATE bills SET status = 'paid', payment_method = ?, closed_at = datetime('now') WHERE id = ?").run(finalMethod, bill.id);
+    db.prepare("UPDATE bills SET status = 'paid', payment_method = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(finalMethod, req.user.name, bill.id);
     if (bill.table_id) {
       db.prepare(`
         UPDATE dining_tables
@@ -623,6 +754,7 @@ router.post('/bills/:id/pay', (req, res) => {
     db.prepare("UPDATE bills SET status = 'pending_payment', payment_method = ? WHERE id = ?").run(finalMethod, bill.id);
   }
 
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'payment_recorded', entity: 'bill', entityId: bill.id, details: { invoiceNo: bill.invoice_no, amount: payAmount, method, utrRef } });
   const full = getFullBill(bill.id, rid);
   emitToRestaurant(rid, 'bill_paid', { billId: bill.id, status: full.status, amount: payAmount, invoiceNo: bill.invoice_no });
   res.json({ bill: full });
@@ -630,6 +762,7 @@ router.post('/bills/:id/pay', (req, res) => {
 
 router.post('/bills/:id/void', (req, res) => {
   const rid = req.restaurant.id;
+  let approverName = req.user.name;
   if (!['owner', 'manager'].includes(req.user.role)) {
     const approver = verifyManagerPin(rid, req.body?.managerPin);
     if (!approver) {
@@ -638,15 +771,18 @@ router.post('/bills/:id/void', (req, res) => {
         requiresManagerPin: true,
       });
     }
+    approverName = approver.name;
   }
   const bill = db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  const reason = String(req.body?.reason || '').trim();
   const nextStatus = bill.status === 'paid' ? 'refunded' : 'voided';
-  db.prepare("UPDATE bills SET status = ?, closed_at = datetime('now') WHERE id = ?").run(nextStatus, bill.id);
+  db.prepare("UPDATE bills SET status = ?, void_reason = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(nextStatus, reason, req.user.name, bill.id);
   if (bill.table_id) {
     db.prepare("UPDATE dining_tables SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL WHERE id = ? AND active_bill_id = ?").run(bill.table_id, bill.id);
   }
   db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, approverName, action: nextStatus === 'refunded' ? 'bill_refunded' : 'bill_voided', entity: 'bill', entityId: bill.id, details: { invoiceNo: bill.invoice_no, amount: bill.total_amount, reason } });
   emitToRestaurant(rid, 'bill_updated', { billId: bill.id });
   res.json({ bill: getFullBill(bill.id, rid) });
 });
@@ -688,6 +824,10 @@ router.post('/menu/items', requireRole('owner', 'manager'), (req, res) => {
   const {
     category_id,
     name,
+    name_ml = '',
+    short_code = '',
+    station = 'main',
+    allergens = '',
     description = '',
     price,
     cost_price = 0,
@@ -707,14 +847,18 @@ router.post('/menu/items', requireRole('owner', 'manager'), (req, res) => {
   const result = db
     .prepare(`
       INSERT INTO menu_items (
-        restaurant_id, category_id, name, description, price, cost_price, image_url,
+        restaurant_id, category_id, name, name_ml, short_code, station, allergens, description, price, cost_price, image_url,
         dietary, is_spicy, is_bestseller, is_available, prep_minutes, stock_count, modifiers_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     .run(
       rid,
       Number(category_id),
       name.trim(),
+      String(name_ml || '').trim(),
+      String(short_code || '').trim().toUpperCase(),
+      String(station || 'main').trim(),
+      String(allergens || '').trim(),
       description.trim(),
       round2(price),
       round2(cost_price),
@@ -741,13 +885,18 @@ router.patch('/menu/items/:id', requireRole('owner', 'manager', 'kitchen'), (req
   const nextStock = b.stock_count === undefined ? existing.stock_count : b.stock_count === '' || b.stock_count === null ? null : Number(b.stock_count);
   db.prepare(`
     UPDATE menu_items
-    SET category_id = ?, name = ?, description = ?, price = ?, cost_price = ?, image_url = ?,
+    SET category_id = ?, name = ?, name_ml = ?, short_code = ?, station = ?, allergens = ?,
+        description = ?, price = ?, cost_price = ?, image_url = ?,
         dietary = ?, is_spicy = ?, is_bestseller = ?, is_available = ?, prep_minutes = ?,
         stock_count = ?, modifiers_json = ?
     WHERE id = ? AND restaurant_id = ?
   `).run(
     b.category_id !== undefined ? Number(b.category_id) : existing.category_id,
     b.name !== undefined ? String(b.name).trim() : existing.name,
+    b.name_ml !== undefined ? String(b.name_ml).trim() : existing.name_ml || '',
+    b.short_code !== undefined ? String(b.short_code).trim().toUpperCase() : existing.short_code || '',
+    b.station !== undefined ? String(b.station).trim() : existing.station || 'main',
+    b.allergens !== undefined ? String(b.allergens).trim() : existing.allergens || '',
     b.description !== undefined ? String(b.description).trim() : existing.description,
     b.price !== undefined ? round2(b.price) : existing.price,
     b.cost_price !== undefined ? round2(b.cost_price) : existing.cost_price,
@@ -1106,10 +1255,25 @@ router.get('/settings', requireRole('owner', 'manager'), (req, res) => {
 
 router.patch('/settings', requireRole('owner'), (req, res) => {
   const rid = req.restaurant.id;
+  // Require owner password re-entry when changing UPI ID (Section 14)
+  if (
+    req.body &&
+    Object.prototype.hasOwnProperty.call(req.body, 'upi_id') &&
+    String(req.body.upi_id || '').trim() !== String(req.restaurant.upi_id || '').trim()
+  ) {
+    const ownerRow = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    if (!req.body.currentPassword || !verifyPassword(req.body.currentPassword, ownerRow?.password_hash)) {
+      return res.status(403).json({
+        error: 'Enter your current owner password to change the UPI ID.',
+        requiresPassword: true,
+      });
+    }
+  }
   // Paid package ('plan') cannot be freely changed through settings; use /api/admin/plan/activate with a licence key.
   const allowed = [
     'name', 'tagline', 'cuisine', 'address', 'phone', 'email',
     'currency', 'currency_symbol', 'tax_rate', 'tax_label', 'split_tax',
+    'gstin', 'gst_type', 'timezone', 'round_off_enabled',
     'service_charge_rate', 'delivery_fee', 'free_delivery_min',
     'upi_id', 'upi_name', 'accent_color', 'monthly_target',
     'logo_emoji', 'accept_dine_in', 'accept_delivery', 'accept_pickup', 'open_hours',
@@ -1117,10 +1281,12 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
   ];
   const updates = [];
   const params = [];
+  const changed = [];
   for (const key of allowed) {
     if (req.body && Object.prototype.hasOwnProperty.call(req.body, key)) {
       updates.push(`${key} = ?`);
       params.push(key === 'public_qr_url' ? String(req.body[key] || '').trim().replace(/\/+$/, '') : req.body[key]);
+      changed.push(key);
     }
   }
   if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'plan') && req.body.plan !== req.restaurant.plan) {
@@ -1128,6 +1294,7 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
       const validPlan = ['starter', 'growth', 'pro'].includes(req.body.plan) ? req.body.plan : req.restaurant.plan;
       updates.push('plan = ?');
       params.push(validPlan);
+      changed.push('plan');
     } else if (updates.length === 0) {
       return res.status(403).json({
         error: 'Changing packages requires a valid licence key via Activate Package.',
@@ -1137,6 +1304,7 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
   if (updates.length > 0) {
     params.push(rid);
     db.prepare(`UPDATE restaurants SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+    logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'settings_updated', entity: 'restaurant', entityId: rid, details: { fields: changed } });
   }
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
   res.json({ restaurant });
@@ -1206,6 +1374,196 @@ router.post('/backup', requireRole('owner'), (req, res) => {
 router.post('/sync/flush', requireRole('owner', 'manager'), async (req, res) => {
   const result = await flushQrSyncQueue(req.restaurant.id);
   res.json(result);
+});
+
+// --- MENU CSV EXPORT & IMPORT (Section 13.4) ---
+router.get('/menu/export', requireRole('owner', 'manager'), (req, res) => {
+  const rid = req.restaurant.id;
+  const rows = db
+    .prepare(`
+      SELECT mi.short_code, mi.name, mi.name_ml, mc.name as category, mi.price, mi.cost_price,
+             mi.dietary, mi.station, mi.prep_minutes, mi.stock_count, mi.allergens, mi.is_available, mi.description
+      FROM menu_items mi
+      LEFT JOIN menu_categories mc ON mc.id = mi.category_id
+      WHERE mi.restaurant_id = ?
+      ORDER BY mc.sort_order ASC, mi.name ASC
+    `)
+    .all(rid);
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = ['Code,Name,MalayalamName,Category,Price,Cost,Dietary,Station,PrepMinutes,Stock,Allergens,Available,Description'];
+  for (const r of rows) {
+    lines.push([esc(r.short_code), esc(r.name), esc(r.name_ml), esc(r.category), r.price, r.cost_price, r.dietary, r.station, r.prep_minutes, r.stock_count ?? '', esc(r.allergens), r.is_available, esc(r.description)].join(','));
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="tableflow-menu.csv"');
+  res.send(lines.join('\n'));
+});
+
+router.post('/menu/import', requireRole('owner', 'manager'), (req, res) => {
+  const rid = req.restaurant.id;
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (items.length === 0) return res.status(400).json({ error: 'No menu rows provided' });
+  const errors = [];
+  let created = 0;
+  const getCat = db.prepare('SELECT id FROM menu_categories WHERE restaurant_id = ? AND LOWER(name) = LOWER(?)');
+  const addCat = db.prepare('INSERT INTO menu_categories (restaurant_id, name, sort_order) VALUES (?, ?, 99)');
+  const addItem = db.prepare(`
+    INSERT INTO menu_items (
+      restaurant_id, category_id, short_code, name, name_ml, description, price, cost_price,
+      dietary, station, prep_minutes, stock_count, allergens, is_available
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `);
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    items.forEach((row, idx) => {
+      const name = String(row.name || '').trim();
+      const price = Number(row.price);
+      if (!name || !Number.isFinite(price) || price < 0) {
+        errors.push(`Row ${idx + 1}: name and valid price are required`);
+        return;
+      }
+      const catName = String(row.category || 'Mains').trim();
+      let cat = getCat.get(rid, catName);
+      if (!cat) {
+        const cr = addCat.run(rid, catName);
+        cat = { id: Number(cr.lastInsertRowid) };
+      }
+      addItem.run(
+        rid,
+        cat.id,
+        String(row.short_code || '').trim().toUpperCase(),
+        name,
+        String(row.name_ml || '').trim(),
+        String(row.description || '').trim(),
+        round2(price),
+        round2(row.cost_price || 0),
+        ['veg', 'non_veg', 'vegan', 'egg'].includes(row.dietary) ? row.dietary : 'veg',
+        String(row.station || 'main').trim(),
+        Number(row.prep_minutes || 12),
+        row.stock_count === '' || row.stock_count === null || row.stock_count === undefined ? null : Number(row.stock_count),
+        String(row.allergens || '').trim()
+      );
+      created += 1;
+    });
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    return res.status(500).json({ error: err.message });
+  }
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'menu_csv_imported', entity: 'menu', details: { created, errors: errors.length } });
+  emitToRestaurant(rid, 'menu_updated', { imported: created });
+  res.status(201).json({ created, errors });
+});
+
+// --- GLOBAL SEARCH (Ctrl+K, Section 6.6) ---
+router.get('/search', (req, res) => {
+  const rid = req.restaurant.id;
+  const q = String(req.query.q || '').trim();
+  if (!q) return res.json({ tables: [], bills: [], orders: [], items: [], customers: [] });
+  const like = `%${q}%`;
+  const tables = db.prepare('SELECT id, code, name, zone, status FROM dining_tables WHERE restaurant_id = ? AND (code LIKE ? OR name LIKE ?) LIMIT 6').all(rid, like, like);
+  const items = db.prepare('SELECT id, name, short_code, price, is_available FROM menu_items WHERE restaurant_id = ? AND (name LIKE ? OR short_code LIKE ? OR name_ml LIKE ?) LIMIT 8').all(rid, like, like, like);
+  const orders = db.prepare('SELECT id, order_no, customer_name, channel, kitchen_status FROM orders WHERE restaurant_id = ? AND (order_no LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?) ORDER BY id DESC LIMIT 6').all(rid, like, like, like);
+  const canSeeMoney = ['owner', 'manager', 'cashier'].includes(req.user.role);
+  const bills = canSeeMoney
+    ? db.prepare('SELECT id, invoice_no, customer_name, total_amount, status FROM bills WHERE restaurant_id = ? AND (invoice_no LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?) ORDER BY id DESC LIMIT 6').all(rid, like, like, like)
+    : [];
+  const customers = canSeeMoney
+    ? db.prepare('SELECT id, name, phone, total_spent FROM customers WHERE restaurant_id = ? AND (name LIKE ? OR phone LIKE ?) ORDER BY last_order_at DESC LIMIT 6').all(rid, like, like)
+    : [];
+  res.json({ tables, bills, orders, items, customers });
+});
+
+// --- AUDIT LOG (Section 19 / 23.1 / 24) ---
+router.get('/audit-logs', requireRole('owner', 'manager'), (req, res) => {
+  const rows = db
+    .prepare('SELECT * FROM audit_logs WHERE restaurant_id = ? ORDER BY id DESC LIMIT 120')
+    .all(req.restaurant.id)
+    .map((r) => ({ ...r, details: (() => { try { return JSON.parse(r.details_json || '{}'); } catch { return {}; } })() }));
+  res.json({ logs: rows });
+});
+
+// --- DAY CLOSE / Z-REPORT (Section 17.5) ---
+function computeDayCloseSummary(rid, businessDate) {
+  const paidRow = db
+    .prepare(`
+      SELECT COUNT(*) as bill_count,
+             COALESCE(SUM(total_amount), 0) as total_sales,
+             COALESCE(SUM(tax_amount), 0) as tax_collected
+      FROM bills
+      WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 10) = ?
+    `)
+    .get(rid, businessDate);
+  const refundedCash = db
+    .prepare(`
+      SELECT COALESCE(SUM(total_amount), 0) as amt
+      FROM bills
+      WHERE restaurant_id = ? AND status = 'refunded' AND payment_method = 'cash' AND substr(COALESCE(closed_at, opened_at), 1, 10) = ?
+    `)
+    .get(rid, businessDate);
+  const byMethod = db
+    .prepare(`
+      SELECT bp.method, ROUND(SUM(bp.amount), 2) as amount, COUNT(*) as count
+      FROM bill_payments bp
+      JOIN bills b ON b.id = bp.bill_id
+      WHERE bp.restaurant_id = ? AND b.status = 'paid' AND substr(COALESCE(b.closed_at, b.opened_at), 1, 10) = ?
+      GROUP BY bp.method
+    `)
+    .all(rid, businessDate);
+  const openBills = db.prepare("SELECT COUNT(*) as c FROM bills WHERE restaurant_id = ? AND status IN ('open', 'pending_payment')").get(rid)?.c || 0;
+  const cashSales = round2(byMethod.find((m) => m.method === 'cash')?.amount || 0);
+  return {
+    businessDate,
+    billCount: paidRow?.bill_count || 0,
+    totalSales: round2(paidRow?.total_sales || 0),
+    taxCollected: round2(paidRow?.tax_collected || 0),
+    cashSales,
+    cashRefunds: round2(refundedCash?.amt || 0),
+    openBillCount: openBills,
+    paymentBreakdown: byMethod,
+  };
+}
+
+router.get('/day-close/preview', requireRole('owner', 'manager', 'cashier'), (req, res) => {
+  const date = req.query.date && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : new Date().toISOString().slice(0, 10);
+  res.json(computeDayCloseSummary(req.restaurant.id, date));
+});
+
+router.post('/day-close', requireRole('owner', 'manager', 'cashier'), (req, res) => {
+  const rid = req.restaurant.id;
+  const businessDate = req.body?.businessDate && /^\d{4}-\d{2}-\d{2}$/.test(req.body.businessDate)
+    ? req.body.businessDate
+    : new Date().toISOString().slice(0, 10);
+  const summary = computeDayCloseSummary(rid, businessDate);
+  const openingCash = round2(req.body?.openingCash || 0);
+  const cashPaidOut = round2(req.body?.cashPaidOut || 0);
+  const countedCash = round2(req.body?.countedCash || 0);
+  const expectedCash = round2(openingCash + summary.cashSales - summary.cashRefunds - cashPaidOut);
+  const variance = round2(countedCash - expectedCash);
+  const notes = String(req.body?.notes || '').trim();
+
+  const result = db.prepare(`
+    INSERT INTO day_closes (
+      restaurant_id, business_date, opening_cash, cash_sales, cash_refunds, cash_paid_out,
+      expected_cash, counted_cash, variance, total_sales, tax_collected, bill_count,
+      open_bill_count, payment_breakdown_json, notes, closed_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    rid, businessDate, openingCash, summary.cashSales, summary.cashRefunds, cashPaidOut,
+    expectedCash, countedCash, variance, summary.totalSales, summary.taxCollected, summary.billCount,
+    summary.openBillCount, JSON.stringify(summary.paymentBreakdown), notes, req.user.name
+  );
+  const record = db.prepare('SELECT * FROM day_closes WHERE id = ?').get(Number(result.lastInsertRowid));
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'day_closed', entity: 'day_close', entityId: record.id, details: { businessDate, expectedCash, countedCash, variance } });
+  res.status(201).json({ dayClose: { ...record, paymentBreakdown: summary.paymentBreakdown } });
+});
+
+router.get('/day-close/history', requireRole('owner', 'manager', 'cashier'), (req, res) => {
+  const rows = db
+    .prepare('SELECT * FROM day_closes WHERE restaurant_id = ? ORDER BY business_date DESC, id DESC LIMIT 30')
+    .all(req.restaurant.id)
+    .map((r) => ({ ...r, paymentBreakdown: (() => { try { return JSON.parse(r.payment_breakdown_json || '[]'); } catch { return []; } })() }));
+  res.json({ history: rows });
 });
 
 export default router;
