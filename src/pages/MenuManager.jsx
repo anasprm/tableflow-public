@@ -6,6 +6,7 @@ import { formatMoney } from '../lib/format.js';
 import { DietaryDot } from '../components/Badges.jsx';
 import { buildMenuUrl } from '../lib/qr.js';
 import { planHasFeature } from '../lib/plans.js';
+import CustomSelect from '../components/CustomSelect.jsx';
 
 export default function MenuManager() {
   const { restaurant } = useAuth();
@@ -332,12 +333,19 @@ export default function MenuManager() {
               </div>
               <div>
                 <label className="mb-1 block font-medium text-zinc-700">Kitchen Station</label>
-                <select value={form.station || 'main'} onChange={(e) => setForm({ ...form, station: e.target.value })} className="tf-input px-3 py-2 text-sm">
-                  <option value="main">Main Kitchen</option>
-                  <option value="tandoor">Tandoor / Grill</option>
-                  <option value="drinks">Drinks / Bar</option>
-                  <option value="dessert">Dessert</option>
-                </select>
+                <CustomSelect
+                  ariaLabel="Kitchen Station"
+                  value={form.station || 'main'}
+                  onChange={(val) => setForm({ ...form, station: val })}
+                  className="w-full"
+                  buttonClassName="h-[38px]"
+                  options={[
+                    { value: 'main', label: 'Main Kitchen' },
+                    { value: 'tandoor', label: 'Tandoor / Grill' },
+                    { value: 'drinks', label: 'Drinks / Bar' },
+                    { value: 'dessert', label: 'Dessert' },
+                  ]}
+                />
               </div>
               <div className="col-span-2">
                 <label className="mb-1 block font-medium text-zinc-700">Allergens (optional)</label>
@@ -349,18 +357,30 @@ export default function MenuManager() {
               </div>
               <div>
                 <label className="mb-1 block font-medium text-zinc-600">Category *</label>
-                <select required value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })} className="tf-input px-3 py-2 text-sm">
-                  {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                <CustomSelect
+                  ariaLabel="Category"
+                  value={form.category_id}
+                  onChange={(val) => setForm({ ...form, category_id: val })}
+                  className="w-full"
+                  buttonClassName="h-[38px]"
+                  options={data.categories.map((c) => ({ value: c.id, label: c.name }))}
+                />
               </div>
               <div>
                 <label className="mb-1 block font-medium text-zinc-600">Dietary</label>
-                <select value={form.dietary} onChange={(e) => setForm({ ...form, dietary: e.target.value })} className="tf-input px-3 py-2 text-sm">
-                  <option value="veg">Veg</option>
-                  <option value="non_veg">Non-Veg</option>
-                  <option value="vegan">Vegan</option>
-                  <option value="egg">Egg</option>
-                </select>
+                <CustomSelect
+                  ariaLabel="Dietary"
+                  value={form.dietary}
+                  onChange={(val) => setForm({ ...form, dietary: val })}
+                  className="w-full"
+                  buttonClassName="h-[38px]"
+                  options={[
+                    { value: 'veg', label: 'Veg' },
+                    { value: 'non_veg', label: 'Non-Veg' },
+                    { value: 'vegan', label: 'Vegan' },
+                    { value: 'egg', label: 'Egg' },
+                  ]}
+                />
               </div>
               <div>
                 <label className="mb-1 block font-medium text-zinc-600">Price ({sym}) *</label>

@@ -16,6 +16,7 @@ import {
 import { apiFetch } from '../lib/api.js';
 import { useRealtime } from '../context/RealtimeContext.jsx';
 import { SlaBadge } from '../components/Badges.jsx';
+import CustomSelect from '../components/CustomSelect.jsx';
 import { formatTime } from '../lib/format.js';
 
 export default function KitchenDisplay() {
@@ -149,18 +150,22 @@ export default function KitchenDisplay() {
             ))}
           </div>
 
-          <select
-            aria-label="Filter by kitchen station"
+          <CustomSelect
+            dark
+            ariaLabel="Filter by kitchen station"
+            icon={ChefHat}
             value={stationFilter}
-            onChange={(e) => setStationFilter(e.target.value)}
-            className="rounded-lg border border-[#2a2f33] bg-[#171a1c] px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none"
-          >
-            <option value="all">All Stations</option>
-            <option value="main">Main Kitchen</option>
-            <option value="tandoor">Tandoor / Grill</option>
-            <option value="drinks">Drinks / Bar</option>
-            <option value="dessert">Dessert</option>
-          </select>
+            onChange={setStationFilter}
+            className="w-[152px]"
+            menuAlign="right"
+            options={[
+              { value: 'all', label: 'All Stations' },
+              { value: 'main', label: 'Main Kitchen' },
+              { value: 'tandoor', label: 'Tandoor / Grill' },
+              { value: 'drinks', label: 'Drinks / Bar' },
+              { value: 'dessert', label: 'Dessert' },
+            ]}
+          />
 
           <button
             type="button"

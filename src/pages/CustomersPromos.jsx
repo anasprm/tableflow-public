@@ -3,6 +3,7 @@ import { Users, Tag, Plus, Search, X } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney, formatDateTime } from '../lib/format.js';
+import CustomSelect from '../components/CustomSelect.jsx';
 
 export default function CustomersPromos() {
   const { restaurant } = useAuth();
@@ -114,10 +115,16 @@ export default function CustomersPromos() {
             </div>
             <div>
               <label className="tf-label">Discount type</label>
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="tf-input px-2 py-1.5">
-                <option value="percent">% Off</option>
-                <option value="flat">Flat {sym}</option>
-              </select>
+              <CustomSelect
+                ariaLabel="Discount type"
+                value={form.type}
+                onChange={(val) => setForm({ ...form, type: val })}
+                className="w-full"
+                options={[
+                  { value: 'percent', label: '% Off' },
+                  { value: 'flat', label: `Flat ${sym}` },
+                ]}
+              />
             </div>
             <div>
               <label className="tf-label">Value ({form.type === 'percent' ? '%' : sym}) *</label>
@@ -129,11 +136,17 @@ export default function CustomersPromos() {
             </div>
             <div>
               <label className="tf-label">Channel</label>
-              <select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} className="tf-input px-2 py-1.5">
-                <option value="all">All Channels</option>
-                <option value="delivery">Delivery Only</option>
-                <option value="dine_in">Dine-In Only</option>
-              </select>
+              <CustomSelect
+                ariaLabel="Promo channel"
+                value={form.channel}
+                onChange={(val) => setForm({ ...form, channel: val })}
+                className="w-full"
+                options={[
+                  { value: 'all', label: 'All Channels' },
+                  { value: 'delivery', label: 'Delivery Only' },
+                  { value: 'dine_in', label: 'Dine-In Only' },
+                ]}
+              />
             </div>
             <div>
               <label className="tf-label">Start date</label>

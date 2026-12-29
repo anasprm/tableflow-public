@@ -20,6 +20,7 @@ import { useRealtime } from '../context/RealtimeContext.jsx';
 import { formatMoney, formatElapsed } from '../lib/format.js';
 import { StatusPill, DietaryDot } from '../components/Badges.jsx';
 import QRModal from '../components/QRModal.jsx';
+import CustomSelect from '../components/CustomSelect.jsx';
 import FloorPlanCanvas from '../components/FloorPlanCanvas.jsx';
 import { ReceiptPrintModal } from '../components/ReceiptPrint.jsx';
 import { planHasFeature } from '../lib/plans.js';
@@ -446,15 +447,17 @@ export default function TablesPOS() {
                     <div>
                       <label className="mb-1 block text-xs font-medium text-zinc-600">Add discount</label>
                       <div className="flex gap-1">
-                        <select
-                          aria-label="Discount type"
+                        <CustomSelect
+                          ariaLabel="Discount type"
                           value={discountInput.type}
-                          onChange={(e) => setDiscountInput({ ...discountInput, type: e.target.value })}
-                          className="rounded-lg border border-[#e5e3dc] bg-white px-2 text-xs font-medium"
-                        >
-                          <option value="percent">%</option>
-                          <option value="flat">{sym}</option>
-                        </select>
+                          onChange={(val) => setDiscountInput({ ...discountInput, type: val })}
+                          className="w-[62px] shrink-0"
+                          buttonClassName="h-[34px] px-2.5"
+                          options={[
+                            { value: 'percent', label: '%' },
+                            { value: 'flat', label: sym },
+                          ]}
+                        />
                         <input
                           type="number"
                           placeholder="Amount"
@@ -691,11 +694,17 @@ export default function TablesPOS() {
             <label className="tf-label mt-3">Number of guests</label>
             <input type="number" min={2} max={20} value={splitModal.guests} onChange={(e) => setSplitModal((s) => ({ ...s, guests: Number(e.target.value) }))} className="tf-input font-mono-num px-3 py-2 text-sm" />
             <label className="tf-label mt-3">Payment method for this share</label>
-            <select value={splitModal.method} onChange={(e) => setSplitModal((s) => ({ ...s, method: e.target.value }))} className="tf-input px-3 py-2 text-xs">
-              <option value="upi_qr">UPI</option>
-              <option value="card">Card</option>
-              <option value="cash">Cash</option>
-            </select>
+            <CustomSelect
+              ariaLabel="Split payment method"
+              value={splitModal.method}
+              onChange={(val) => setSplitModal((s) => ({ ...s, method: val }))}
+              className="w-full"
+              options={[
+                { value: 'upi_qr', label: 'UPI' },
+                { value: 'card', label: 'Card' },
+                { value: 'cash', label: 'Cash' },
+              ]}
+            />
             <div className="mt-3 rounded-lg bg-[#f5f4f0] px-3 py-2 text-xs">
               Collect 1 share now: <strong className="font-mono-num text-[#d9480f]">{formatMoney(Number(activeBill.balance_due) / Math.max(2, Number(splitModal.guests || 2)), sym)}</strong>
             </div>
@@ -840,22 +849,20 @@ export default function TablesPOS() {
                 ? 'Orders and payments will move to the target table bill.'
                 : 'Active bill and orders will transfer to an open table.'}
             </p>
-            <select
-              required
+            <CustomSelect
+              ariaLabel="Select target table"
+              placeholder="Select target table"
               value={tableOpModal.targetId}
-              onChange={(e) => setTableOpModal((m) => ({ ...m, targetId: e.target.value }))}
-              className="tf-input mt-3 px-3 py-2 text-sm"
-            >
-              <option value="">Select target table</option>
-              {tables
+              onChange={(val) => setTableOpModal((m) => ({ ...m, targetId: val }))}
+              className="mt-3 w-full"
+              buttonClassName="h-[38px]"
+              options={tables
                 .filter((t) =>
                   t.id !== selectedTable.id &&
                   (tableOpModal.mode === 'merge' ? Boolean(t.activeBill) : !t.activeBill)
                 )
-                .map((t) => (
-                  <option key={t.id} value={t.id}>{t.code} · {t.name} ({t.zone})</option>
-                ))}
-            </select>
+                .map((t) => ({ value: t.id, label: `${t.code} · ${t.name} (${t.zone})` }))}
+            />
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setTableOpModal({ open: false, mode: 'move', targetId: '' })} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
               <button type="submit" className="tf-btn-primary flex-1 py-2 text-xs">

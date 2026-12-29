@@ -4,6 +4,7 @@ import { apiFetch, getToken } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { PLANS, planHasFeature } from '../lib/plans.js';
 import { setPublicQrBaseUrl } from '../lib/qr.js';
+import CustomSelect from '../components/CustomSelect.jsx';
 
 export default function SettingsSaaS() {
   const { restaurant, updateRestaurant } = useAuth();
@@ -321,11 +322,18 @@ export default function SettingsSaaS() {
             </div>
             <div>
               <label className="mb-1 block font-medium text-zinc-700">GST Registration</label>
-              <select value={form.gst_type || 'regular'} onChange={(e) => setForm({ ...form, gst_type: e.target.value })} className="tf-input px-3 py-2 text-sm">
-                <option value="regular">Regular GST</option>
-                <option value="composition">Composition Scheme</option>
-                <option value="unregistered">Unregistered</option>
-              </select>
+              <CustomSelect
+                ariaLabel="GST Registration"
+                value={form.gst_type || 'regular'}
+                onChange={(val) => setForm({ ...form, gst_type: val })}
+                className="w-full"
+                buttonClassName="h-[38px]"
+                options={[
+                  { value: 'regular', label: 'Regular GST' },
+                  { value: 'composition', label: 'Composition Scheme' },
+                  { value: 'unregistered', label: 'Unregistered' },
+                ]}
+              />
             </div>
             <div>
               <label className="mb-1 block font-medium text-zinc-700">Opening Time (IST)</label>
@@ -539,12 +547,18 @@ export default function SettingsSaaS() {
         <form onSubmit={addStaff} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
           <input required placeholder="Name" value={newStaff.name} onChange={(e) => setNewStaff({ ...newStaff, name: e.target.value })} className="tf-input px-3 py-1.5 text-xs" />
           <input required type="email" placeholder="Email" value={newStaff.email} onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })} className="tf-input px-3 py-1.5 text-xs" />
-          <select value={newStaff.role} onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value })} className="tf-input px-2 py-1.5 text-xs">
-            <option value="manager">Manager</option>
-            <option value="kitchen">Kitchen</option>
-            <option value="waiter">Waiter</option>
-            <option value="cashier">Cashier</option>
-          </select>
+          <CustomSelect
+            ariaLabel="Staff role"
+            value={newStaff.role}
+            onChange={(val) => setNewStaff({ ...newStaff, role: val })}
+            className="w-full"
+            options={[
+              { value: 'manager', label: 'Manager' },
+              { value: 'kitchen', label: 'Kitchen' },
+              { value: 'waiter', label: 'Waiter' },
+              { value: 'cashier', label: 'Cashier' },
+            ]}
+          />
           <input required type="password" inputMode="numeric" placeholder="PIN (4–6 digits) *" value={newStaff.pin} onChange={(e) => setNewStaff({ ...newStaff, pin: e.target.value })} className="tf-input font-mono-num px-3 py-1.5 text-xs" />
           <button type="submit" className="tf-btn-dark py-1.5 text-xs"><Plus className="h-3.5 w-3.5" /> Add</button>
         </form>
@@ -581,14 +595,26 @@ export default function SettingsSaaS() {
         <form onSubmit={addPrinter} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-12">
           <input required placeholder="Name (e.g. Counter)" value={newPrinter.name} onChange={(e) => setNewPrinter({ ...newPrinter, name: e.target.value })} className="tf-input px-3 py-1.5 text-xs sm:col-span-3" />
           <input required placeholder="Printer IP (192.168.1.x)" value={newPrinter.host} onChange={(e) => setNewPrinter({ ...newPrinter, host: e.target.value })} className="tf-input font-mono-num px-3 py-1.5 text-xs sm:col-span-4" />
-          <select value={newPrinter.role} onChange={(e) => setNewPrinter({ ...newPrinter, role: e.target.value })} className="tf-input px-2 py-1.5 text-xs sm:col-span-2">
-            <option value="receipt">Receipt</option>
-            <option value="kitchen">Kitchen KOT</option>
-          </select>
-          <select value={newPrinter.paper_width} onChange={(e) => setNewPrinter({ ...newPrinter, paper_width: Number(e.target.value) })} className="tf-input px-2 py-1.5 text-xs sm:col-span-2">
-            <option value={80}>80mm</option>
-            <option value={58}>58mm</option>
-          </select>
+          <CustomSelect
+            ariaLabel="Printer role"
+            value={newPrinter.role}
+            onChange={(val) => setNewPrinter({ ...newPrinter, role: val })}
+            className="w-full sm:col-span-2"
+            options={[
+              { value: 'receipt', label: 'Receipt' },
+              { value: 'kitchen', label: 'Kitchen KOT' },
+            ]}
+          />
+          <CustomSelect
+            ariaLabel="Paper width"
+            value={newPrinter.paper_width}
+            onChange={(val) => setNewPrinter({ ...newPrinter, paper_width: Number(val) })}
+            className="w-full sm:col-span-2"
+            options={[
+              { value: 80, label: '80mm' },
+              { value: 58, label: '58mm' },
+            ]}
+          />
           <button type="submit" className="tf-btn-dark py-1.5 text-xs sm:col-span-1">Add</button>
         </form>
         {printerMsg && <p className="mb-3 text-xs font-medium text-[#d9480f]">{printerMsg}</p>}

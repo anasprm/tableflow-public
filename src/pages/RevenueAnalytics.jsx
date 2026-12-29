@@ -31,6 +31,7 @@ import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney, formatMoneyCompact, formatMonthLabel, currentMonthKey, downloadCsv } from '../lib/format.js';
 import { LoadingRows } from '../components/ui.jsx';
+import CustomSelect from '../components/CustomSelect.jsx';
 
 const PIE_COLORS = ['#d9480f', '#171a1c', '#71717a', '#166534', '#b45309'];
 
@@ -302,15 +303,21 @@ export default function RevenueAnalytics() {
             <ReceiptText className="h-4 w-4 text-zinc-500" /> Monthly Expenses
           </h2>
           <form onSubmit={addExpense} className="no-print mb-4 grid grid-cols-12 gap-2">
-            <select value={expForm.category} onChange={(e) => setExpForm({ ...expForm, category: e.target.value })} className="tf-input col-span-4 px-2 py-1.5 text-xs font-medium">
-              <option value="ingredients">Ingredients</option>
-              <option value="payroll">Payroll</option>
-              <option value="rent">Rent</option>
-              <option value="utilities">Utilities</option>
-              <option value="delivery_ops">Delivery Ops</option>
-              <option value="marketing">Marketing</option>
-              <option value="other">Other</option>
-            </select>
+            <CustomSelect
+              ariaLabel="Expense category"
+              value={expForm.category}
+              onChange={(val) => setExpForm({ ...expForm, category: val })}
+              className="col-span-4 w-full"
+              options={[
+                { value: 'ingredients', label: 'Ingredients' },
+                { value: 'payroll', label: 'Payroll' },
+                { value: 'rent', label: 'Rent' },
+                { value: 'utilities', label: 'Utilities' },
+                { value: 'delivery_ops', label: 'Delivery Ops' },
+                { value: 'marketing', label: 'Marketing' },
+                { value: 'other', label: 'Other' },
+              ]}
+            />
             <input required placeholder="Description" value={expForm.description} onChange={(e) => setExpForm({ ...expForm, description: e.target.value })} className="tf-input col-span-4 px-2.5 py-1.5 text-xs" />
             <input required type="number" placeholder={sym} value={expForm.amount} onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })} className="tf-input col-span-2 px-2 py-1.5 text-xs" />
             <button type="submit" className="tf-btn-dark col-span-2 py-1.5"><Plus className="h-4 w-4" /></button>

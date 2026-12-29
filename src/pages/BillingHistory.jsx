@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, QrCode, Printer, Ban, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Search, QrCode, Printer, Ban, ChevronLeft, ChevronRight, X, Filter, Layers, Wallet } from 'lucide-react';
+import CustomSelect from '../components/CustomSelect.jsx';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
@@ -117,37 +118,58 @@ export default function BillingHistory() {
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div className="relative flex-1 sm:flex-none">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6c757d]" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search invoice, guest, table…"
-              className="tf-input w-full py-2 pl-8 pr-3 text-xs sm:w-56 sm:py-1.5"
+              className="tf-input h-9 w-full rounded-[10px] border-[#dfddd6] pl-9 pr-3 text-xs shadow-[0_1px_2px_rgba(20,22,24,0.04)] sm:w-56"
             />
           </div>
-          <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="tf-input w-auto px-3 py-1.5 text-xs font-medium">
-            <option value="all">All Status</option>
-            <option value="unpaid">Unpaid / Open</option>
-            <option value="paid">Paid</option>
-            <option value="voided_refunded">Voided &amp; Refunded</option>
-            <option value="voided">Voided</option>
-            <option value="refunded">Refunded</option>
-          </select>
-          <select value={channel} onChange={(e) => { setChannel(e.target.value); setPage(1); }} className="tf-input w-auto px-3 py-1.5 text-xs font-medium">
-            <option value="all">All Channels</option>
-            <option value="dine_in">Dine-In</option>
-            <option value="delivery">Delivery</option>
-            <option value="pickup">Pickup</option>
-          </select>
-          <select value={paymentMethod} onChange={(e) => { setPaymentMethod(e.target.value); setPage(1); }} className="tf-input w-auto px-3 py-1.5 text-xs font-medium">
-            <option value="all">All Methods</option>
-            <option value="cash">Cash</option>
-            <option value="upi_qr">UPI</option>
-            <option value="card">Card</option>
-            <option value="split">Split</option>
-          </select>
-          <input type="date" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="tf-input w-auto px-2.5 py-1.5 text-xs" />
-          <input type="date" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="tf-input w-auto px-2.5 py-1.5 text-xs" />
+          <CustomSelect
+            ariaLabel="Filter by bill status"
+            icon={Filter}
+            value={status}
+            onChange={(val) => { setStatus(val); setPage(1); }}
+            className="w-[146px]"
+            options={[
+              { value: 'all', label: 'All Status' },
+              { value: 'unpaid', label: 'Unpaid / Open' },
+              { value: 'paid', label: 'Paid' },
+              { value: 'voided_refunded', label: 'Voided & Refunded' },
+              { value: 'voided', label: 'Voided' },
+              { value: 'refunded', label: 'Refunded' },
+            ]}
+          />
+          <CustomSelect
+            ariaLabel="Filter by channel"
+            icon={Layers}
+            value={channel}
+            onChange={(val) => { setChannel(val); setPage(1); }}
+            className="w-[138px]"
+            options={[
+              { value: 'all', label: 'All Channels' },
+              { value: 'dine_in', label: 'Dine-In' },
+              { value: 'delivery', label: 'Delivery' },
+              { value: 'pickup', label: 'Pickup' },
+            ]}
+          />
+          <CustomSelect
+            ariaLabel="Filter by payment method"
+            icon={Wallet}
+            value={paymentMethod}
+            onChange={(val) => { setPaymentMethod(val); setPage(1); }}
+            className="w-[138px]"
+            options={[
+              { value: 'all', label: 'All Methods' },
+              { value: 'cash', label: 'Cash' },
+              { value: 'upi_qr', label: 'UPI' },
+              { value: 'card', label: 'Card' },
+              { value: 'split', label: 'Split' },
+            ]}
+          />
+          <input type="date" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="tf-input h-9 w-auto rounded-[10px] border-[#dfddd6] px-2.5 text-xs" />
+          <input type="date" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="tf-input h-9 w-auto rounded-[10px] border-[#dfddd6] px-2.5 text-xs" />
         </div>
       </div>
 
