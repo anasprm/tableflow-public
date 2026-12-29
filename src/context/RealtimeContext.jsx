@@ -71,7 +71,12 @@ export function RealtimeProvider({ children }) {
       }
     };
 
-    es.addEventListener('connected', () => setConnected(true));
+    es.addEventListener('connected', () => {
+      setConnected(true);
+      // Section 5: Refetch state after any SSE reconnect so no live event is missed
+      const payload = { type: 'alert_created', data: { reconnected: true }, ts: Date.now() };
+      listenersRef.current.forEach((fn) => fn(payload));
+    });
     es.addEventListener('order_created', handleEvent('order_created'));
     es.addEventListener('order_updated', handleEvent('order_updated'));
     es.addEventListener('bill_updated', handleEvent('bill_updated'));

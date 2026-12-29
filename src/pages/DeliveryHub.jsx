@@ -21,16 +21,25 @@ export default function DeliveryHub() {
   const { subscribe } = useRealtime();
   const sym = restaurant?.currency_symbol || '₹';
   const [orders, setOrders] = useState([]);
-  const [showCompleted, setShowCompleted] = useState(false);
+  const [view, setView] = useState('active'); // active | today | history
+  const [searchQ, setSearchQ] = useState('');
   const [qrBill, setQrBill] = useState(null);
   const [unpaidError, setUnpaidError] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const res = await apiFetch(`/api/admin/orders?scope=delivery${showCompleted ? '&includeCompleted=1' : ''}`);
+      const qs = new URLSearchParams({ scope: 'delivery' });
+      if (view === 'today') {
+        qs.set('includeCompleted', '1');
+        qs.set('todayOnly', '1');
+      } else if (view === 'history') {
+        qs.set('includeCompleted', '1');
+      }
+      if (searchQ.trim()) qs.set('q', searchQ.trim());
+      const res = await apiFetch(`/api/admin/orders?${qs.toString()}`);
       setOrders(res.orders || []);
     } catch {}
-  }, [showCompleted]);
+  }, [view, searchQ]);
 
   useEffect(() => {
     load();
@@ -78,21 +87,27 @@ export default function DeliveryHub() {
           <p className="text-xs text-zinc-500">Order dispatch board synced with the kitchen</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+            placeholder="Search order / guest…"
+            className="tf-input w-44 px-3 py-1.5 text-xs"
+          />
           <div className="flex rounded-lg border border-[#e5e3dc] bg-white p-0.5">
-            <button
-              type="button"
-              onClick={() => setShowCompleted(false)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${!showCompleted ? 'bg-[#171a1c] text-white' : 'text-zinc-600 hover:text-zinc-950'}`}
-            >
-              Active
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCompleted(true)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${showCompleted ? 'bg-[#171a1c] text-white' : 'text-zinc-600 hover:text-zinc-950'}`}
-            >
-              Include Completed
-            </button>
+            {[
+              ['active', 'Active'],
+              ['today', 'Today Done'],
+              ['history', 'All History'],
+            ].map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setView(val)}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${view === val ? 'bg-[#171a1c] text-white' : 'text-zinc-600 hover:text-zinc-950'}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <a href={buildDeliveryUrl(restaurant?.slug || '')} target="_blank" rel="noreferrer" className="tf-btn-primary px-3.5 py-2 text-xs">
             <Bike className="h-3.5 w-3.5" /> Open Storefront <ExternalLink className="h-3 w-3" />
@@ -108,16 +123,16 @@ export default function DeliveryHub() {
         {STAGES.map((stage) => {
           const list = orders.filter((o) => (o.delivery_status || 'pending') === stage.key);
           return (
-            <div key={stage.key} className="flex min-h-[300px] flex-col rounded-xl border border-[#e5e3dc] bg-[#efede8]/70 p-2.5">
+            <div key={stage.key} className={`flex flex-col rounded-xl border border-[#e5e3dc] bg-[#efede8]/70 p-2.5 ${list.length === 0 ? 'min-h-0 md:min-h-[240px]' : 'min-h-[240px]'}`}>
               <div className="mb-2.5 flex items-center justify-between px-1.5 pt-0.5">
                 <span className="text-xs font-semibold text-zinc-800">{stage.label}</span>
-                <span className="font-mono-num rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-zinc-600">
+                <span className="font-mono-num rounded-md bg-white px-1.5 py-0.5 text-xs font-semibold text-zinc-600">
                   {list.length}
                 </span>
               </div>
               <div className="space-y-2.5">
                 {list.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-[#d0cec6] py-8 text-center text-[11px] text-zinc-400">
+                  <div className="rounded-lg border border-dashed border-[#d0cec6] py-8 text-center text-xs text-zinc-400">
                     None
                   </div>
                 ) : (
@@ -132,17 +147,17 @@ export default function DeliveryHub() {
                       </div>
                       <p className="mt-2 text-xs font-semibold text-zinc-900">{o.customer_name}</p>
                       {o.customer_phone && (
-                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-zinc-500">
+                        <p className="mt-0.5 flex items-center gap-1 text-xs text-zinc-500">
                           <Phone className="h-3 w-3" /> {o.customer_phone}
                         </p>
                       )}
                       {o.customer_address && (
-                        <p className="mt-0.5 flex items-start gap-1 text-[11px] text-zinc-500">
+                        <p className="mt-0.5 flex items-start gap-1 text-xs text-zinc-500">
                           <MapPin className="mt-0.5 h-3 w-3 shrink-0" /> <span className="line-clamp-2">{o.customer_address}</span>
                         </p>
                       )}
 
-                      <div className="mt-2 space-y-0.5 border-t border-zinc-100 pt-2 text-[11px] text-zinc-600">
+                      <div className="mt-2 space-y-0.5 border-t border-zinc-100 pt-2 text-xs text-zinc-600">
                         {(o.items || []).slice(0, 4).map((it) => (
                           <div key={it.id} className="truncate">{it.quantity}× {it.name}</div>
                         ))}
@@ -162,7 +177,7 @@ export default function DeliveryHub() {
                           </button>
                         )}
                         {stage.next ? (
-                          <button onClick={() => moveStage(o, stage.next)} className="tf-btn-dark flex-1 py-1.5 text-[11px]">
+                          <button onClick={() => moveStage(o, stage.next)} className="tf-btn-dark flex-1 py-1.5 text-xs">
                             {o.channel === 'pickup' && stage.key === 'ready' ? 'Handed Over' : stage.nextLabel}
                             <ArrowRight className="h-3 w-3" />
                           </button>
@@ -171,7 +186,7 @@ export default function DeliveryHub() {
                             Collect Payment
                           </button>
                         ) : (
-                          <span className="flex flex-1 items-center justify-center gap-1 text-[11px] font-medium text-emerald-700">
+                          <span className="flex flex-1 items-center justify-center gap-1 text-xs font-medium text-emerald-700">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Paid &amp; Done
                           </span>
                         )}

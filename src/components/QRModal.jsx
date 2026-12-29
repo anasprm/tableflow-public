@@ -107,7 +107,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
             <>
               <div className="mb-4 flex items-center justify-between rounded-lg border border-[#e5e3dc] bg-[#faf9f7] px-4 py-3">
                 <div>
-                  <p className="text-[11px] font-medium text-zinc-500">
+                  <p className="text-xs font-medium text-zinc-500">
                     {splitCount > 1 ? `Per guest (1/${splitCount})` : 'Amount due'}
                   </p>
                   <p className="font-mono-num text-2xl font-semibold text-zinc-950">
@@ -115,13 +115,13 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[11px] text-zinc-500">Split</p>
+                  <p className="text-xs text-zinc-500">Split</p>
                   <div className="mt-1 flex items-center gap-1">
                     {[1, 2, 3, 4].map((n) => (
                       <button
                         key={n}
                         onClick={() => setSplitCount(n)}
-                        className={`h-7 rounded-md px-2 text-[11px] font-semibold transition ${
+                        className={`h-7 rounded-md px-2 text-xs font-semibold transition ${
                           splitCount === n
                             ? 'bg-zinc-900 text-white'
                             : 'border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
@@ -166,7 +166,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
               </div>
             )}
             <p className="mt-2.5 text-xs font-semibold text-zinc-900">{restaurant?.name}</p>
-            <p className="mt-0.5 text-[11px] text-zinc-500">
+            <p className="mt-0.5 text-xs text-zinc-500">
               {mode === 'menu'
                 ? table
                   ? `${table.name} (${table.code})`

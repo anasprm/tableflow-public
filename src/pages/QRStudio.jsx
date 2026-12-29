@@ -56,12 +56,25 @@ export default function QRStudio() {
   const { restaurant, updateRestaurant } = useAuth();
   const [tables, setTables] = useState([]);
   const [lanUrls, setLanUrls] = useState([]);
+  const [lanIpChanged, setLanIpChanged] = useState(false);
   const [switchingLan, setSwitchingLan] = useState(false);
+  const [selectedPrintIds, setSelectedPrintIds] = useState({});
 
   useEffect(() => {
     apiFetch('/api/admin/tables').then((r) => setTables(r.tables || [])).catch(() => {});
-    apiFetch('/api/admin/storage').then((s) => setLanUrls(s.lanUrls || [])).catch(() => {});
+    apiFetch('/api/admin/storage').then((s) => {
+      setLanUrls(s.lanUrls || []);
+      setLanIpChanged(Boolean(s.lanIpChanged));
+    }).catch(() => {});
   }, []);
+
+  const groupedByZone = tables.reduce((acc, t) => {
+    const z = t.zone || 'Main Hall';
+    acc[z] = acc[z] || [];
+    acc[z].push(t);
+    return acc;
+  }, {});
+  const anySelected = Object.values(selectedPrintIds).some(Boolean);
 
   const applyLanUrl = async (lanUrl) => {
     setSwitchingLan(true);
@@ -99,6 +112,23 @@ export default function QRStudio() {
           <Printer className="h-3.5 w-3.5" /> Print All Cards
         </button>
       </div>
+
+      {lanIpChanged && lanUrls[0] && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+            <div>
+              <p className="font-semibold">Computer&apos;s Wi-Fi IP address changed</p>
+              <p className="mt-0.5 text-red-900">
+                Printed QR cards using the old IP will not open. Update to <strong>{lanUrls[0]}</strong> and reserve it in your router (DHCP reservation).
+              </p>
+            </div>
+          </div>
+          <button onClick={() => applyLanUrl(lanUrls[0])} disabled={switchingLan} className="tf-btn-primary shrink-0 px-3 py-1.5 text-xs">
+            Update to {lanUrls[0]}
+          </button>
+        </div>
+      )}
 
       {usingLocalhost && (
         <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
@@ -155,26 +185,54 @@ export default function QRStudio() {
       </div>
 
       <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Table QR Cards ({tables.length})</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-600">Table QR Cards ({tables.length})</h2>
+          {anySelected && (
+            <button onClick={() => setSelectedPrintIds({})} className="no-print text-xs font-medium text-[#d9480f] hover:underline">
+              Clear print selection
+            </button>
+          )}
+        </div>
         {hasTableQr ? (
-          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-            {tables.map((t) => (
-              <QrCard
-                key={t.id}
-                restaurant={restaurant}
-                disableDownload={usingLocalhost}
-                badge={t.zone}
-                title={`Table ${t.code}`}
-                subtitle={t.name}
-                malayalamNote="മെനു കാണാനും ഓർഡർ ചെയ്യാനും സ്കാൻ ചെയ്യുക"
-                url={buildMenuUrl(slug, t.code, t.qr_token)}
-                filename={`${slug}-table-${t.code}-qr.png`}
-                accent="#171a1c"
-                onRegenerate={async () => {
-                  const res = await apiFetch(`/api/admin/tables/${t.id}/regenerate-qr`, { method: 'POST' });
-                  setTables((prev) => prev.map((x) => (x.id === t.id ? res.table : x)));
-                }}
-              />
+          <div className="space-y-6">
+            {Object.entries(groupedByZone).map(([zone, zoneTables]) => (
+              <div key={zone}>
+                <h3 className="mb-2.5 text-xs font-semibold text-zinc-800">{zone} ({zoneTables.length})</h3>
+                <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                  {zoneTables.map((t) => {
+                    const checked = Boolean(selectedPrintIds[t.id]);
+                    const hideOnPrint = anySelected && !checked;
+                    return (
+                      <div key={t.id} className={`relative ${hideOnPrint ? 'print:hidden' : ''}`}>
+                        <label className="no-print absolute right-3 top-3 z-10 flex cursor-pointer items-center gap-1 rounded-md border border-[#e5e3dc] bg-white/95 px-1.5 py-1 text-xs font-medium text-zinc-700">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => setSelectedPrintIds((p) => ({ ...p, [t.id]: !p[t.id] }))}
+                            className="accent-[#d9480f]"
+                          />
+                          Print
+                        </label>
+                        <QrCard
+                          restaurant={restaurant}
+                          disableDownload={usingLocalhost}
+                          badge={t.zone}
+                          title={`Table ${t.code}`}
+                          subtitle={t.name}
+                          malayalamNote="മെനു കാണാനും ഓർഡർ ചെയ്യാനും സ്കാൻ ചെയ്യുക"
+                          url={buildMenuUrl(slug, t.code, t.qr_token)}
+                          filename={`${slug}-table-${t.code}-qr.png`}
+                          accent="#171a1c"
+                          onRegenerate={async () => {
+                            const res = await apiFetch(`/api/admin/tables/${t.id}/regenerate-qr`, { method: 'POST' });
+                            setTables((prev) => prev.map((x) => (x.id === t.id ? res.table : x)));
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
           </div>
         ) : (

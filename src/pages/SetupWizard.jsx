@@ -195,8 +195,8 @@ export default function SetupWizard() {
                         {selected && <Check className="h-4 w-4 text-[#d9480f]" />}
                       </div>
                       <p className="font-mono-num mt-1 text-base font-bold text-[#141618]">{p.priceLabel}/mo</p>
-                      <p className="mt-1 text-[11px] text-[#636b73]">{p.shortDesc}</p>
-                      <ul className="mt-3 space-y-1 text-[11px] text-[#495057]">
+                      <p className="mt-1 text-xs text-[#636b73]">{p.shortDesc}</p>
+                      <ul className="mt-3 space-y-1 text-xs text-[#495057]">
                         {p.highlights.map((h) => (
                           <li key={h} className="flex items-start gap-1.5">
                             <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#166534]" />
@@ -229,7 +229,7 @@ export default function SetupWizard() {
                   All bills, invoices, orders, menu items, expenses, and backups stay on this computer. Billing and kitchen display work even with zero internet.
                 </p>
                 {storage?.dbPath && (
-                  <p className="font-mono-num mt-2 truncate rounded bg-white px-2.5 py-1.5 text-[11px] text-[#141618]">
+                  <p className="font-mono-num mt-2 truncate rounded bg-white px-2.5 py-1.5 text-xs text-[#141618]">
                     {storage.dbPath}
                   </p>
                 )}
@@ -249,13 +249,13 @@ export default function SetupWizard() {
                   className="tf-input mt-2.5 px-3 py-2 text-sm"
                 />
                 {storage?.lanUrls?.length > 0 && (
-                  <p className="mt-2 text-[11px] text-[#636b73]">
+                  <p className="mt-2 text-xs text-[#636b73]">
                     Local LAN address for kitchen/waiter tablets: <span className="font-mono-num font-semibold text-[#141618]">{storage.lanUrls[0]}</span>
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 text-[11px] text-[#636b73]">
+              <div className="flex items-center gap-2 text-xs text-[#636b73]">
                 <ShieldCheck className="h-4 w-4 text-[#166534]" />
                 Automatic local database backups are saved on every startup.
               </div>

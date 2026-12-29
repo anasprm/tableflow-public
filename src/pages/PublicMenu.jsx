@@ -42,6 +42,8 @@ export default function PublicMenu() {
   const [modalQty, setModalQty] = useState(1);
   const [itemNote, setItemNote] = useState('');
   const [guestName, setGuestName] = useState('');
+  const [lang, setLang] = useState('en');
+  const [actionCooldown, setActionCooldown] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState('');
 
@@ -192,7 +194,8 @@ export default function PublicMenu() {
   };
 
   const handleTableAction = async (action) => {
-    if (!tableCode) return;
+    if (!tableCode || actionCooldown) return;
+    setActionCooldown(true);
     try {
       const res = await apiFetch(`/api/public/${slug}/table/${encodeURIComponent(tableCode)}/action`, {
         method: 'POST',
@@ -202,6 +205,8 @@ export default function PublicMenu() {
       loadMenu();
     } catch (err) {
       showToast(err.message);
+    } finally {
+      setTimeout(() => setActionCooldown(false), 12000);
     }
   };
 
@@ -277,6 +282,10 @@ export default function PublicMenu() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex rounded-lg border border-[#383e44] bg-[#222629] p-0.5 text-xs font-medium">
+                <button type="button" onClick={() => setLang('en')} className={`rounded-md px-2.5 py-1 ${lang === 'en' ? 'bg-white text-[#141618]' : 'text-[#d1d5da]'}`}>EN</button>
+                <button type="button" onClick={() => setLang('ml')} className={`rounded-md px-2.5 py-1 ${lang === 'ml' ? 'bg-white text-[#141618]' : 'text-[#d1d5da]'}`}>മലയാളം</button>
+              </div>
               {table ? (
                 <div className="rounded-xl border border-[#383e44] bg-[#222629] px-4 py-2 text-left sm:text-right">
                   <p className="text-xs font-medium text-[#9ca3aa]">Ordering for</p>
@@ -502,8 +511,14 @@ export default function PublicMenu() {
                         <div className="flex flex-1 flex-col p-4">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <h3 className="text-[15px] font-semibold leading-snug text-[#141618]">{item.name}</h3>
-                              {item.name_ml && <p className="mt-0.5 truncate text-xs text-[#5c646c]">{item.name_ml}</p>}
+                              <h3 className="text-[15px] font-semibold leading-snug text-[#141618]">
+                                {lang === 'ml' && item.name_ml ? item.name_ml : item.name}
+                              </h3>
+                              {lang === 'ml' && item.name_ml ? (
+                                <p className="mt-0.5 truncate text-xs text-[#5c646c]">{item.name}</p>
+                              ) : item.name_ml ? (
+                                <p className="mt-0.5 truncate text-xs text-[#5c646c]">{item.name_ml}</p>
+                              ) : null}
                             </div>
                             <span className="font-mono-num shrink-0 text-[15px] font-bold text-[#141618]">
                               {formatMoney(item.price, sym)}
@@ -561,7 +576,7 @@ export default function PublicMenu() {
               </span>
               <div className="text-left">
                 <p className="text-xs font-semibold">{table ? `Review Order · Table ${table.code}` : 'Review Order'}</p>
-                <p className="text-[11px] text-white/80">Sends straight to kitchen &amp; table bill</p>
+                <p className="text-xs text-white/80">Sends straight to kitchen &amp; table bill</p>
               </div>
             </div>
             <span className="font-mono-num flex items-center gap-1.5 text-sm font-semibold">
@@ -598,7 +613,7 @@ export default function PublicMenu() {
                 <div>
                   <div className="flex items-center gap-2">
                     <DietaryDot dietary={selectedItem.dietary} />
-                    <span className="text-[11px] text-[#636b73]">{selectedItem.prep_minutes} min prep</span>
+                    <span className="text-xs text-[#636b73]">{selectedItem.prep_minutes} min prep</span>
                   </div>
                   <h3 className="mt-1 text-lg font-bold text-[#141618]">{selectedItem.name}</h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#636b73]">{selectedItem.description}</p>
@@ -717,9 +732,9 @@ export default function PublicMenu() {
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#141618]">{c.name}</p>
                       {(c.modifiers || []).length > 0 && (
-                        <p className="text-[11px] text-[#636b73]">+ {c.modifiers.map((m) => m.name).join(', ')}</p>
+                        <p className="text-xs text-[#636b73]">+ {c.modifiers.map((m) => m.name).join(', ')}</p>
                       )}
-                      {c.notes && <p className="text-[11px] italic text-amber-800">{c.notes}</p>}
+                      {c.notes && <p className="text-xs italic text-amber-800">{c.notes}</p>}
                       <p className="font-mono-num mt-1 text-xs font-semibold text-[#141618]">{formatMoney(unit * c.quantity, sym)}</p>
                     </div>
                     <div className="flex items-center gap-1 rounded-md border border-[#e5e3dc] bg-white p-0.5">
@@ -747,7 +762,7 @@ export default function PublicMenu() {
               <span>Subtotal</span>
               <span className="font-mono-num">{formatMoney(cartSubtotal, sym)}</span>
             </div>
-            <p className="mt-1 text-[11px] text-[#636b73]">
+            <p className="mt-1 text-xs text-[#636b73]">
               {restaurant.tax_rate}% {restaurant.tax_label} applies on your final combined bill.
             </p>
             {table ? (

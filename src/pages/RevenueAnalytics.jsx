@@ -275,7 +275,7 @@ export default function RevenueAnalytics() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-100 bg-[#f5f4f0] text-[11px] font-medium uppercase text-zinc-400">
+              <thead className="border-b border-zinc-100 bg-[#f5f4f0] text-xs font-medium uppercase text-zinc-400">
                 <tr>
                   <th className="px-5 py-2.5">Dish</th>
                   <th className="px-5 py-2.5 text-right">Qty</th>

@@ -53,6 +53,15 @@ export function getStorageInfo(restaurantId = null, port = Number(process.env.PO
 
   const lastBackupAt = backups[0]?.createdAt || null;
 
+  const lanUrls = getLanUrls(port);
+  const currentLanUrl = lanUrls[0] || '';
+  const lanIpChanged = Boolean(
+    publicQrUrl &&
+    /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(publicQrUrl) &&
+    currentLanUrl &&
+    !publicQrUrl.startsWith(currentLanUrl)
+  );
+
   return {
     mode: 'offline-first',
     dbPath,
@@ -61,9 +70,10 @@ export function getStorageInfo(restaurantId = null, port = Number(process.env.PO
     lastBackupAt,
     sizeBytes,
     backups,
-    lanUrls: getLanUrls(port),
+    lanUrls,
     localUrl: `http://localhost:${port}`,
     publicQrUrl,
+    lanIpChanged,
     cloudSyncEndpoint,
     pendingSync,
   };

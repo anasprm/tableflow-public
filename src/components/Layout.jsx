@@ -42,6 +42,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/app', label: 'Overview', icon: LayoutDashboard, feature: 'overview', end: true },
       { to: '/app/tables', label: 'Tables & POS', icon: UtensilsCrossed, feature: 'tables' },
+      { to: '/app/waiter', label: 'Waiter View', icon: UtensilsCrossed, feature: 'tables' },
       { to: '/app/kitchen', label: 'Kitchen Display', icon: ChefHat, feature: 'kitchen' },
       { to: '/app/delivery', label: 'Delivery & Pickup', icon: Bike, feature: 'delivery' },
     ],
@@ -68,6 +69,7 @@ const NAV_GROUPS = [
 const ROUTE_TITLES = {
   '/app': 'Overview',
   '/app/tables': 'Tables & POS',
+  '/app/waiter': 'Waiter Handheld',
   '/app/kitchen': 'Kitchen Display',
   '/app/delivery': 'Delivery & Pickup',
   '/app/billing': 'Bills & Invoices',
@@ -227,7 +229,7 @@ export default function Layout() {
           title={restaurant?.name || 'TableFlow'}
           className="flex min-w-0 items-center gap-2.5 text-left"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#d9480f] text-[11px] font-bold tracking-tight text-white">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold tracking-tight text-white">
             {initials}
           </div>
           {!isCompact && (
@@ -235,7 +237,7 @@ export default function Layout() {
               <div className="truncate text-[13px] font-semibold tracking-tight text-white">
                 {restaurant?.name || 'TableFlow'}
               </div>
-              <div className="truncate text-[11px] text-[#98a0a8]">
+              <div className="truncate text-xs text-[#98a0a8]">
                 {currentPlan.name}
               </div>
             </div>

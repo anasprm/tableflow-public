@@ -10,6 +10,8 @@ import {
   UtensilsCrossed,
   QrCode,
   Printer,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useRealtime } from '../context/RealtimeContext.jsx';
@@ -20,6 +22,8 @@ export default function KitchenDisplay() {
   const { subscribe } = useRealtime();
   const [orders, setOrders] = useState([]);
   const [channelFilter, setChannelFilter] = useState('all');
+  const [stationFilter, setStationFilter] = useState('all');
+  const [fullscreen, setFullscreen] = useState(false);
   const [scope, setScope] = useState('kitchen');
   const [undoInfo, setUndoInfo] = useState(null);
   const [, setTick] = useState(0);
@@ -80,9 +84,21 @@ export default function KitchenDisplay() {
     load();
   };
 
-  const newCount = orders.filter((o) => o.kitchen_status === 'new').length;
-  const prepCount = orders.filter((o) => o.kitchen_status === 'preparing').length;
-  const readyCount = orders.filter((o) => o.kitchen_status === 'ready').length;
+  const visibleOrders = stationFilter === 'all'
+    ? orders
+    : orders.filter((o) => (o.items || []).some((i) => (i.station || 'main') === stationFilter));
+
+  const newCount = visibleOrders.filter((o) => o.kitchen_status === 'new').length;
+  const prepCount = visibleOrders.filter((o) => o.kitchen_status === 'preparing').length;
+  const readyCount = visibleOrders.filter((o) => o.kitchen_status === 'ready').length;
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().then(() => setFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen?.().then(() => setFullscreen(false)).catch(() => {});
+    }
+  };
 
   return (
     <div className="min-h-[calc(100vh-3.25rem)] bg-[#0f1113] p-4 text-zinc-100 lg:p-6">
@@ -90,7 +106,7 @@ export default function KitchenDisplay() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-lg font-bold tracking-tight text-white">Kitchen Queue</h1>
-            <span className="font-mono-num rounded-md border border-[#2a2f33] bg-[#171a1c] px-2 py-0.5 text-[11px] font-medium text-zinc-400">
+            <span className="font-mono-num rounded-md border border-[#2a2f33] bg-[#171a1c] px-2 py-0.5 text-xs font-medium text-zinc-400">
               {newCount} new · {prepCount} cooking · {readyCount} ready
             </span>
           </div>
@@ -116,7 +132,7 @@ export default function KitchenDisplay() {
 
           <div className="flex rounded-lg border border-[#2a2f33] bg-[#171a1c] p-0.5">
             {[
-              ['all', `All (${orders.length})`],
+              ['all', `All (${visibleOrders.length})`],
               ['dine_in', 'Dine-In'],
               ['delivery', 'Delivery'],
               ['pickup', 'Pickup'],
@@ -132,6 +148,29 @@ export default function KitchenDisplay() {
               </button>
             ))}
           </div>
+
+          <select
+            aria-label="Filter by kitchen station"
+            value={stationFilter}
+            onChange={(e) => setStationFilter(e.target.value)}
+            className="rounded-lg border border-[#2a2f33] bg-[#171a1c] px-3 py-1.5 text-xs font-medium text-zinc-200 outline-none"
+          >
+            <option value="all">All Stations</option>
+            <option value="main">Main Kitchen</option>
+            <option value="tandoor">Tandoor / Grill</option>
+            <option value="drinks">Drinks / Bar</option>
+            <option value="dessert">Dessert</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title={fullscreen ? 'Exit full screen' : 'Full screen'}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2a2f33] bg-[#171a1c] px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+          >
+            {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            <span className="hidden sm:inline">{fullscreen ? 'Exit' : 'Full Screen'}</span>
+          </button>
         </div>
       </div>
 
@@ -163,7 +202,7 @@ export default function KitchenDisplay() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {orders.map((order) => {
+          {visibleOrders.map((order) => {
             const stripe =
               order.kitchen_status === 'new'
                 ? 'border-t-[#fa5252]'
@@ -204,13 +243,13 @@ export default function KitchenDisplay() {
                       <ChannelIcon className="h-4 w-4 text-[#98a0a8]" />
                       {order.table_code ? `Table ${order.table_code}` : order.channel === 'delivery' ? 'Delivery' : 'Pickup'}
                     </span>
-                    <span className="font-mono-num inline-flex items-center gap-1 text-[11px] text-[#98a0a8]">
+                    <span className="font-mono-num inline-flex items-center gap-1 text-xs text-[#98a0a8]">
                       <Clock className="h-3 w-3" /> {formatTime(order.created_at)}
                     </span>
                   </div>
                 </div>
 
-                <div className="border-b border-[#2a2f33]/60 px-4 py-2 text-[11px] text-zinc-400">
+                <div className="border-b border-[#2a2f33]/60 px-4 py-2 text-xs text-zinc-400">
                   <span className="font-medium text-zinc-300">{order.customer_name}</span>
                   {order.customer_address && <span className="block truncate text-zinc-500">{order.customer_address}</span>}
                   {order.notes && <span className="mt-0.5 block text-amber-300/90">Note: {order.notes}</span>}
@@ -226,20 +265,23 @@ export default function KitchenDisplay() {
                         className="flex w-full items-start gap-2.5 py-2.5 text-left transition hover:opacity-90"
                       >
                         <span
-                          className={`font-mono-num mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[11px] font-semibold ${
-                            done ? 'border-emerald-500 bg-emerald-500 text-zinc-950' : 'border-zinc-700 bg-[#171a1c] text-zinc-300'
+                          className={`font-mono-num mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border text-sm font-bold ${
+                            done ? 'border-emerald-500 bg-emerald-500 text-zinc-950' : 'border-zinc-600 bg-[#171a1c] text-white'
                           }`}
                         >
-                          {done ? <Check className="h-3 w-3" /> : item.quantity}
+                          {done ? <Check className="h-4 w-4" /> : item.quantity}
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className={`text-sm font-medium leading-snug ${done ? 'text-zinc-500 line-through' : 'text-zinc-100'}`}>
                             {item.name}
                           </p>
                           {(item.modifiers || []).length > 0 && (
-                            <p className="text-[11px] text-zinc-400">+ {item.modifiers.map((m) => m.name).join(', ')}</p>
+                            <p className="text-xs text-zinc-300">+ {item.modifiers.map((m) => m.name).join(', ')}</p>
                           )}
-                          {item.notes && <p className="text-[11px] text-amber-300">Note: {item.notes}</p>}
+                          {item.allergens && (
+                            <p className="mt-0.5 inline-block rounded bg-red-900/50 px-1.5 py-0.5 text-xs font-medium text-red-200">Allergen: {item.allergens}</p>
+                          )}
+                          {item.notes && <p className="text-xs text-amber-300">Note: {item.notes}</p>}
                         </div>
                       </button>
                     );

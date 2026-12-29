@@ -6,6 +6,7 @@ import Layout from './components/Layout.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import PlanGate from './components/PlanGate.jsx';
 import DayClose from './pages/DayClose.jsx';
+import WaiterView from './pages/WaiterView.jsx';
 import Landing from './pages/Landing.jsx';
 import { LoginPage, SignupPage } from './pages/AuthPages.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -78,6 +79,7 @@ export default function App() {
             >
               <Route index element={<Dashboard />} />
               <Route path="tables" element={<TablesPOS />} />
+              <Route path="waiter" element={<WaiterView />} />
               <Route path="kitchen" element={<PlanGate feature="kitchen" featureLabel="Kitchen Display"><KitchenDisplay /></PlanGate>} />
               <Route path="delivery" element={<PlanGate feature="delivery" featureLabel="Delivery & Pickup"><DeliveryHub /></PlanGate>} />
               <Route path="billing" element={<BillingHistory />} />

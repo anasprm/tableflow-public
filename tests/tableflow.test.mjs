@@ -396,9 +396,67 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
       body: JSON.stringify({ name: 'Test Staff', email: 'weak@test.local', role: 'waiter', pin: '1234' }),
     });
     assert.equal(weakStaff.status, 400);
+
+    // Full Waiter RBAC denials across mutating endpoints (Section 7)
+    const deniedChecks = await Promise.all([
+      fetch(`${baseUrl}/api/admin/staff`, { method: 'POST', headers: waiterH, body: JSON.stringify({ name: 'X', email: 'x@x.in', pin: '4829' }) }),
+      fetch(`${baseUrl}/api/admin/staff/1`, { method: 'DELETE', headers: waiterH }),
+      fetch(`${baseUrl}/api/admin/settings`, { method: 'PATCH', headers: waiterH, body: JSON.stringify({ name: 'Hacked' }) }),
+      fetch(`${baseUrl}/api/admin/menu/items`, { method: 'POST', headers: waiterH, body: JSON.stringify({ name: 'Free', price: 0, category_id: 1 }) }),
+      fetch(`${baseUrl}/api/admin/expenses`, { method: 'POST', headers: waiterH, body: JSON.stringify({ expense_date: '2026-12-29', description: 'X', amount: 10 }) }),
+      fetch(`${baseUrl}/api/admin/promos`, { method: 'POST', headers: waiterH, body: JSON.stringify({ code: 'FREE99', value: 99 }) }),
+      fetch(`${baseUrl}/api/admin/printers`, { headers: waiterH }),
+    ]);
+    for (const resp of deniedChecks) {
+      assert.equal(resp.status, 403, `Expected 403 for Waiter on ${resp.url}, got ${resp.status}`);
+    }
+
+    // C10: Settling a dine-in table bill auto-rotates its qr_token
+    const dineTable = db.prepare("SELECT * FROM dining_tables WHERE restaurant_id = ? AND status = 'available' LIMIT 1").get(r.id);
+    const oldToken = dineTable.qr_token;
+    const dineOrder = await fetch(`${baseUrl}/api/public/${r.slug}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'dine_in', tableCode: dineTable.code, tableToken: oldToken, items: [{ menuItemId: item.id, quantity: 1 }] }),
+    }).then((x) => x.json());
+    await fetch(`${baseUrl}/api/admin/bills/${dineOrder.bill.id}/pay`, {
+      method: 'POST',
+      headers: ownerH,
+      body: JSON.stringify({ amount: dineOrder.bill.total_amount, method: 'upi_qr' }),
+    });
+    const refreshedTable = db.prepare('SELECT qr_token FROM dining_tables WHERE id = ?').get(dineTable.id);
+    assert.notEqual(refreshedTable.qr_token, oldToken);
+    const staleQrCheck = await fetch(`${baseUrl}/api/public/${r.slug}/menu?table=${dineTable.code}&t=${oldToken}`);
+    assert.equal(staleQrCheck.status, 403);
   } finally {
     server.close();
   }
+});
+
+test('Section 7: Backup VACUUM INTO restores cleanly with identical bill counts and totals', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { createLocalBackup } = await import('../server/db.js');
+  const before = db.prepare("SELECT COUNT(*) as c, ROUND(SUM(total_amount), 2) as s FROM bills WHERE status = 'paid'").get();
+  const backup = createLocalBackup('restore-test');
+  assert.ok(backup && fs.existsSync(backup.path));
+
+  const restored = new DatabaseSync(backup.path, { readOnly: true });
+  const after = restored.prepare("SELECT COUNT(*) as c, ROUND(SUM(total_amount), 2) as s FROM bills WHERE status = 'paid'").get();
+  restored.close();
+  assert.equal(after.c, before.c);
+  assert.equal(after.s, before.s);
+});
+
+test('Section 7: Rapid invoice generation never produces duplicate invoice numbers', () => {
+  const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();
+  const seen = new Set();
+  for (let i = 0; i < 25; i++) {
+    const inv = generateInvoiceNo(r.id);
+    assert.equal(seen.has(inv), false, `Duplicate invoice generated: ${inv}`);
+    seen.add(inv);
+    db.prepare('INSERT INTO bills (restaurant_id, invoice_no, channel, status) VALUES (?, ?, ?, ?)').run(r.id, inv, 'dine_in', 'open');
+  }
+  assert.equal(seen.size, 25);
 });
 
 test.after(() => {

@@ -274,7 +274,7 @@ export default function Dashboard() {
               <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
                 <Bell className="h-4 w-4 text-[#d9480f]" /> Pending Alerts
               </h2>
-              <span className="font-mono-num rounded-md bg-[#fff4ee] px-2 py-0.5 text-[11px] font-semibold text-[#d9480f]">
+              <span className="font-mono-num rounded-md bg-[#fff4ee] px-2 py-0.5 text-xs font-semibold text-[#d9480f]">
                 {data.alerts.length}
               </span>
             </div>
@@ -306,7 +306,7 @@ export default function Dashboard() {
                 {data.lowStock.map((it) => (
                   <div key={it.id} className="flex items-center justify-between text-xs">
                     <span className="font-medium text-zinc-800">{it.name}</span>
-                    <span className="font-mono-num rounded-md border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    <span className="font-mono-num rounded-md border border-amber-200 bg-white px-2 py-0.5 text-xs font-semibold text-amber-800">
                       {it.stock_count} left
                     </span>
                   </div>

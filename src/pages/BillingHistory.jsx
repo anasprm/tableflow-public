@@ -175,6 +175,11 @@ export default function BillingHistory() {
         </div>
       </div>
 
+      {/* Explanation legend for Open vs Pending Payment (Section 4.9) */}
+      <p className="text-xs text-zinc-600">
+        <strong>Open:</strong> active order, guest still dining. <strong>Pending Payment:</strong> bill requested or partial payment recorded, awaiting final settlement.
+      </p>
+
       <div className="tf-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -192,14 +197,14 @@ export default function BillingHistory() {
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {bills.map((b) => (
-                <tr key={b.id} className="transition hover:bg-[#f5f4f0]">
+                <tr key={b.id} onClick={() => openFullBill(b.id, 'receipt')} className="cursor-pointer transition hover:bg-[#f5f4f0]">
                   <td className="font-mono-num whitespace-nowrap px-4 py-3 font-semibold text-zinc-900">{b.invoice_no}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-zinc-500">{formatDateTime(b.closed_at || b.opened_at)}</td>
                   <td className="px-4 py-3"><ChannelBadge channel={b.channel} /></td>
                   <td className="px-4 py-3 font-medium text-zinc-700">
                     {b.table_code ? `${b.table_code} · ` : ''}{b.customer_name}
                   </td>
-                  <td className="px-4 py-3 text-[11px] font-medium uppercase text-zinc-500">
+                  <td className="px-4 py-3 text-xs font-medium uppercase text-zinc-500">
                     {String(b.payment_method || 'unpaid').replace('_', ' ')}
                   </td>
                   <td className="px-4 py-3"><StatusPill status={b.status} /></td>
@@ -207,7 +212,7 @@ export default function BillingHistory() {
                     {formatMoney(b.total_amount, sym)}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-1">
+                    <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                       {b.status !== 'paid' && b.status !== 'voided' && b.status !== 'refunded' && (
                         <button
                           onClick={() => openFullBill(b.id, 'qr')}

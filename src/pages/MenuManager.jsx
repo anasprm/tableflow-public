@@ -218,7 +218,7 @@ export default function MenuManager() {
                             <DietaryDot dietary={it.dietary} />
                             <span className="font-semibold text-zinc-900">{it.name}</span>
                           </div>
-                          <p className="line-clamp-1 max-w-xs text-[11px] text-zinc-400">{it.description}</p>
+                          <p className="line-clamp-1 max-w-xs text-xs text-zinc-400">{it.description}</p>
                         </div>
                       </div>
                     </td>
@@ -240,11 +240,16 @@ export default function MenuManager() {
                     )}
                     <td className="px-4 py-3 text-center">
                       <button
+                        type="button"
+                        role="switch"
+                        aria-checked={!!it.is_available}
+                        aria-label={`Toggle availability for ${it.name}`}
                         onClick={() => toggleAvailable(it)}
-                        className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
-                          it.is_available ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100' : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                        className={`inline-flex items-center gap-2 rounded-full border px-2 py-1 text-xs font-medium transition ${
+                          it.is_available ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-red-300 bg-red-50 text-red-700'
                         }`}
                       >
+                        <span className={`h-2.5 w-2.5 rounded-full ${it.is_available ? 'bg-emerald-600' : 'bg-red-600'}`} />
                         {it.is_available ? 'Available' : 'Sold Out'}
                       </button>
                     </td>
@@ -263,13 +268,13 @@ export default function MenuManager() {
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setModalOpen(false)}>
-          <form onSubmit={saveItem} onClick={(e) => e.stopPropagation()} className="tf-card-elevated max-h-[90vh] w-full max-w-lg overflow-y-auto p-5">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-              <h3 className="text-sm font-semibold text-zinc-900">{editing ? 'Edit Dish' : 'Add Dish'}</h3>
-              <button type="button" onClick={() => setModalOpen(false)}><X className="h-4 w-4 text-zinc-400" /></button>
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setModalOpen(false)}>
+          <form onSubmit={saveItem} onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-lg flex-col border-l border-[#e5e3dc] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+              <h3 className="text-sm font-bold text-zinc-950">{editing ? 'Edit Dish' : 'Add Dish'}</h3>
+              <button type="button" onClick={() => setModalOpen(false)} aria-label="Close"><X className="h-4 w-4 text-zinc-500" /></button>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
+            <div className="grid flex-1 grid-cols-2 gap-3 overflow-y-auto p-5 text-xs">
               <div>
                 <label className="mb-1 block font-medium text-zinc-700">Name (English) *</label>
                 <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="tf-input px-3 py-2 text-sm" />
@@ -400,9 +405,11 @@ export default function MenuManager() {
                 )}
               </div>
             </div>
-            <button type="submit" className="tf-btn-primary mt-5 w-full py-2.5 text-sm">
-              {editing ? 'Save Changes' : 'Create Dish'}
-            </button>
+            <div className="border-t border-zinc-200 bg-white px-5 py-3">
+              <button type="submit" className="tf-btn-primary w-full py-2.5 text-sm">
+                {editing ? 'Save Changes' : 'Create Dish'}
+              </button>
+            </div>
           </form>
         </div>
       )}

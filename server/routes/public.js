@@ -200,6 +200,16 @@ router.post('/:slug/validate-promo', publicActionLimiter, (req, res) => {
     .prepare('SELECT * FROM promos WHERE restaurant_id = ? AND UPPER(code) = UPPER(?) AND active = 1')
     .get(restaurant.id, String(code).trim());
   if (!promo) return res.status(404).json({ error: 'Promo code not found or inactive' });
+  const todayStr = new Date().toISOString().slice(0, 10);
+  if (promo.starts_at && todayStr < promo.starts_at) {
+    return res.status(400).json({ error: `Promo is valid starting ${promo.starts_at}` });
+  }
+  if (promo.ends_at && todayStr > promo.ends_at) {
+    return res.status(400).json({ error: `Promo expired on ${promo.ends_at}` });
+  }
+  if (promo.usage_limit && Number(promo.usage_count || 0) >= Number(promo.usage_limit)) {
+    return res.status(400).json({ error: 'Promo usage limit has been reached' });
+  }
   if (promo.channel !== 'all' && promo.channel !== channel) {
     return res.status(400).json({ error: `Promo is valid for ${promo.channel} orders only` });
   }

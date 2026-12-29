@@ -127,23 +127,23 @@ export default function Landing() {
                 <div className="flex items-center justify-between px-4 py-3.5">
                   <div>
                     <p className="font-semibold text-zinc-900">Table T-01 · QR Order</p>
-                    <p className="text-[11px] text-zinc-500">Sent to kitchen &amp; attached to bill</p>
+                    <p className="text-xs text-zinc-500">Sent to kitchen &amp; attached to bill</p>
                   </div>
                   <span className="font-mono-num font-semibold text-zinc-900">₹990</span>
                 </div>
                 <div className="flex items-center justify-between px-4 py-3.5">
                   <div>
                     <p className="font-semibold text-zinc-900">Kitchen Display · 6 active</p>
-                    <p className="text-[11px] text-zinc-500">2 new · 2 cooking · 2 ready</p>
+                    <p className="text-xs text-zinc-500">2 new · 2 cooking · 2 ready</p>
                   </div>
-                  <span className="font-mono-num rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                  <span className="font-mono-num rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
                     11m avg
                   </span>
                 </div>
                 <div className="flex items-center justify-between px-4 py-3.5">
                   <div>
                     <p className="font-semibold text-zinc-900">Table T-04 · Payment QR ready</p>
-                    <p className="text-[11px] text-zinc-500">UPI QR &amp; split by 2–4 guests</p>
+                    <p className="text-xs text-zinc-500">UPI QR &amp; split by 2–4 guests</p>
                   </div>
                   <span className="font-mono-num font-semibold text-emerald-700">₹3,443</span>
                 </div>
@@ -189,7 +189,7 @@ export default function Landing() {
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-zinc-900">{p.name}</h3>
                 {p.recommended && (
-                  <span className="rounded-md bg-[#fff4ee] px-2 py-0.5 text-[11px] font-semibold text-[#d9480f]">Recommended</span>
+                  <span className="rounded-md bg-[#fff4ee] px-2 py-0.5 text-xs font-semibold text-[#d9480f]">Recommended</span>
                 )}
               </div>
               <p className="mt-1 text-xs text-zinc-500">{p.shortDesc}</p>

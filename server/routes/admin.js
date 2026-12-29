@@ -614,7 +614,13 @@ router.get('/orders', (req, res) => {
 
   const orders = db.prepare(sql).all(...params).map((o) => {
     const items = db
-      .prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC')
+      .prepare(`
+        SELECT oi.*, COALESCE(mi.station, 'main') as station, COALESCE(mi.allergens, '') as allergens
+        FROM order_items oi
+        LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
+        WHERE oi.order_id = ?
+        ORDER BY oi.id ASC
+      `)
       .all(o.id)
       .map((i) => ({
         ...i,
@@ -963,27 +969,38 @@ router.post('/bills/:id/pay', (req, res) => {
   const payAmount = amount !== undefined ? round2(Number(amount)) : balance;
   if (payAmount <= 0) return res.status(400).json({ error: 'Payment amount must be greater than 0' });
 
-  db.prepare(`
-    INSERT INTO bill_payments (bill_id, restaurant_id, amount, amount_paise, method, reference, note, collected_by, utr_ref)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(bill.id, rid, payAmount, toPaise(payAmount), method, reference || utrRef || `${method.toUpperCase()}-${Date.now().toString().slice(-5)}`, note, req.user.name, utrRef || '');
+  let updated = null;
+  let finalMethod = method;
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    db.prepare(`
+      INSERT INTO bill_payments (bill_id, restaurant_id, amount, amount_paise, method, reference, note, collected_by, utr_ref)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(bill.id, rid, payAmount, toPaise(payAmount), method, reference || utrRef || `${method.toUpperCase()}-${Date.now().toString().slice(-5)}`, note, req.user.name, utrRef || '');
 
-  const updated = recalculateBill(bill.id);
-  const existingMethods = db.prepare('SELECT DISTINCT method FROM bill_payments WHERE bill_id = ?').all(bill.id).map((r) => r.method);
-  const finalMethod = existingMethods.length > 1 ? 'split' : method;
+    updated = recalculateBill(bill.id);
+    const existingMethods = db.prepare('SELECT DISTINCT method FROM bill_payments WHERE bill_id = ?').all(bill.id).map((r) => r.method);
+    finalMethod = existingMethods.length > 1 ? 'split' : method;
 
-  if (Number(updated.paid_amount) >= Number(updated.total_amount) - 0.01) {
-    db.prepare("UPDATE bills SET status = 'paid', payment_method = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(finalMethod, req.user.name, bill.id);
-    if (bill.table_id) {
-      db.prepare(`
-        UPDATE dining_tables
-        SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL
-        WHERE id = ? AND active_bill_id = ?
-      `).run(bill.table_id, bill.id);
+    if (Number(updated.paid_amount) >= Number(updated.total_amount) - 0.01) {
+      db.prepare("UPDATE bills SET status = 'paid', payment_method = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(finalMethod, req.user.name, bill.id);
+      if (bill.table_id) {
+        // C10: Auto-rotate table qr_token on settlement so old guest links cannot add to a future bill
+        const nextQrToken = generateQrToken();
+        db.prepare(`
+          UPDATE dining_tables
+          SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL, qr_token = ?
+          WHERE id = ? AND active_bill_id = ?
+        `).run(nextQrToken, bill.table_id, bill.id);
+      }
+      db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
+    } else {
+      db.prepare("UPDATE bills SET status = 'pending_payment', payment_method = ? WHERE id = ?").run(finalMethod, bill.id);
     }
-    db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
-  } else {
-    db.prepare("UPDATE bills SET status = 'pending_payment', payment_method = ? WHERE id = ?").run(finalMethod, bill.id);
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
   }
 
   logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'payment_recorded', entity: 'bill', entityId: bill.id, details: { invoiceNo: bill.invoice_no, amount: payAmount, method, utrRef } });
@@ -1465,12 +1482,12 @@ router.get('/promos', requireRole('owner', 'manager', 'cashier'), requirePlanFea
 
 router.post('/promos', requireRole('owner', 'manager'), requirePlanFeature('promos'), (req, res) => {
   const rid = req.restaurant.id;
-  const { code, type = 'percent', value, min_order = 0, max_discount = null, channel = 'all' } = req.body || {};
+  const { code, type = 'percent', value, min_order = 0, max_discount = null, channel = 'all', starts_at = '', ends_at = '', usage_limit = null } = req.body || {};
   if (!code?.trim() || !value) return res.status(400).json({ error: 'Promo code and value are required' });
   try {
     const result = db
-      .prepare('INSERT INTO promos (restaurant_id, code, type, value, min_order, max_discount, channel) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(rid, code.trim().toUpperCase(), type, Number(value), Number(min_order) || 0, max_discount ? Number(max_discount) : null, channel);
+      .prepare('INSERT INTO promos (restaurant_id, code, type, value, min_order, max_discount, channel, starts_at, ends_at, usage_limit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(rid, code.trim().toUpperCase(), type, Number(value), Number(min_order) || 0, max_discount ? Number(max_discount) : null, channel, String(starts_at || ''), String(ends_at || ''), usage_limit ? Number(usage_limit) : null);
     res.status(201).json({ promo: db.prepare('SELECT * FROM promos WHERE id = ?').get(Number(result.lastInsertRowid)) });
   } catch (err) {
     res.status(409).json({ error: 'Promo code already exists' });
@@ -1498,6 +1515,25 @@ router.get('/customers', requireRole('owner', 'manager'), requirePlanFeature('cu
     ? db.prepare('SELECT * FROM customers WHERE restaurant_id = ? AND (name LIKE ? OR phone LIKE ? OR address LIKE ?) ORDER BY total_spent DESC LIMIT 100').all(req.restaurant.id, q, q, q)
     : db.prepare('SELECT * FROM customers WHERE restaurant_id = ? ORDER BY total_spent DESC LIMIT 100').all(req.restaurant.id);
   res.json({ customers });
+});
+
+router.get('/customers/:id', requireRole('owner', 'manager'), requirePlanFeature('customers'), (req, res) => {
+  const customer = db.prepare('SELECT * FROM customers WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurant.id);
+  if (!customer) return res.status(404).json({ error: 'Customer not found' });
+  const bills = db
+    .prepare('SELECT id, invoice_no, channel, status, total_amount, payment_method, opened_at, closed_at FROM bills WHERE restaurant_id = ? AND customer_phone = ? ORDER BY id DESC LIMIT 30')
+    .all(req.restaurant.id, customer.phone);
+  res.json({ customer, bills });
+});
+
+router.post('/customers/:id/anonymize', requireRole('owner'), requirePlanFeature('customers'), (req, res) => {
+  const rid = req.restaurant.id;
+  const customer = db.prepare('SELECT * FROM customers WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  if (!customer) return res.status(404).json({ error: 'Customer not found' });
+  const anonPhone = `ANON-${customer.id}`;
+  db.prepare("UPDATE customers SET name = 'Anonymised Guest', phone = ?, email = '', address = '', marketing_consent = 0 WHERE id = ? AND restaurant_id = ?").run(anonPhone, customer.id, rid);
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'customer_anonymized', entity: 'customer', entityId: customer.id, details: {} });
+  res.json({ ok: true });
 });
 
 // --- ALERTS ---

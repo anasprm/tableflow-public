@@ -41,6 +41,8 @@ export default function TablesPOS() {
   const [sending, setSending] = useState(false);
   const [cashModal, setCashModal] = useState({ open: false, received: '' });
   const [confirmPayModal, setConfirmPayModal] = useState({ open: false, method: '', ref: '' });
+  const [splitModal, setSplitModal] = useState({ open: false, guests: 2, method: 'upi_qr' });
+  const [reserveModal, setReserveModal] = useState({ open: false, name: '', phone: '', at: '' });
   const [tableOpModal, setTableOpModal] = useState({ open: false, mode: 'move', targetId: '' });
   const [viewMode, setViewMode] = useState('grid');
   const [editLayout, setEditLayout] = useState(false);
@@ -438,36 +440,41 @@ export default function TablesPOS() {
                     })}
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    <div className="flex gap-1">
-                      <select
-                        value={discountInput.type}
-                        onChange={(e) => setDiscountInput({ ...discountInput, type: e.target.value })}
-                        className="rounded-lg border border-[#e5e3dc] bg-white px-1.5 text-[11px] font-medium"
-                      >
-                        <option value="percent">%</option>
-                        <option value="flat">{sym}</option>
-                      </select>
-                      <input
-                        type="number"
-                        placeholder="Disc"
-                        value={discountInput.value}
-                        onChange={(e) => setDiscountInput({ ...discountInput, value: e.target.value })}
-                        className="tf-input px-2 py-1.5 text-xs"
-                      />
-                      <button onClick={applyDiscount} className="tf-btn-secondary px-2">
-                        <Percent className="h-3 w-3" />
-                      </button>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-zinc-600">Add discount</label>
+                      <div className="flex gap-1">
+                        <select
+                          aria-label="Discount type"
+                          value={discountInput.type}
+                          onChange={(e) => setDiscountInput({ ...discountInput, type: e.target.value })}
+                          className="rounded-lg border border-[#e5e3dc] bg-white px-2 text-xs font-medium"
+                        >
+                          <option value="percent">%</option>
+                          <option value="flat">{sym}</option>
+                        </select>
+                        <input
+                          type="number"
+                          placeholder="Amount"
+                          value={discountInput.value}
+                          onChange={(e) => setDiscountInput({ ...discountInput, value: e.target.value })}
+                          className="tf-input px-2 py-1.5 text-xs"
+                        />
+                        <button onClick={applyDiscount} className="tf-btn-secondary px-2.5 text-xs">Apply</button>
+                      </div>
                     </div>
-                    <div className="flex gap-1">
-                      <input
-                        type="number"
-                        placeholder={`Tip (${sym})`}
-                        value={tipInput}
-                        onChange={(e) => setTipInput(e.target.value)}
-                        className="tf-input px-2 py-1.5 text-xs"
-                      />
-                      <button onClick={applyTip} className="tf-btn-secondary px-2.5 text-[11px]">Set</button>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-zinc-600">Add tip ({sym})</label>
+                      <div className="flex gap-1">
+                        <input
+                          type="number"
+                          placeholder={`Tip in ${sym}`}
+                          value={tipInput}
+                          onChange={(e) => setTipInput(e.target.value)}
+                          className="tf-input px-2 py-1.5 text-xs"
+                        />
+                        <button onClick={applyTip} className="tf-btn-secondary px-2.5 text-xs">Apply</button>
+                      </div>
                     </div>
                   </div>
 
@@ -532,7 +539,10 @@ export default function TablesPOS() {
                       <Printer className="h-3.5 w-3.5" /> Receipt
                     </button>
                   </div>
-                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    <button onClick={() => setSplitModal({ open: true, guests: Math.max(2, activeBill.guest_count || 2), method: 'upi_qr' })} className="tf-btn-secondary py-1.5 text-xs">
+                      Split Bill
+                    </button>
                     <button onClick={() => setTableOpModal({ open: true, mode: 'move', targetId: '' })} className="tf-btn-secondary py-1.5 text-xs">
                       Move Table
                     </button>
@@ -540,7 +550,7 @@ export default function TablesPOS() {
                       Merge Table
                     </button>
                     <button onClick={printThermalReceipt} className="tf-btn-secondary py-1.5 text-xs">
-                      Print to thermal printer
+                      Thermal Print
                     </button>
                   </div>
                 </>
@@ -552,13 +562,30 @@ export default function TablesPOS() {
                     {selectedTable.reserved_for || 'Guest details not added'}
                     {selectedTable.reserved_at ? ` · ${selectedTable.reserved_at}` : ''}
                   </p>
-                  <p className="mt-2 text-xs text-amber-800">Seat the guest using New Order above or clear the reservation.</p>
+                  <div className="mt-3 flex justify-center gap-2">
+                    <button
+                      onClick={async () => {
+                        await apiFetch(`/api/admin/tables/${selectedTable.id}`, { method: 'PATCH', body: { status: 'available', reserved_for: '', reserved_phone: '', reserved_at: '' } });
+                        loadData();
+                        toast(`Cleared reservation on ${selectedTable.code}`);
+                      }}
+                      className="tf-btn-secondary px-3 py-1.5 text-xs"
+                    >
+                      Clear Reservation
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="mt-5 rounded-lg border border-dashed border-[#d0cec6] bg-[#f5f4f0] p-8 text-center">
                   <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-600/70" />
                   <p className="mt-2 text-xs font-semibold text-zinc-800">Table available</p>
-                  <p className="mt-1 text-xs text-zinc-500">Start an order above or share the table Menu QR.</p>
+                  <p className="mt-1 text-xs text-zinc-500">Start an order above, reserve a time slot, or share the Menu QR.</p>
+                  <button
+                    onClick={() => setReserveModal({ open: true, name: '', phone: '', at: '19:30' })}
+                    className="tf-btn-secondary mt-3 px-3 py-1.5 text-xs"
+                  >
+                    Reserve Table
+                  </button>
                 </div>
               )}
             </div>
@@ -640,6 +667,72 @@ export default function TablesPOS() {
               <input type="number" min={1} max={20} placeholder="Capacity" value={newTable.capacity} onChange={(e) => setNewTable({ ...newTable, capacity: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
             </div>
             <button type="submit" className="tf-btn-dark mt-4 w-full py-2 text-xs">Create Table</button>
+          </form>
+        </div>
+      )}
+
+      {/* Split Bill Modal (Section 6.1) */}
+      {splitModal.open && activeBill && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Split bill" onClick={() => setSplitModal((s) => ({ ...s, open: false }))}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const share = Math.round((Number(activeBill.balance_due) / Math.max(2, Number(splitModal.guests || 2))) * 100) / 100;
+              await settleBill(share, splitModal.method, `SPLIT-${splitModal.guests}`);
+              setSplitModal((s) => ({ ...s, open: false }));
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl"
+          >
+            <h3 className="text-sm font-semibold text-zinc-950">Split Bill · {activeBill.invoice_no}</h3>
+            <p className="mt-1 text-xs text-zinc-600">Balance remaining: <strong className="font-mono-num">{formatMoney(activeBill.balance_due, sym)}</strong></p>
+            <label className="tf-label mt-3">Number of guests</label>
+            <input type="number" min={2} max={20} value={splitModal.guests} onChange={(e) => setSplitModal((s) => ({ ...s, guests: Number(e.target.value) }))} className="tf-input font-mono-num px-3 py-2 text-sm" />
+            <label className="tf-label mt-3">Payment method for this share</label>
+            <select value={splitModal.method} onChange={(e) => setSplitModal((s) => ({ ...s, method: e.target.value }))} className="tf-input px-3 py-2 text-xs">
+              <option value="upi_qr">UPI</option>
+              <option value="card">Card</option>
+              <option value="cash">Cash</option>
+            </select>
+            <div className="mt-3 rounded-lg bg-[#f5f4f0] px-3 py-2 text-xs">
+              Collect 1 share now: <strong className="font-mono-num text-[#d9480f]">{formatMoney(Number(activeBill.balance_due) / Math.max(2, Number(splitModal.guests || 2)), sym)}</strong>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setSplitModal((s) => ({ ...s, open: false }))} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+              <button type="submit" className="tf-btn-dark flex-1 py-2 text-xs">Record 1 Share</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Reserve Table Modal (Section 6.5) */}
+      {reserveModal.open && selectedTable && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Reserve table" onClick={() => setReserveModal((r) => ({ ...r, open: false }))}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await apiFetch(`/api/admin/tables/${selectedTable.id}`, {
+                method: 'PATCH',
+                body: { status: 'reserved', reserved_for: reserveModal.name.trim(), reserved_phone: reserveModal.phone.trim(), reserved_at: reserveModal.at.trim() },
+              });
+              setReserveModal({ open: false, name: '', phone: '', at: '' });
+              loadData();
+              toast(`Reserved ${selectedTable.code}`);
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl"
+          >
+            <h3 className="text-sm font-semibold text-zinc-950">Reserve {selectedTable.code}</h3>
+            <label className="tf-label mt-3">Guest name *</label>
+            <input required value={reserveModal.name} onChange={(e) => setReserveModal((r) => ({ ...r, name: e.target.value }))} className="tf-input px-3 py-2 text-xs" />
+            <label className="tf-label mt-3">Phone (optional)</label>
+            <input type="tel" value={reserveModal.phone} onChange={(e) => setReserveModal((r) => ({ ...r, phone: e.target.value }))} className="tf-input px-3 py-2 text-xs" />
+            <label className="tf-label mt-3">Time slot *</label>
+            <input required type="time" value={reserveModal.at} onChange={(e) => setReserveModal((r) => ({ ...r, at: e.target.value }))} className="tf-input px-3 py-2 text-xs" />
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setReserveModal((r) => ({ ...r, open: false }))} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+              <button type="submit" className="tf-btn-dark flex-1 py-2 text-xs">Confirm Reservation</button>
+            </div>
           </form>
         </div>
       )}

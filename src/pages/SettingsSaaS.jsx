@@ -8,6 +8,8 @@ import { setPublicQrBaseUrl } from '../lib/qr.js';
 export default function SettingsSaaS() {
   const { restaurant, updateRestaurant } = useAuth();
   const [form, setForm] = useState(null);
+  const [savedSnapshot, setSavedSnapshot] = useState('');
+  const [activeSection, setActiveSection] = useState('all');
   const [loadError, setLoadError] = useState('');
   const [staff, setStaff] = useState([]);
   const [savedMsg, setSavedMsg] = useState('');
@@ -80,6 +82,7 @@ export default function SettingsSaaS() {
         apiFetch('/api/admin/bills/unpaid-service-charge').catch(() => ({ bills: [] })),
       ]);
       setForm(res.restaurant);
+      setSavedSnapshot(JSON.stringify(res.restaurant));
       setPlanForm((pf) => ({ ...pf, plan: res.restaurant?.plan || 'starter' }));
       setStaff(res.staff || []);
       setStorage(st);
@@ -176,6 +179,18 @@ export default function SettingsSaaS() {
     }
   };
 
+  const isDirty = Boolean(form && savedSnapshot && JSON.stringify(form) !== savedSnapshot);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [isDirty]);
+
   if (loadError) {
     return (
       <div className="mx-auto max-w-2xl p-6">
@@ -189,16 +204,52 @@ export default function SettingsSaaS() {
   if (!form) return <div className="p-8 text-sm text-zinc-500">Loading settings…</div>;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 p-4 lg:p-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-zinc-950">Settings</h1>
-        <p className="text-xs text-zinc-500">Restaurant details, UPI ID, tax, delivery fees, staff, and plan</p>
+    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Settings</h1>
+          <p className="text-xs text-zinc-600">Restaurant profile, GST, hours, backups, staff, printers, and audit logs</p>
+        </div>
+        {isDirty && (
+          <span className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-950">
+            Unsaved changes — click Save Settings
+          </span>
+        )}
       </div>
+
+      {/* Section Tabs (Section 4.12) */}
+      <nav aria-label="Settings sections" className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-[#e5e3dc] pb-2">
+        {[
+          ['all', 'All Settings'],
+          ['profile', 'Profile'],
+          ['tax', 'Tax & Hours'],
+          ['licence', 'Licence'],
+          ['backup', 'Network & Backup'],
+          ['staff', 'Staff'],
+          ['printers', 'Printers'],
+          ['audit', 'Audit Log'],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              setActiveSection(id);
+              const el = document.getElementById(`settings-${id}`);
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              activeSection === id ? 'bg-[#171a1c] text-white' : 'text-zinc-700 hover:bg-[#efede8]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
 
       {savedMsg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800">{savedMsg}</div>}
 
       <form onSubmit={saveSettings} className="space-y-5">
-        <div className="tf-card p-5">
+        <div id="settings-profile" className="tf-card scroll-mt-16 p-5">
           <h2 className="mb-4 text-sm font-semibold text-zinc-900">Restaurant Profile</h2>
           <div className="grid gap-4 text-xs sm:grid-cols-2">
             <div>
@@ -224,7 +275,7 @@ export default function SettingsSaaS() {
           </div>
         </div>
 
-        <div className="tf-card p-5">
+        <div id="settings-tax" className="tf-card scroll-mt-16 p-5">
           <h2 className="mb-4 text-sm font-semibold text-zinc-900">Payments, Tax &amp; Delivery</h2>
           <div className="grid gap-4 text-xs sm:grid-cols-3">
             <div>
@@ -385,7 +436,7 @@ export default function SettingsSaaS() {
         )}
       </div>
 
-      <div className="tf-card p-5">
+      <div id="settings-backup" className="tf-card scroll-mt-16 p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[#141618]">
@@ -414,9 +465,9 @@ export default function SettingsSaaS() {
             </p>
           </div>
           <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
-            <p className="text-[11px] font-medium text-[#636b73]">Shop Wi-Fi URL (for kitchen/waiter tablets)</p>
+            <p className="text-xs font-medium text-[#636b73]">Shop Wi-Fi URL (for kitchen/waiter tablets)</p>
             <p className="font-mono-num mt-1 font-semibold text-[#141618]">{storage?.lanUrls?.[0] || storage?.localUrl}</p>
-            <p className="mt-1 text-[11px] text-[#636b73]">Works offline across local Wi-Fi</p>
+            <p className="mt-1 text-xs text-[#636b73]">Works offline across local Wi-Fi</p>
           </div>
           <div className="sm:col-span-2">
             <label className="tf-label flex items-center gap-1.5">
@@ -474,7 +525,7 @@ export default function SettingsSaaS() {
         </div>
       </div>
 
-      <div className="tf-card p-5">
+      <div id="settings-staff" className="tf-card scroll-mt-16 p-5">
         <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-900">
           <Users className="h-4 w-4 text-zinc-500" /> Staff
         </h2>
@@ -517,7 +568,7 @@ export default function SettingsSaaS() {
       </div>
 
       {/* Thermal ESC/POS Printers & Print Queue */}
-      <div className="tf-card p-5">
+      <div id="settings-printers" className="tf-card scroll-mt-16 p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-zinc-900">Thermal Printers (ESC/POS)</h2>
@@ -611,7 +662,7 @@ export default function SettingsSaaS() {
       )}
 
       {/* Audit Log */}
-      <div className="tf-card p-5">
+      <div id="settings-audit" className="tf-card scroll-mt-16 p-5">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold text-zinc-900">Audit Log</h2>

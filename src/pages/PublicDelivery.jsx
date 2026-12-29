@@ -37,7 +37,22 @@ export default function PublicDelivery() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [quote, setQuote] = useState(null);
   const [placedOrder, setPlacedOrder] = useState(null);
+  const [trackingStatus, setTrackingStatus] = useState(null);
   const [cartSheetOpen, setCartSheetOpen] = useState(false);
+
+  // Section 4.14: Live order status tracking after placing a delivery/pickup order
+  useEffect(() => {
+    const orderNo = placedOrder?.order?.order_no;
+    if (!orderNo) return;
+    const poll = () => {
+      apiFetch(`/api/public/${slug}/order/${encodeURIComponent(orderNo)}`)
+        .then((r) => setTrackingStatus(r.order))
+        .catch(() => {});
+    };
+    poll();
+    const id = setInterval(poll, 12000);
+    return () => clearInterval(id);
+  }, [slug, placedOrder]);
 
   useEffect(() => {
     apiFetch(`/api/public/${slug}/menu`).then(setData).catch((e) => setError(e.message));
@@ -228,6 +243,11 @@ export default function PublicDelivery() {
           <p className="mt-1 text-sm text-zinc-500">
             Your {channel} order <span className="font-mono-num font-semibold text-zinc-900">{placedOrder.order.order_no}</span> has been sent to the kitchen.
           </p>
+          {trackingStatus && (
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold capitalize text-emerald-800">
+              Live Status: {String(trackingStatus.delivery_status || trackingStatus.kitchen_status || 'pending').replace(/_/g, ' ')}
+            </div>
+          )}
           <div className="mt-5 space-y-2 rounded-lg border border-[#e5e3dc] bg-[#faf9f7] p-4 text-xs">
             <div className="flex justify-between">
               <span className="text-zinc-500">Invoice</span>
@@ -541,7 +561,7 @@ export default function PublicDelivery() {
               </div>
               {channel === 'delivery' && restaurant && freeMin > 0 && (
                 <div className="mt-2.5">
-                  <div className="mb-1 flex justify-between text-[11px]">
+                  <div className="mb-1 flex justify-between text-xs">
                     <span className={subtotal >= freeMin ? 'font-medium text-emerald-700' : 'text-zinc-500'}>
                       {subtotal >= freeMin
                         ? 'Free delivery applied'
@@ -571,13 +591,13 @@ export default function PublicDelivery() {
                     <div key={c.menuItemId} className="flex items-center justify-between gap-2 text-xs">
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-zinc-900">{c.name}</p>
-                        <p className="font-mono-num text-[11px] text-zinc-400">{formatMoney(c.price, sym)} each</p>
+                        <p className="font-mono-num text-xs text-zinc-400">{formatMoney(c.price, sym)} each</p>
                       </div>
                       <div className="flex items-center gap-1 rounded-md border border-[#e5e3dc] bg-[#faf9f7] px-1 py-0.5">
                         <button type="button" onClick={() => updateQty(c.menuItemId, -1)} className="p-0.5 text-zinc-600 hover:text-zinc-950">
                           <Minus className="h-3 w-3" />
                         </button>
-                        <span className="font-mono-num w-4 text-center text-[11px] font-semibold">{c.quantity}</span>
+                        <span className="font-mono-num w-4 text-center text-xs font-semibold">{c.quantity}</span>
                         <button type="button" onClick={() => updateQty(c.menuItemId, 1)} className="p-0.5 text-zinc-600 hover:text-zinc-950">
                           <Plus className="h-3 w-3" />
                         </button>
@@ -606,7 +626,7 @@ export default function PublicDelivery() {
                 </button>
               </div>
               {promoMsg && (
-                <p className={`mt-1 text-[11px] font-medium ${appliedPromo ? 'text-emerald-700' : 'text-red-600'}`}>
+                <p className={`mt-1 text-xs font-medium ${appliedPromo ? 'text-emerald-700' : 'text-red-600'}`}>
                   {promoMsg}
                 </p>
               )}

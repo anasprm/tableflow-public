@@ -20,10 +20,10 @@ export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
       <div className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-xl border border-[#e5e3dc] bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="font-mono-num text-center text-xs text-zinc-800">
           <h2 className="font-sans text-base font-bold tracking-tight text-zinc-950">{restaurant?.name}</h2>
-          <p className="mt-0.5 text-[11px] text-zinc-500">{restaurant?.address}</p>
-          {restaurant?.phone && <p className="text-[11px] text-zinc-500">{restaurant.phone}</p>}
+          <p className="mt-0.5 text-xs text-zinc-500">{restaurant?.address}</p>
+          {restaurant?.phone && <p className="text-xs text-zinc-500">{restaurant.phone}</p>}
 
-          <div className="my-3 border-y border-dashed border-zinc-300 py-2 text-left text-[11px]">
+          <div className="my-3 border-y border-dashed border-zinc-300 py-2 text-left text-xs">
             <div className="flex justify-between">
               <span className="text-zinc-500">Invoice</span>
               <span className="font-semibold">{bill.invoice_no}</span>
@@ -42,7 +42,7 @@ export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
             </div>
           </div>
 
-          <div className="space-y-1.5 text-left text-[11px]">
+          <div className="space-y-1.5 text-left text-xs">
             <div className="flex justify-between border-b border-zinc-200 pb-1 font-semibold text-zinc-500">
               <span>ITEM</span>
               <span>AMOUNT</span>
@@ -64,7 +64,7 @@ export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
             })}
           </div>
 
-          <div className="my-3 space-y-1 border-t border-dashed border-zinc-300 pt-2 text-left text-[11px]">
+          <div className="my-3 space-y-1 border-t border-dashed border-zinc-300 pt-2 text-left text-xs">
             <div className="flex justify-between">
               <span className="text-zinc-500">Subtotal</span>
               <span>{formatMoney(bill.subtotal, sym)}</span>
@@ -114,7 +114,7 @@ export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
               <span>TOTAL</span>
               <span>{formatMoney(bill.total_amount, sym)}</span>
             </div>
-            <div className="flex justify-between text-[11px] uppercase text-zinc-500">
+            <div className="flex justify-between text-xs uppercase text-zinc-500">
               <span>Status</span>
               <span>{bill.status} · {String(bill.payment_method || 'unpaid').replace('_', ' ')}</span>
             </div>
@@ -127,7 +127,7 @@ export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
             </div>
           )}
 
-          <p className="mt-3 text-[11px] text-zinc-500">Thank you for your visit.</p>
+          <p className="mt-3 text-xs text-zinc-500">Thank you for your visit.</p>
         </div>
 
         <div className="no-print mt-5 flex gap-2">

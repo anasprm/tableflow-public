@@ -151,7 +151,7 @@ export default function PublicPay() {
               </div>
 
               <div className="mt-4">
-                <p className="mb-1.5 text-[11px] font-medium text-zinc-500">Add tip (optional)</p>
+                <p className="mb-1.5 text-xs font-medium text-zinc-500">Add tip (optional)</p>
                 <div className="grid grid-cols-4 gap-1.5">
                   {[0, 50, 100, 150].map((amt) => (
                     <button
@@ -170,7 +170,7 @@ export default function PublicPay() {
               {upiUri && qrUrl && (
                 <div className="mt-5 rounded-xl border border-[#e5e3dc] bg-[#faf9f7] p-4 text-center">
                   <img src={qrUrl} alt="UPI QR" className="mx-auto h-44 w-44 rounded-lg bg-white p-1.5" />
-                  <p className="mt-2 font-mono-num text-[11px] text-zinc-500">{restaurant.upi_id}</p>
+                  <p className="mt-2 font-mono-num text-xs text-zinc-500">{restaurant.upi_id}</p>
                   <a
                     href={upiUri}
                     className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#f4cfc8] bg-[#fdf3f1] px-3 py-1.5 text-xs font-semibold text-[#d9480f] hover:bg-[#fae6e2]"
