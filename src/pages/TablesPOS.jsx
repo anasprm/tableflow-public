@@ -354,7 +354,9 @@ export default function TablesPOS() {
                         {formatMoney(t.activeBill.total_amount, sym)}
                       </span>
                     ) : (
-                      <span className="text-xs font-semibold text-emerald-700">Available</span>
+                      <span className={`text-xs font-semibold ${t.status === 'reserved' ? 'text-amber-700' : 'text-emerald-700'}`}>
+                        {t.status === 'reserved' ? (t.reserved_at ? `Reserved ${t.reserved_at}` : 'Reserved') : 'Available'}
+                      </span>
                     )}
                     {hasTableQr && (
                       <span
