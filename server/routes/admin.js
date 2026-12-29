@@ -19,7 +19,8 @@ import {
   requirePlanFeature,
   sanitizeUser,
   verifyManagerPin,
-  verifyLicenceKey,
+  verifyAnnualLicenceKey,
+  getSubscriptionStatus,
 } from '../auth.js';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -1583,7 +1584,7 @@ router.get('/settings', requireRole('owner', 'manager'), (req, res) => {
     .prepare('SELECT id, name, email, role, pin, active, created_at FROM users WHERE restaurant_id = ? ORDER BY id ASC')
     .all(req.restaurant.id)
     .map(({ pin, ...u }) => ({ ...u, hasPin: Boolean(pin) }));
-  res.json({ restaurant: req.restaurant, staff });
+  res.json({ restaurant: req.restaurant, subscription: getSubscriptionStatus(req.restaurant), staff });
 });
 
 router.patch('/settings', requireRole('owner'), (req, res) => {
@@ -1654,19 +1655,52 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
   res.json({ restaurant });
 });
 
-// Activate a paid package with an offline-verifiable HMAC licence key
+// Activate or renew an annual subscription package with an offline-verifiable HMAC licence key
 router.post('/plan/activate', requireRole('owner'), (req, res) => {
   const rid = req.restaurant.id;
   const { plan, licenceKey } = req.body || {};
   if (!['starter', 'growth', 'pro'].includes(plan)) {
     return res.status(400).json({ error: 'Select a valid package.' });
   }
-  if (process.env.ALLOW_PLAN_SWITCH !== '1' && !verifyLicenceKey(rid, plan, licenceKey)) {
-    return res.status(403).json({ error: 'Invalid licence key for this shop and package. Contact TableFlow support.' });
+  const today = new Date().toISOString().slice(0, 10);
+  let nextExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  if (process.env.ALLOW_PLAN_SWITCH !== '1') {
+    const check = verifyAnnualLicenceKey(rid, plan, licenceKey);
+    if (!check.valid) {
+      return res.status(403).json({
+        error: 'Invalid annual licence key for this shop and package. Format: TF-PRO-2027-XXXX-XXXX-XXXX.',
+      });
+    }
+    // Extend from current expiry if renewing early on the same active subscription
+    const currentExp = req.restaurant.licence_expires_at && req.restaurant.licence_expires_at > today
+      ? new Date(`${req.restaurant.licence_expires_at.slice(0, 10)}T00:00:00Z`)
+      : null;
+    if (req.restaurant.plan === plan && currentExp && !isNaN(currentExp.getTime())) {
+      nextExpiresAt = new Date(currentExp.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    } else if (check.expiresAt) {
+      nextExpiresAt = check.expiresAt;
+    }
   }
-  db.prepare('UPDATE restaurants SET plan = ? WHERE id = ?').run(plan, rid);
+
+  db.prepare(
+    "UPDATE restaurants SET plan = ?, billing_cycle = 'annual', licence_started_at = ?, licence_expires_at = ? WHERE id = ?"
+  ).run(plan, today, nextExpiresAt, rid);
+  logAudit(rid, {
+    actorId: req.user.id,
+    actorName: req.user.name,
+    actorRole: req.user.role,
+    action: 'subscription_activated',
+    entity: 'restaurant',
+    entityId: rid,
+    details: { plan, billingCycle: 'annual', startsAt: today, expiresAt: nextExpiresAt },
+  });
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
-  res.json({ restaurant, message: `Package activated: ${plan}` });
+  res.json({
+    restaurant,
+    subscription: getSubscriptionStatus(restaurant),
+    message: `Annual package active: ${plan} (valid until ${nextExpiresAt})`,
+  });
 });
 
 router.post('/staff', requireRole('owner'), requirePlanFeature('staff'), (req, res) => {

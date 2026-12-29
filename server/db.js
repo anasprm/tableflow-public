@@ -359,6 +359,8 @@ export function initSchema() {
     "ALTER TABLE restaurants ADD COLUMN timezone TEXT DEFAULT 'Asia/Kolkata';",
     "ALTER TABLE restaurants ADD COLUMN round_off_enabled INTEGER DEFAULT 1;",
     "ALTER TABLE restaurants ADD COLUMN licence_expires_at TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN licence_started_at TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN billing_cycle TEXT DEFAULT 'annual';",
     "ALTER TABLE restaurants ADD COLUMN open_time TEXT DEFAULT '11:30';",
     "ALTER TABLE restaurants ADD COLUMN close_time TEXT DEFAULT '23:00';",
     "ALTER TABLE restaurants ADD COLUMN enforce_hours INTEGER DEFAULT 1;",
@@ -438,6 +440,22 @@ export function initSchema() {
       CREATE INDEX IF NOT EXISTS idx_orders_rest_status ON orders(restaurant_id, kitchen_status, delivery_status);
       CREATE INDEX IF NOT EXISTS idx_customers_rest_phone ON customers(restaurant_id, phone);
     `);
+  } catch {}
+
+  // Ensure existing restaurants have an annual subscription window recorded
+  try {
+    const missingSub = db
+      .prepare("SELECT id FROM restaurants WHERE licence_expires_at IS NULL OR licence_expires_at = ''")
+      .all();
+    const updSub = db.prepare(
+      "UPDATE restaurants SET billing_cycle = 'annual', licence_started_at = ?, licence_expires_at = ? WHERE id = ?"
+    );
+    const now = new Date();
+    const startDate = now.toISOString().slice(0, 10);
+    const endDate = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    for (const row of missingSub) {
+      updSub.run(startDate, endDate, row.id);
+    }
   } catch {}
 
   // Ensure every existing dining table has an unguessable QR token

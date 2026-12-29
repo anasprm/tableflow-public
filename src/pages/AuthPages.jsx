@@ -168,7 +168,7 @@ export function SignupPage() {
                   }`}
                 >
                   <p className="text-xs font-semibold text-zinc-900">{p.name}</p>
-                  <p className="font-mono-num text-xs font-medium text-zinc-600">{p.priceLabel}/mo</p>
+                  <p className="font-mono-num text-xs font-medium text-zinc-600">{p.priceLabel}/year</p>
                 </button>
               ))}
             </div>

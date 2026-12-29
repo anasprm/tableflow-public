@@ -101,6 +101,12 @@ router.post('/initialize', (req, res) => {
     VALUES (?, ?, ?, ?, 'owner', ?)
   `).run(rid, ownerName.trim(), email.trim().toLowerCase(), hashPassword(password), hashPin(req.body?.pin || '1111'));
 
+  const today = new Date().toISOString().slice(0, 10);
+  const expiresNextYear = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  db.prepare(
+    "UPDATE restaurants SET billing_cycle = 'annual', licence_started_at = ?, licence_expires_at = ? WHERE id = ?"
+  ).run(today, expiresNextYear, rid);
+
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userRes.lastInsertRowid));
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
   const token = signToken({ userId: user.id, restaurantId: rid, role: user.role });

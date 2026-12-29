@@ -14,7 +14,7 @@ process.env.ALLOW_PLAN_SWITCH = '0';
 const { db, initSchema, recalculateBill, generateInvoiceNo, generateOrderNo, currentFinancialYear, logAudit, generateQrToken } = await import('../server/db.js');
 const { toPaise, fromPaise, computeBillPaise } = await import('../server/money.js');
 const { buildReceiptEscPos, buildKotEscPos, buildTestEscPos } = await import('../server/escpos.js');
-const { hashPin, verifyPin, verifyLicenceKey } = await import('../server/auth.js');
+const { hashPin, verifyPin, verifyLicenceKey, generateAnnualLicenceKey, verifyAnnualLicenceKey, getSubscriptionStatus } = await import('../server/auth.js');
 const { hasPlanFeature } = await import('../server/plans.js');
 const { seedIfEmpty } = await import('../server/seed.js');
 const {
@@ -111,6 +111,19 @@ test('plan feature matrix enforces starter/growth/pro boundaries', () => {
 
 test('licence key verification rejects invalid keys', () => {
   assert.equal(verifyLicenceKey(1, 'pro', 'TF-PRO-0000-0000-0000'), false);
+  const annualKey = generateAnnualLicenceKey(1, 'pro', 2027);
+  assert.match(annualKey, /^TF-PRO-2027-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+  const check = verifyAnnualLicenceKey(1, 'pro', annualKey);
+  assert.equal(check.valid, true);
+  assert.equal(check.expiryYear, 2027);
+  assert.equal(verifyAnnualLicenceKey(1, 'starter', annualKey).valid, false);
+  assert.equal(verifyAnnualLicenceKey(2, 'pro', annualKey).valid, false);
+
+  const activeSub = getSubscriptionStatus({ billing_cycle: 'annual', licence_expires_at: '2027-12-30' });
+  assert.equal(activeSub.state, 'active');
+  assert.equal(activeSub.billingCycle, 'annual');
+  const expSub = getSubscriptionStatus({ billing_cycle: 'annual', licence_expires_at: '2020-01-01' });
+  assert.equal(expSub.state, 'expired');
 });
 
 test('financial year invoice numbering uses April-March FY format', () => {

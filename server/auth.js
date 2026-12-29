@@ -215,11 +215,47 @@ export function verifyManagerPin(restaurantId, pin, lockKey = null) {
   return null;
 }
 
-// Deterministic offline-verifiable package licence key check (HMAC-SHA256)
-export function verifyLicenceKey(restaurantId, plan, key) {
-  if (!key || !['starter', 'growth', 'pro'].includes(plan)) return false;
+// Generate a deterministic offline-verifiable annual licence key (HMAC-SHA256)
+// Format: TF-<PLAN>-<EXPIRY_YEAR>-XXXX-XXXX-XXXX
+export function generateAnnualLicenceKey(restaurantId, plan, expiryYear = new Date().getUTCFullYear() + 1) {
+  if (!['starter', 'growth', 'pro'].includes(plan)) {
+    throw new Error('Invalid plan. Use starter, growth, or pro.');
+  }
   const master = process.env.LICENCE_SECRET || SECRET;
+  const yr = String(expiryYear);
+  const digest = crypto
+    .createHmac('sha256', master)
+    .update(`tableflow:${restaurantId}:${plan}:${yr}`)
+    .digest('hex')
+    .slice(0, 16)
+    .toUpperCase();
+  return `TF-${plan.toUpperCase().slice(0, 3)}-${yr}-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
+}
+
+// Verify either an annual key (TF-PRO-2027-XXXX-XXXX-XXXX) or legacy non-year key (TF-PRO-XXXX-XXXX-XXXX)
+export function verifyAnnualLicenceKey(restaurantId, plan, key) {
+  if (!key || !['starter', 'growth', 'pro'].includes(plan)) {
+    return { valid: false, expiresAt: null, expiryYear: null };
+  }
   const cleanKey = String(key).trim().toUpperCase();
+  const annualMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([0-9A-F]{4})-([0-9A-F]{4})-([0-9A-F]{4})$/.exec(cleanKey);
+  if (annualMatch) {
+    const expiryYear = Number(annualMatch[2]);
+    const expected = generateAnnualLicenceKey(restaurantId, plan, expiryYear);
+    const a = Buffer.from(cleanKey);
+    const b = Buffer.from(expected);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      const now = new Date();
+      const base = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      const oneYearLater = new Date(base.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const yearEnd = `${expiryYear}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(28, now.getUTCDate())).padStart(2, '0')}`;
+      return { valid: true, expiresAt: expiryYear >= now.getUTCFullYear() ? (yearEnd > oneYearLater ? yearEnd : oneYearLater) : yearEnd, expiryYear };
+    }
+    return { valid: false, expiresAt: null, expiryYear: null };
+  }
+
+  // Backward-compatibility with legacy non-year keys
+  const master = process.env.LICENCE_SECRET || SECRET;
   const digest = crypto
     .createHmac('sha256', master)
     .update(`tableflow:${restaurantId}:${plan}`)
@@ -229,6 +265,26 @@ export function verifyLicenceKey(restaurantId, plan, key) {
   const expected = `TF-${plan.toUpperCase().slice(0, 3)}-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
   const a = Buffer.from(cleanKey);
   const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+    const oneYearLater = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    return { valid: true, expiresAt: oneYearLater, expiryYear: new Date().getUTCFullYear() + 1 };
+  }
+  return { valid: false, expiresAt: null, expiryYear: null };
+}
+
+export function verifyLicenceKey(restaurantId, plan, key) {
+  return verifyAnnualLicenceKey(restaurantId, plan, key).valid;
+}
+
+export function getSubscriptionStatus(restaurant) {
+  const startsAt = restaurant?.licence_started_at || '';
+  const expiresAt = restaurant?.licence_expires_at || '';
+  const billingCycle = restaurant?.billing_cycle || 'annual';
+  if (!expiresAt) {
+    return { state: 'active', billingCycle, startsAt, expiresAt: '', daysLeft: 365 };
+  }
+  const expMs = new Date(`${expiresAt.slice(0, 10)}T23:59:59Z`).getTime();
+  const daysLeft = Math.ceil((expMs - Date.now()) / (24 * 60 * 60 * 1000));
+  const state = daysLeft < 0 ? 'expired' : daysLeft <= 30 ? 'expiring_soon' : 'active';
+  return { state, billingCycle, startsAt, expiresAt: expiresAt.slice(0, 10), daysLeft };
 }

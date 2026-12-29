@@ -19,6 +19,7 @@ export default function SettingsSaaS() {
   const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'waiter', pin: '' });
   const [unpaidScBills, setUnpaidScBills] = useState([]);
   const [planForm, setPlanForm] = useState({ plan: 'starter', licenceKey: '', error: '', busy: false });
+  const [subscription, setSubscription] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [upiPassword, setUpiPassword] = useState('');
   const [settingsError, setSettingsError] = useState('');
@@ -84,6 +85,7 @@ export default function SettingsSaaS() {
       ]);
       setForm(res.restaurant);
       setSavedSnapshot(JSON.stringify(res.restaurant));
+      setSubscription(res.subscription || null);
       setPlanForm((pf) => ({ ...pf, plan: res.restaurant?.plan || 'starter' }));
       setStaff(res.staff || []);
       setStorage(st);
@@ -359,10 +361,26 @@ export default function SettingsSaaS() {
         </div>
       </form>
 
-      <div className="tf-card p-5">
-        <div className="mb-3">
-          <h2 className="text-sm font-semibold text-zinc-900">Package &amp; Licence</h2>
-          <p className="text-xs text-zinc-600">Upgrades require a verified TableFlow licence key for your shop ID #{form?.id || restaurant?.id}.</p>
+      <div id="settings-licence" className="tf-card scroll-mt-16 p-5">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900">Annual Subscription &amp; Licence</h2>
+            <p className="text-xs text-zinc-600">All three packages are billed annually for shop ID #{form?.id || restaurant?.id}.</p>
+          </div>
+          {subscription && (
+            <div className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+              subscription.state === 'expired'
+                ? 'border-red-300 bg-red-50 text-red-800'
+                : subscription.state === 'expiring_soon'
+                  ? 'border-amber-300 bg-amber-50 text-amber-900'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+            }`}>
+              <span className="font-semibold capitalize">{subscription.state.replace('_', ' ')}</span>
+              {subscription.expiresAt && (
+                <> · Valid until <span className="font-mono-num font-semibold">{subscription.expiresAt}</span> ({Math.max(0, subscription.daysLeft)} days left)</>
+              )}
+            </div>
+          )}
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {PLANS.map((p) => {
@@ -373,7 +391,7 @@ export default function SettingsSaaS() {
                 key={p.id}
                 type="button"
                 onClick={() => setPlanForm((pf) => ({ ...pf, plan: p.id, error: '' }))}
-                className={`flex flex-col rounded-lg border-2 p-4 text-left transition ${
+                className={`flex flex-col rounded-xl border-2 p-4 text-left transition ${
                   active
                     ? 'border-[#166534] bg-emerald-50/40'
                     : selected
@@ -389,10 +407,11 @@ export default function SettingsSaaS() {
                     selected && <Check className="h-4 w-4 text-[#d9480f]" />
                   )}
                 </div>
-                <p className="font-mono-num mt-1 text-base font-bold text-zinc-900">
-                  {p.priceLabel}<span className="text-xs font-normal text-zinc-600">/mo</span>
+                <p className="font-mono-num mt-1.5 text-xl font-bold text-zinc-950">
+                  {p.priceLabel}<span className="text-xs font-medium text-zinc-600"> / year</span>
                 </p>
-                <p className="mt-1 text-xs text-zinc-600">{p.shortDesc}</p>
+                <p className="text-xs text-zinc-500">≈ {p.monthlyEquivalent} · {p.annualSavings}</p>
+                <p className="mt-1.5 text-xs text-zinc-600">{p.shortDesc}</p>
                 <ul className="mt-3 space-y-1 text-xs text-zinc-700">
                   {p.highlights.slice(0, 4).map((h) => (
                     <li key={h} className="flex items-start gap-1.5">
@@ -405,43 +424,51 @@ export default function SettingsSaaS() {
             );
           })}
         </div>
-        {planForm.plan !== (form.plan || 'starter') && (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setPlanForm((pf) => ({ ...pf, busy: true, error: '' }));
-              try {
-                const res = await apiFetch('/api/admin/plan/activate', {
-                  method: 'POST',
-                  body: { plan: planForm.plan, licenceKey: planForm.licenceKey.trim() },
-                });
-                setForm(res.restaurant);
-                updateRestaurant(res.restaurant);
-                setPlanForm((pf) => ({ ...pf, licenceKey: '', busy: false, error: '' }));
-                setSavedMsg(`Activated package: ${res.restaurant.plan}.`);
-                setTimeout(() => setSavedMsg(''), 3000);
-              } catch (err) {
-                setPlanForm((pf) => ({ ...pf, busy: false, error: err.message }));
-              }
-            }}
-            className="mt-4 flex flex-wrap items-end gap-2 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3"
-          >
-            <div className="min-w-[220px] flex-1">
-              <label className="tf-label">Licence key for {planForm.plan.toUpperCase()}</label>
-              <input
-                required
-                value={planForm.licenceKey}
-                onChange={(e) => setPlanForm((pf) => ({ ...pf, licenceKey: e.target.value, error: '' }))}
-                placeholder="TF-PRO-XXXX-XXXX-XXXX"
-                className="tf-input font-mono-num px-3 py-2 text-xs uppercase"
-              />
-            </div>
-            <button type="submit" disabled={planForm.busy} className="tf-btn-primary px-4 py-2 text-xs disabled:opacity-60">
-              {planForm.busy ? 'Verifying…' : 'Activate Package'}
-            </button>
-            {planForm.error && <p className="w-full text-xs font-medium text-red-700">{planForm.error}</p>}
-          </form>
-        )}
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPlanForm((pf) => ({ ...pf, busy: true, error: '' }));
+            try {
+              const res = await apiFetch('/api/admin/plan/activate', {
+                method: 'POST',
+                body: { plan: planForm.plan, licenceKey: planForm.licenceKey.trim() },
+              });
+              setForm(res.restaurant);
+              setSavedSnapshot(JSON.stringify(res.restaurant));
+              if (res.subscription) setSubscription(res.subscription);
+              updateRestaurant(res.restaurant);
+              setPlanForm((pf) => ({ ...pf, licenceKey: '', busy: false, error: '' }));
+              setSavedMsg(res.message || `Activated annual package: ${res.restaurant.plan}.`);
+              setTimeout(() => setSavedMsg(''), 4000);
+            } catch (err) {
+              setPlanForm((pf) => ({ ...pf, busy: false, error: err.message }));
+            }
+          }}
+          className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-[#e5e3dc] bg-[#f5f4f0] p-3.5"
+        >
+          <div className="min-w-[240px] flex-1">
+            <label className="tf-label">
+              {planForm.plan === (form.plan || 'starter')
+                ? `Renew ${planForm.plan.toUpperCase()} for +1 year`
+                : `Activate annual ${planForm.plan.toUpperCase()} package`}
+            </label>
+            <input
+              required
+              value={planForm.licenceKey}
+              onChange={(e) => setPlanForm((pf) => ({ ...pf, licenceKey: e.target.value, error: '' }))}
+              placeholder="TF-PRO-2027-XXXX-XXXX-XXXX"
+              className="tf-input font-mono-num px-3 py-2 text-xs uppercase"
+            />
+          </div>
+          <button type="submit" disabled={planForm.busy} className="tf-btn-primary px-4 py-2 text-xs disabled:opacity-60">
+            {planForm.busy
+              ? 'Verifying…'
+              : planForm.plan === (form.plan || 'starter')
+                ? 'Renew Annual Plan'
+                : 'Activate Annual Package'}
+          </button>
+          {planForm.error && <p className="w-full text-xs font-medium text-red-700">{planForm.error}</p>}
+        </form>
       </div>
 
       <div id="settings-backup" className="tf-card scroll-mt-16 p-5">

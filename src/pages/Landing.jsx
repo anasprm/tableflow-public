@@ -181,21 +181,28 @@ export default function Landing() {
       </section>
 
       <section id="pricing" className="mx-auto max-w-6xl px-6 py-16">
-        <h2 className="text-2xl font-bold tracking-tight text-zinc-950">Packages</h2>
-        <p className="mt-1 text-sm text-zinc-500">Choose the package you need. Upgrades require a licence key in Settings.</p>
+        <h2 className="text-2xl font-bold tracking-tight text-zinc-950">Annual Packages</h2>
+        <p className="mt-1 text-sm text-zinc-600">Billed annually — includes 2 months free compared to monthly billing. Renew or upgrade anytime with an annual licence key in Settings.</p>
         <div className="mt-8 grid gap-5 lg:grid-cols-3">
           {PLANS.map((p) => (
             <div key={p.id} className={`flex flex-col rounded-xl bg-white p-6 ${p.recommended ? 'border-2 border-[#d9480f]' : 'border border-[#e5e3dc]'}`}>
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-zinc-900">{p.name}</h3>
-                {p.recommended && (
+                {p.recommended ? (
                   <span className="rounded-md bg-[#fff4ee] px-2 py-0.5 text-xs font-semibold text-[#d9480f]">Recommended</span>
+                ) : (
+                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">{p.annualSavings}</span>
                 )}
               </div>
-              <p className="mt-1 text-xs text-zinc-500">{p.shortDesc}</p>
-              <div className="font-mono-num mt-4 flex items-baseline gap-1">
-                <span className="text-2xl font-bold text-zinc-950">{p.priceLabel}</span>
-                <span className="text-xs text-zinc-500">/ month</span>
+              <p className="mt-1 text-xs text-zinc-600">{p.shortDesc}</p>
+              <div className="mt-4">
+                <div className="font-mono-num flex items-baseline gap-1.5">
+                  <span className="text-3xl font-bold text-zinc-950">{p.priceLabel}</span>
+                  <span className="text-xs font-medium text-zinc-600">/ year</span>
+                </div>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Equals <span className="font-mono-num font-semibold text-zinc-700">{p.monthlyEquivalent}</span> · billed annually · {p.annualSavings}
+                </p>
               </div>
               <ul className="mt-5 flex-1 space-y-2 text-sm text-zinc-700">
                 {p.highlights.map((it) => (

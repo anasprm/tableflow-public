@@ -52,7 +52,7 @@ export default function PlanGate({ feature, featureLabel, children }) {
         </div>
 
         <p className="mt-4 text-sm text-[#495057]">
-          Switch to <span className="font-semibold text-[#141618]">{requiredPlan.name}</span> ({requiredPlan.priceLabel}/month) to enable {featureLabel.toLowerCase()}.
+          Switch to <span className="font-semibold text-[#141618]">{requiredPlan.name}</span> ({requiredPlan.priceLabel}/year) to enable {featureLabel.toLowerCase()}.
         </p>
 
         <ul className="mt-4 space-y-2 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-4 text-xs text-[#495057]">
@@ -79,7 +79,7 @@ export default function PlanGate({ feature, featureLabel, children }) {
             disabled={upgrading || !licenceKey.trim()}
             className="tf-btn-primary w-full py-2.5 text-sm disabled:opacity-60"
           >
-            {upgrading ? 'Verifying licence…' : `Activate ${requiredPlan.name} (${requiredPlan.priceLabel}/mo)`}
+            {upgrading ? 'Verifying licence…' : `Activate ${requiredPlan.name} (${requiredPlan.priceLabel}/yr)`}
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>

@@ -194,7 +194,7 @@ export default function SetupWizard() {
                         <span className="text-sm font-semibold text-[#141618]">{p.name}</span>
                         {selected && <Check className="h-4 w-4 text-[#d9480f]" />}
                       </div>
-                      <p className="font-mono-num mt-1 text-base font-bold text-[#141618]">{p.priceLabel}/mo</p>
+                      <p className="font-mono-num mt-1 text-base font-bold text-[#141618]">{p.priceLabel}<span className="text-xs font-normal text-zinc-600">/year</span></p>
                       <p className="mt-1 text-xs text-[#636b73]">{p.shortDesc}</p>
                       <ul className="mt-3 space-y-1 text-xs text-[#495057]">
                         {p.highlights.map((h) => (

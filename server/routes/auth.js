@@ -13,6 +13,7 @@ import {
   getPinLockoutRemainingSec,
   recordPinFailure,
   clearPinFailures,
+  getSubscriptionStatus,
 } from '../auth.js';
 import { validatePinStrength } from '../validation.js';
 
@@ -125,7 +126,7 @@ router.post('/register', authLimiter, (req, res) => {
 
 // GET /api/auth/me
 router.get('/me', requireAuth, (req, res) => {
-  res.json({ user: req.user, restaurant: req.restaurant });
+  res.json({ user: req.user, restaurant: req.restaurant, subscription: getSubscriptionStatus(req.restaurant) });
 });
 
 // POST /api/auth/switch-role — Protected staff switch (PIN required when switching to another/higher role)

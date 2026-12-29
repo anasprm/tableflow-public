@@ -1,9 +1,14 @@
+export const BILLING_CYCLE = 'annual';
+
 export const PLANS = [
   {
     id: 'starter',
     name: 'Menu & Billing',
-    price: 999,
-    priceLabel: '₹999',
+    price: 9990,
+    priceLabel: '₹9,990',
+    billingPeriod: 'year',
+    monthlyEquivalent: '₹833/mo',
+    annualSavings: 'Save ₹1,998/yr',
     shortDesc: 'Offline POS billing, digital QR menu, and UPI payment QR.',
     features: ['overview', 'menu', 'qr', 'tables', 'billing', 'settings'],
     highlights: [
@@ -22,8 +27,11 @@ export const PLANS = [
   {
     id: 'growth',
     name: 'Table Orders',
-    price: 2499,
-    priceLabel: '₹2,499',
+    price: 24990,
+    priceLabel: '₹24,990',
+    billingPeriod: 'year',
+    monthlyEquivalent: '₹2,083/mo',
+    annualSavings: 'Save ₹4,998/yr',
     shortDesc: 'Adds table QR ordering, kitchen display, and multi-staff roles.',
     features: [
       'overview', 'menu', 'qr', 'table_qr', 'tables', 'billing',
@@ -45,8 +53,11 @@ export const PLANS = [
   {
     id: 'pro',
     name: 'Full Suite',
-    price: 3999,
-    priceLabel: '₹3,999',
+    price: 39990,
+    priceLabel: '₹39,990',
+    billingPeriod: 'year',
+    monthlyEquivalent: '₹3,333/mo',
+    annualSavings: 'Save ₹7,998/yr',
     shortDesc: 'Complete offline + online QR suite with delivery, CRM, and P&L.',
     features: [
       'overview', 'menu', 'qr', 'table_qr', 'tables', 'billing',
@@ -65,6 +76,7 @@ export const PLANS = [
 ];
 
 export const COMPARISON_ROWS = [
+  { label: 'Annual licence (2 months free vs monthly)', starter: true, growth: true, pro: true },
   { label: 'Offline SQLite storage & daily backups', starter: true, growth: true, pro: true },
   { label: 'Online QR menu sync (public URL)', starter: true, growth: true, pro: true },
   { label: 'View-only QR digital menu & general QR', starter: true, growth: true, pro: true },
