@@ -20,11 +20,13 @@ import { useRealtime } from '../context/RealtimeContext.jsx';
 import { formatMoney, formatElapsed } from '../lib/format.js';
 import { StatusPill, DietaryDot } from '../components/Badges.jsx';
 import QRModal from '../components/QRModal.jsx';
+import FloorPlanCanvas from '../components/FloorPlanCanvas.jsx';
 import { ReceiptPrintModal } from '../components/ReceiptPrint.jsx';
 import { planHasFeature } from '../lib/plans.js';
 
 export default function TablesPOS() {
-  const { restaurant } = useAuth();
+  const { restaurant, user } = useAuth();
+  const canEditLayout = user?.role === 'owner' || user?.role === 'manager';
   const { subscribe } = useRealtime();
   const sym = restaurant?.currency_symbol || '₹';
   const hasTableQr = planHasFeature(restaurant?.plan, 'table_qr');
@@ -39,6 +41,8 @@ export default function TablesPOS() {
   const [sending, setSending] = useState(false);
   const [cashModal, setCashModal] = useState({ open: false, received: '' });
   const [tableOpModal, setTableOpModal] = useState({ open: false, mode: 'move', targetId: '' });
+  const [viewMode, setViewMode] = useState('grid');
+  const [editLayout, setEditLayout] = useState(false);
   const [qrModal, setQrModal] = useState({ open: false, mode: 'payment', table: null, bill: null });
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [addTableOpen, setAddTableOpen] = useState(false);
@@ -199,6 +203,25 @@ export default function TablesPOS() {
     }
   };
 
+  const saveTablePosition = async (tableId, pos_x, pos_y) => {
+    try {
+      await apiFetch(`/api/admin/tables/${tableId}/position`, { method: 'POST', body: { pos_x, pos_y } });
+      setTables((prev) => prev.map((t) => (t.id === tableId ? { ...t, pos_x, pos_y } : t)));
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+
+  const printThermalReceipt = async () => {
+    if (!activeBill) return;
+    try {
+      await apiFetch(`/api/admin/print/receipt/${activeBill.id}`, { method: 'POST' });
+      toast(`Sent ${activeBill.invoice_no} to thermal printer`);
+    } catch (err) {
+      toast(`Print queued as failed: ${err.message}`);
+    }
+  };
+
   const posMenuItems = menu.items.filter((i) => i.is_available && (posCat === 'all' || String(i.category_id) === String(posCat)));
 
   return (
@@ -209,6 +232,28 @@ export default function TablesPOS() {
           <p className="text-xs text-zinc-500">Select a table to add items, inspect open bills, or generate a payment QR</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5">
+            <button
+              onClick={() => { setViewMode('grid'); setEditLayout(false); }}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${viewMode === 'grid' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-600'}`}
+            >
+              Grid
+            </button>
+            <button
+              onClick={() => setViewMode('floor')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${viewMode === 'floor' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-600'}`}
+            >
+              Floor Plan
+            </button>
+          </div>
+          {viewMode === 'floor' && canEditLayout && (
+            <button
+              onClick={() => setEditLayout((v) => !v)}
+              className={editLayout ? 'tf-btn-primary px-3 py-2 text-xs' : 'tf-btn-secondary px-3 py-2 text-xs'}
+            >
+              {editLayout ? 'Done Arranging' : 'Edit Layout'}
+            </button>
+          )}
           <div className="flex rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5">
             {zones.map((z) => (
               <button
@@ -236,6 +281,16 @@ export default function TablesPOS() {
 
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
+          {viewMode === 'floor' ? (
+            <FloorPlanCanvas
+              tables={visibleTables}
+              selectedTableId={selectedTableId}
+              onSelect={setSelectedTableId}
+              editMode={editLayout}
+              onSavePosition={saveTablePosition}
+              currencySymbol={sym}
+            />
+          ) : (
           <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
             {visibleTables.map((t) => {
               const selected = t.id === selectedTableId;
@@ -292,6 +347,7 @@ export default function TablesPOS() {
               );
             })}
           </div>
+          )}
         </div>
 
         <div className="lg:col-span-5">
@@ -446,12 +502,15 @@ export default function TablesPOS() {
                       <Printer className="h-3.5 w-3.5" /> Receipt
                     </button>
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
                     <button onClick={() => setTableOpModal({ open: true, mode: 'move', targetId: '' })} className="tf-btn-secondary py-1.5 text-xs">
                       Move Table
                     </button>
                     <button onClick={() => setTableOpModal({ open: true, mode: 'merge', targetId: '' })} className="tf-btn-secondary py-1.5 text-xs">
                       Merge Table
+                    </button>
+                    <button onClick={printThermalReceipt} className="tf-btn-secondary py-1.5 text-xs">
+                      ESC/POS
                     </button>
                   </div>
                 </>

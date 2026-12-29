@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { computeBillPaise, fromPaise, toPaise } from './money.js';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -316,6 +317,35 @@ export function initSchema() {
 
     CREATE INDEX IF NOT EXISTS idx_audit_logs_restaurant ON audit_logs(restaurant_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_day_closes_restaurant ON day_closes(restaurant_id, business_date);
+
+    CREATE TABLE IF NOT EXISTS printers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      role TEXT DEFAULT 'receipt', -- receipt | kitchen
+      host TEXT NOT NULL,
+      port INTEGER DEFAULT 9100,
+      paper_width INTEGER DEFAULT 80, -- 58 | 80
+      station TEXT DEFAULT 'all',
+      is_default INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS print_jobs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      printer_id INTEGER,
+      job_type TEXT NOT NULL, -- receipt | kot | test
+      ref_id TEXT DEFAULT '',
+      status TEXT DEFAULT 'queued', -- queued | printed | failed
+      error_message TEXT DEFAULT '',
+      attempts INTEGER DEFAULT 0,
+      payload_base64 TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
   `);
 
   // Safe additive migrations for existing offline databases
@@ -349,10 +379,45 @@ export function initSchema() {
     "ALTER TABLE order_items ADD COLUMN void_reason TEXT DEFAULT '';",
     "ALTER TABLE order_items ADD COLUMN course TEXT DEFAULT 'main';",
     "ALTER TABLE customers ADD COLUMN marketing_consent INTEGER DEFAULT 0;",
+    // Integer-paise shadow columns (1 INR = 100 paise) for exact financial math
+    "ALTER TABLE bills ADD COLUMN subtotal_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN discount_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN tax_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN service_charge_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN delivery_fee_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN tip_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN round_off_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN total_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bills ADD COLUMN paid_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE bill_payments ADD COLUMN amount_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE menu_items ADD COLUMN price_paise INTEGER DEFAULT 0;",
+    "ALTER TABLE menu_items ADD COLUMN cost_paise INTEGER DEFAULT 0;",
   ];
   for (const sql of alterStmts) {
     try { db.exec(sql); } catch {}
   }
+
+  // Backfill integer-paise columns for existing records where paise is 0 but REAL > 0
+  try {
+    db.exec(`
+      UPDATE bills SET
+        subtotal_paise = CAST(ROUND(subtotal * 100) AS INTEGER),
+        discount_paise = CAST(ROUND(discount_amount * 100) AS INTEGER),
+        tax_paise = CAST(ROUND(tax_amount * 100) AS INTEGER),
+        service_charge_paise = CAST(ROUND(service_charge * 100) AS INTEGER),
+        delivery_fee_paise = CAST(ROUND(delivery_fee * 100) AS INTEGER),
+        tip_paise = CAST(ROUND(tip_amount * 100) AS INTEGER),
+        round_off_paise = CAST(ROUND(COALESCE(round_off, 0) * 100) AS INTEGER),
+        total_paise = CAST(ROUND(total_amount * 100) AS INTEGER),
+        paid_paise = CAST(ROUND(paid_amount * 100) AS INTEGER)
+      WHERE total_paise = 0 AND total_amount > 0;
+      UPDATE bill_payments SET amount_paise = CAST(ROUND(amount * 100) AS INTEGER) WHERE amount_paise = 0 AND amount > 0;
+      UPDATE menu_items SET
+        price_paise = CAST(ROUND(price * 100) AS INTEGER),
+        cost_paise = CAST(ROUND(cost_price * 100) AS INTEGER)
+      WHERE price_paise = 0 AND price > 0;
+    `);
+  } catch {}
 
   // Ensure every existing dining table has an unguessable QR token
   try {
@@ -444,52 +509,60 @@ export function recalculateBill(billId) {
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(bill.restaurant_id);
   const items = db
     .prepare("SELECT * FROM order_items WHERE bill_id = ? AND item_status != 'voided'")
-    .all(billId);
+    .all(billId)
+    .map((item) => ({
+      ...item,
+      modifiers: (() => {
+        try { return JSON.parse(item.modifiers_json || '[]'); } catch { return []; }
+      })(),
+    }));
 
-  let subtotal = 0;
-  for (const item of items) {
-    let modTotal = 0;
-    try {
-      const mods = JSON.parse(item.modifiers_json || '[]');
-      for (const m of mods) modTotal += Number(m.price || 0);
-    } catch {}
-    subtotal += (Number(item.unit_price) + modTotal) * Number(item.quantity);
-  }
-  subtotal = round2(subtotal);
+  const paidRows = db.prepare('SELECT amount, amount_paise FROM bill_payments WHERE bill_id = ?').all(billId);
+  const paidPaise = paidRows.reduce((s, r) => s + (r.amount_paise > 0 ? r.amount_paise : toPaise(r.amount)), 0);
 
-  let discountAmount = 0;
-  if (bill.discount_type === 'percent' && bill.discount_value > 0) {
-    discountAmount = round2(subtotal * (Math.min(100, Number(bill.discount_value)) / 100));
-  } else if (bill.discount_value > 0) {
-    discountAmount = round2(Math.min(subtotal, Number(bill.discount_value)));
-  }
-
-  const taxable = Math.max(0, round2(subtotal - discountAmount));
-  const taxRate = Number(restaurant?.tax_rate ?? 0);
-  const taxAmount = round2(taxable * (taxRate / 100));
-
-  let serviceCharge = 0;
-  if (bill.channel === 'dine_in' && bill.apply_service_charge && Number(restaurant?.service_charge_rate || 0) > 0) {
-    serviceCharge = round2(taxable * (Number(restaurant.service_charge_rate) / 100));
-  }
-
-  const deliveryFee = bill.channel === 'delivery' ? round2(bill.delivery_fee || 0) : 0;
-  const tipAmount = round2(bill.tip_amount || 0);
-  const rawTotal = round2(taxable + taxAmount + serviceCharge + deliveryFee + tipAmount);
-  const roundOffEnabled = Number(restaurant?.round_off_enabled ?? 1) === 1;
-  const totalAmount = roundOffEnabled ? Math.round(rawTotal) : rawTotal;
-  const roundOff = round2(totalAmount - rawTotal);
-
-  const paidRow = db.prepare('SELECT COALESCE(SUM(amount), 0) as total FROM bill_payments WHERE bill_id = ?').get(billId);
-  const paidAmount = round2(paidRow?.total || 0);
+  const calc = computeBillPaise({
+    items,
+    discountType: bill.discount_type,
+    discountValue: bill.discount_value,
+    taxRate: Number(restaurant?.tax_rate ?? 0),
+    applyServiceCharge: Boolean(bill.apply_service_charge),
+    serviceChargeRate: Number(restaurant?.service_charge_rate || 0),
+    channel: bill.channel,
+    deliveryFeePaise: toPaise(bill.delivery_fee || 0),
+    tipPaise: toPaise(bill.tip_amount || 0),
+    roundOffEnabled: Number(restaurant?.round_off_enabled ?? 1) === 1,
+    paidPaise,
+  });
 
   db.prepare(`
     UPDATE bills
     SET subtotal = ?, discount_amount = ?, tax_amount = ?, service_charge = ?,
         delivery_fee = ?, round_off = ?, total_amount = ?, paid_amount = ?,
+        subtotal_paise = ?, discount_paise = ?, tax_paise = ?, service_charge_paise = ?,
+        delivery_fee_paise = ?, tip_paise = ?, round_off_paise = ?, total_paise = ?, paid_paise = ?,
         financial_year = COALESCE(NULLIF(financial_year, ''), ?)
     WHERE id = ?
-  `).run(subtotal, discountAmount, taxAmount, serviceCharge, deliveryFee, roundOff, totalAmount, paidAmount, currentFinancialYear(), billId);
+  `).run(
+    fromPaise(calc.subtotalPaise),
+    fromPaise(calc.discountPaise),
+    fromPaise(calc.taxPaise),
+    fromPaise(calc.serviceChargePaise),
+    fromPaise(calc.deliveryFeePaise),
+    fromPaise(calc.roundOffPaise),
+    fromPaise(calc.totalPaise),
+    fromPaise(calc.paidPaise),
+    calc.subtotalPaise,
+    calc.discountPaise,
+    calc.taxPaise,
+    calc.serviceChargePaise,
+    calc.deliveryFeePaise,
+    calc.tipPaise,
+    calc.roundOffPaise,
+    calc.totalPaise,
+    calc.paidPaise,
+    currentFinancialYear(),
+    billId
+  );
 
   return db.prepare('SELECT * FROM bills WHERE id = ?').get(billId);
 }

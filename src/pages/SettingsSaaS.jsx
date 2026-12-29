@@ -17,6 +17,57 @@ export default function SettingsSaaS() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [upiPassword, setUpiPassword] = useState('');
   const [settingsError, setSettingsError] = useState('');
+  const [printers, setPrinters] = useState([]);
+  const [printJobs, setPrintJobs] = useState([]);
+  const [printerMsg, setPrinterMsg] = useState('');
+  const [newPrinter, setNewPrinter] = useState({ name: '', role: 'receipt', host: '', port: 9100, paper_width: 80, is_default: 1 });
+
+  const loadPrinters = async () => {
+    try {
+      const [pRes, jRes] = await Promise.all([
+        apiFetch('/api/admin/printers'),
+        apiFetch('/api/admin/print/jobs'),
+      ]);
+      setPrinters(pRes.printers || []);
+      setPrintJobs(jRes.jobs || []);
+    } catch {}
+  };
+
+  const addPrinter = async (e) => {
+    e.preventDefault();
+    setPrinterMsg('');
+    try {
+      await apiFetch('/api/admin/printers', { method: 'POST', body: newPrinter });
+      setNewPrinter({ name: '', role: 'receipt', host: '', port: 9100, paper_width: 80, is_default: 1 });
+      setPrinterMsg('Printer saved.');
+      loadPrinters();
+    } catch (err) {
+      setPrinterMsg(err.message);
+    }
+  };
+
+  const testPrinter = async (id) => {
+    setPrinterMsg('Sending test print…');
+    try {
+      const res = await apiFetch(`/api/admin/print/test/${id}`, { method: 'POST' });
+      setPrinterMsg(`Test printed (${res.bytesSent} bytes).`);
+    } catch (err) {
+      setPrinterMsg(`Test failed (saved in queue): ${err.message}`);
+    } finally {
+      loadPrinters();
+    }
+  };
+
+  const retryPrintJob = async (id) => {
+    try {
+      await apiFetch(`/api/admin/print/jobs/${id}/retry`, { method: 'POST' });
+      setPrinterMsg('Retry printed successfully.');
+    } catch (err) {
+      setPrinterMsg(`Retry failed: ${err.message}`);
+    } finally {
+      loadPrinters();
+    }
+  };
 
   const load = async () => {
     const [res, st] = await Promise.all([apiFetch('/api/admin/settings'), apiFetch('/api/admin/storage')]);
@@ -394,6 +445,70 @@ export default function SettingsSaaS() {
           ))}
         </div>
         </>
+        )}
+      </div>
+
+      {/* Thermal ESC/POS Printers & Print Queue */}
+      <div className="tf-card p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900">Thermal Printers (ESC/POS)</h2>
+            <p className="text-xs text-zinc-600">Raw TCP port 9100 printing for 58mm and 80mm receipt &amp; kitchen printers. Failed jobs stay queued for retry.</p>
+          </div>
+          <button type="button" onClick={loadPrinters} className="tf-btn-secondary px-3 py-1.5 text-xs">
+            Refresh Queue
+          </button>
+        </div>
+        <form onSubmit={addPrinter} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-6">
+          <input required placeholder="Name (e.g. Counter)" value={newPrinter.name} onChange={(e) => setNewPrinter({ ...newPrinter, name: e.target.value })} className="tf-input px-3 py-1.5 text-xs sm:col-span-2" />
+          <input required placeholder="Printer IP (192.168.1.x)" value={newPrinter.host} onChange={(e) => setNewPrinter({ ...newPrinter, host: e.target.value })} className="tf-input font-mono-num px-3 py-1.5 text-xs" />
+          <select value={newPrinter.role} onChange={(e) => setNewPrinter({ ...newPrinter, role: e.target.value })} className="tf-input px-2 py-1.5 text-xs">
+            <option value="receipt">Receipt</option>
+            <option value="kitchen">Kitchen KOT</option>
+          </select>
+          <select value={newPrinter.paper_width} onChange={(e) => setNewPrinter({ ...newPrinter, paper_width: Number(e.target.value) })} className="tf-input px-2 py-1.5 text-xs">
+            <option value={80}>80mm</option>
+            <option value={58}>58mm</option>
+          </select>
+          <button type="submit" className="tf-btn-dark py-1.5 text-xs">Add</button>
+        </form>
+        {printerMsg && <p className="mb-3 text-xs font-medium text-[#b84323]">{printerMsg}</p>}
+        {printers.length > 0 && (
+          <div className="mb-4 divide-y divide-zinc-100 text-xs">
+            {printers.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <span className="font-semibold text-zinc-900">{p.name}</span>
+                  <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-700">{p.role} · {p.paper_width}mm</span>
+                  <span className="ml-2 font-mono text-zinc-600">{p.host}:{p.port}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => testPrinter(p.id)} className="tf-btn-secondary px-2.5 py-1 text-xs">Test Print</button>
+                  <button type="button" onClick={async () => { await apiFetch(`/api/admin/printers/${p.id}`, { method: 'DELETE' }); loadPrinters(); }} className="text-zinc-500 hover:text-red-700"><Trash2 className="h-3.5 w-3.5" /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {printJobs.length > 0 && (
+          <div className="border-t border-zinc-100 pt-3">
+            <p className="mb-2 text-xs font-semibold text-zinc-700">Recent Print Queue ({printJobs.length})</p>
+            <div className="max-h-48 space-y-1.5 overflow-y-auto text-xs">
+              {printJobs.map((j) => (
+                <div key={j.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] px-3 py-2">
+                  <div>
+                    <span className="font-semibold uppercase text-zinc-900">{j.job_type}</span>
+                    <span className="ml-2 font-mono text-zinc-700">{j.ref_id}</span>
+                    <span className={`ml-2 rounded px-1.5 py-0.5 text-xs font-medium ${j.status === 'printed' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>{j.status}</span>
+                    {j.error_message && <p className="mt-0.5 text-xs text-red-700">{j.error_message}</p>}
+                  </div>
+                  {j.status === 'failed' && (
+                    <button type="button" onClick={() => retryPrintJob(j.id)} className="tf-btn-secondary px-2.5 py-1 text-xs">Retry</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 

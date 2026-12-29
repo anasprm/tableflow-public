@@ -25,6 +25,8 @@ import crypto from 'node:crypto';
 import { emitToRestaurant } from '../sse.js';
 import { getStorageInfo, queueQrSync, flushQrSyncQueue } from '../sync.js';
 import { createLocalBackup } from '../db.js';
+import { toPaise } from '../money.js';
+import { buildReceiptEscPos, buildKotEscPos, buildTestEscPos, sendRawTcpPrint } from '../escpos.js';
 import fs from 'node:fs';
 
 const router = express.Router();
@@ -732,9 +734,9 @@ router.post('/bills/:id/pay', (req, res) => {
   if (payAmount <= 0) return res.status(400).json({ error: 'Payment amount must be greater than 0' });
 
   db.prepare(`
-    INSERT INTO bill_payments (bill_id, restaurant_id, amount, method, reference, note, collected_by, utr_ref)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(bill.id, rid, payAmount, method, reference || utrRef || `${method.toUpperCase()}-${Date.now().toString().slice(-5)}`, note, req.user.name, utrRef || '');
+    INSERT INTO bill_payments (bill_id, restaurant_id, amount, amount_paise, method, reference, note, collected_by, utr_ref)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(bill.id, rid, payAmount, toPaise(payAmount), method, reference || utrRef || `${method.toUpperCase()}-${Date.now().toString().slice(-5)}`, note, req.user.name, utrRef || '');
 
   const updated = recalculateBill(bill.id);
   const existingMethods = db.prepare('SELECT DISTINCT method FROM bill_payments WHERE bill_id = ?').all(bill.id).map((r) => r.method);
@@ -1564,6 +1566,137 @@ router.get('/day-close/history', requireRole('owner', 'manager', 'cashier'), (re
     .all(req.restaurant.id)
     .map((r) => ({ ...r, paymentBreakdown: (() => { try { return JSON.parse(r.payment_breakdown_json || '[]'); } catch { return []; } })() }));
   res.json({ history: rows });
+});
+
+// --- FLOOR PLAN DRAG-AND-DROP POSITIONING ---
+router.post('/tables/:id/position', requireRole('owner', 'manager'), (req, res) => {
+  const rid = req.restaurant.id;
+  const table = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  if (!table) return res.status(404).json({ error: 'Table not found' });
+  const x = Math.max(0, Math.min(2000, Math.round(Number(req.body?.pos_x) || 0)));
+  const y = Math.max(0, Math.min(2000, Math.round(Number(req.body?.pos_y) || 0)));
+  db.prepare('UPDATE dining_tables SET pos_x = ?, pos_y = ? WHERE id = ?').run(x, y, table.id);
+  emitToRestaurant(rid, 'table_updated', { tableId: table.id, pos_x: x, pos_y: y });
+  res.json({ ok: true, id: table.id, pos_x: x, pos_y: y });
+});
+
+// --- THERMAL ESC/POS RAW PRINTING & PRINT QUEUE ---
+async function dispatchPrintJob({ rid, printer, jobType, refId, payloadBuffer }) {
+  const ins = db
+    .prepare(`
+      INSERT INTO print_jobs (restaurant_id, printer_id, job_type, ref_id, status, attempts, payload_base64)
+      VALUES (?, ?, ?, ?, 'queued', 1, ?)
+    `)
+    .run(rid, printer?.id || null, jobType, String(refId || ''), payloadBuffer.toString('base64'));
+  const jobId = Number(ins.lastInsertRowid);
+  try {
+    if (!printer) throw new Error(`No ${jobType === 'kot' ? 'kitchen' : 'receipt'} printer configured.`);
+    const res = await sendRawTcpPrint({ host: printer.host, port: printer.port, payload: payloadBuffer });
+    db.prepare("UPDATE print_jobs SET status = 'printed', error_message = '', updated_at = datetime('now') WHERE id = ?").run(jobId);
+    return { jobId, status: 'printed', bytesSent: res.bytesSent };
+  } catch (err) {
+    db.prepare("UPDATE print_jobs SET status = 'failed', error_message = ?, updated_at = datetime('now') WHERE id = ?").run(err.message, jobId);
+    return { jobId, status: 'failed', error: err.message };
+  }
+}
+
+router.get('/printers', requireRole('owner', 'manager', 'cashier'), (req, res) => {
+  const printers = db.prepare('SELECT * FROM printers WHERE restaurant_id = ? ORDER BY role ASC, id ASC').all(req.restaurant.id);
+  res.json({ printers });
+});
+
+router.post('/printers', requireRole('owner', 'manager'), (req, res) => {
+  const rid = req.restaurant.id;
+  const { name, role = 'receipt', host, port = 9100, paper_width = 80, station = 'all', is_default = 0 } = req.body || {};
+  if (!name?.trim() || !host?.trim()) {
+    return res.status(400).json({ error: 'Printer name and IP/host are required' });
+  }
+  const cleanRole = role === 'kitchen' ? 'kitchen' : 'receipt';
+  const cleanWidth = Number(paper_width) === 58 ? 58 : 80;
+  if (is_default) {
+    db.prepare('UPDATE printers SET is_default = 0 WHERE restaurant_id = ? AND role = ?').run(rid, cleanRole);
+  }
+  const result = db
+    .prepare('INSERT INTO printers (restaurant_id, name, role, host, port, paper_width, station, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(rid, name.trim(), cleanRole, host.trim(), Number(port) || 9100, cleanWidth, station, is_default ? 1 : 0);
+  const printer = db.prepare('SELECT * FROM printers WHERE id = ?').get(Number(result.lastInsertRowid));
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'printer_added', entity: 'printer', entityId: printer.id, details: { name: printer.name, host: printer.host, role: cleanRole } });
+  res.status(201).json({ printer });
+});
+
+router.delete('/printers/:id', requireRole('owner', 'manager'), (req, res) => {
+  db.prepare('DELETE FROM printers WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
+  res.json({ ok: true });
+});
+
+router.post('/print/test/:printerId', requireRole('owner', 'manager'), async (req, res) => {
+  const rid = req.restaurant.id;
+  const printer = db.prepare('SELECT * FROM printers WHERE id = ? AND restaurant_id = ?').get(req.params.printerId, rid);
+  if (!printer) return res.status(404).json({ error: 'Printer not found' });
+  const payload = buildTestEscPos(printer);
+  const out = await dispatchPrintJob({ rid, printer, jobType: 'test', refId: printer.name, payloadBuffer: payload });
+  res.status(out.status === 'printed' ? 200 : 502).json(out);
+});
+
+router.post('/print/receipt/:billId', async (req, res) => {
+  const rid = req.restaurant.id;
+  const bill = getFullBill(req.params.billId, rid);
+  if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  const printer =
+    db.prepare("SELECT * FROM printers WHERE restaurant_id = ? AND role = 'receipt' ORDER BY is_default DESC, id ASC LIMIT 1").get(rid) || null;
+  const payload = buildReceiptEscPos(req.restaurant, bill, printer?.paper_width || 80);
+  const out = await dispatchPrintJob({ rid, printer, jobType: 'receipt', refId: bill.invoice_no, payloadBuffer: payload });
+  res.status(out.status === 'printed' ? 200 : 502).json(out);
+});
+
+router.post('/print/kot/:orderId', async (req, res) => {
+  const rid = req.restaurant.id;
+  const order = db
+    .prepare(`SELECT o.*, t.code as table_code FROM orders o LEFT JOIN dining_tables t ON t.id = o.table_id WHERE o.id = ? AND o.restaurant_id = ?`)
+    .get(req.params.orderId, rid);
+  if (!order) return res.status(404).json({ error: 'Order not found' });
+  order.items = db
+    .prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id ASC')
+    .all(order.id)
+    .map((i) => ({ ...i, modifiers: (() => { try { return JSON.parse(i.modifiers_json || '[]'); } catch { return []; } })() }));
+  const printer =
+    db.prepare("SELECT * FROM printers WHERE restaurant_id = ? AND role = 'kitchen' ORDER BY is_default DESC, id ASC LIMIT 1").get(rid) || null;
+  const payload = buildKotEscPos(req.restaurant, order, printer?.paper_width || 80);
+  const out = await dispatchPrintJob({ rid, printer, jobType: 'kot', refId: order.order_no, payloadBuffer: payload });
+  res.status(out.status === 'printed' ? 200 : 502).json(out);
+});
+
+router.get('/print/jobs', requireRole('owner', 'manager', 'cashier'), (req, res) => {
+  const jobs = db
+    .prepare(`
+      SELECT pj.id, pj.printer_id, pj.job_type, pj.ref_id, pj.status, pj.error_message, pj.attempts, pj.created_at, pj.updated_at,
+             p.name as printer_name, p.host as printer_host
+      FROM print_jobs pj
+      LEFT JOIN printers p ON p.id = pj.printer_id
+      WHERE pj.restaurant_id = ?
+      ORDER BY pj.id DESC LIMIT 40
+    `)
+    .all(req.restaurant.id);
+  res.json({ jobs });
+});
+
+router.post('/print/jobs/:id/retry', requireRole('owner', 'manager', 'cashier'), async (req, res) => {
+  const rid = req.restaurant.id;
+  const job = db.prepare('SELECT * FROM print_jobs WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  if (!job) return res.status(404).json({ error: 'Print job not found' });
+  const printer = job.printer_id
+    ? db.prepare('SELECT * FROM printers WHERE id = ? AND restaurant_id = ?').get(job.printer_id, rid)
+    : db.prepare('SELECT * FROM printers WHERE restaurant_id = ? AND role = ? ORDER BY is_default DESC, id ASC LIMIT 1').get(rid, job.job_type === 'kot' ? 'kitchen' : 'receipt');
+  if (!printer) return res.status(400).json({ error: 'No matching printer configured.' });
+  const payload = Buffer.from(job.payload_base64 || '', 'base64');
+  try {
+    const out = await sendRawTcpPrint({ host: printer.host, port: printer.port, payload });
+    db.prepare("UPDATE print_jobs SET status = 'printed', error_message = '', attempts = attempts + 1, updated_at = datetime('now') WHERE id = ?").run(job.id);
+    res.json({ jobId: job.id, status: 'printed', bytesSent: out.bytesSent });
+  } catch (err) {
+    db.prepare("UPDATE print_jobs SET status = 'failed', error_message = ?, attempts = attempts + 1, updated_at = datetime('now') WHERE id = ?").run(err.message, job.id);
+    res.status(502).json({ jobId: job.id, status: 'failed', error: err.message });
+  }
 });
 
 export default router;

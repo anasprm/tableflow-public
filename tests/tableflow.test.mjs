@@ -12,6 +12,8 @@ process.env.JWT_SECRET = 'test-secret-key-for-automated-tests-only-123456';
 process.env.ALLOW_PLAN_SWITCH = '0';
 
 const { db, initSchema, recalculateBill, generateInvoiceNo, generateOrderNo, currentFinancialYear, logAudit, generateQrToken } = await import('../server/db.js');
+const { toPaise, fromPaise, computeBillPaise } = await import('../server/money.js');
+const { buildReceiptEscPos, buildKotEscPos, buildTestEscPos } = await import('../server/escpos.js');
 const { hashPin, verifyPin, verifyLicenceKey } = await import('../server/auth.js');
 const { hasPlanFeature } = await import('../server/plans.js');
 const { seedIfEmpty } = await import('../server/seed.js');
@@ -138,6 +140,58 @@ test('dining tables have unique qr_token and audit log persists entries', () => 
   logAudit(r.id, { actorName: 'Owner', actorRole: 'owner', action: 'test_event', entity: 'system', details: { ok: true } });
   const row = db.prepare("SELECT * FROM audit_logs WHERE restaurant_id = ? AND action = 'test_event'").get(r.id);
   assert.ok(row);
+});
+
+test('integer-paise computeBillPaise avoids float drift and keeps GST off SC', () => {
+  const calc = computeBillPaise({
+    items: [
+      { unit_price: 0.1, quantity: 1 },
+      { unit_price: 0.2, quantity: 1 },
+      { unit_price: 1000, quantity: 1 },
+    ],
+    taxRate: 5,
+    applyServiceCharge: true,
+    serviceChargeRate: 5,
+    channel: 'dine_in',
+    roundOffEnabled: true,
+  });
+  assert.equal(calc.subtotalPaise, 100030);
+  assert.equal(fromPaise(calc.subtotalPaise), 1000.3);
+  assert.equal(calc.taxPaise, 5002); // 5% of 1000.30 = 50.015 -> 5002 paise (never on SC!)
+  assert.equal(calc.serviceChargePaise, 5002);
+  assert.equal(calc.totalPaise % 100, 0); // whole rupee rounded
+});
+
+test('ESC/POS builders emit INIT, Rs. sanitization, and CUT bytes for 58mm and 80mm', () => {
+  const receiptBuf = buildReceiptEscPos(
+    { name: 'Harbour Road Kitchen', tax_rate: 5, split_tax: 1, gstin: '32ABCDE1234F1Z5', upi_id: 'shop@okaxis' },
+    { invoice_no: 'INV-2627-0001', channel: 'dine_in', customer_name: 'Walk-in', subtotal: 300, discount_amount: 0, tax_amount: 15, total_amount: 315, items: [{ name: 'Appam', quantity: 2, unit_price: 150, item_status: 'ready' }] },
+    58
+  );
+  assert.equal(receiptBuf[0], 0x1b);
+  assert.equal(receiptBuf[1], 0x40); // ESC @ INIT
+  assert.ok(receiptBuf.toString('ascii').includes('INV-2627-0001'));
+  assert.ok(receiptBuf.toString('ascii').includes('Rs.315.00'));
+  assert.ok(receiptBuf.includes(Buffer.from([0x1d, 0x56, 0x42, 0x00]))); // GS V CUT
+
+  const kotBuf = buildKotEscPos({ name: 'Harbour Road' }, { order_no: 'KOT-105', table_code: 'T-02', items: [{ name: 'Fish Curry', quantity: 1, notes: 'Less spicy' }] }, 80);
+  assert.ok(kotBuf.toString('ascii').includes('KOT-105'));
+  assert.ok(kotBuf.toString('ascii').includes('Less spicy'));
+
+  const testBuf = buildTestEscPos({ name: 'Counter', host: '192.168.1.50', port: 9100, paper_width: 80 });
+  assert.ok(testBuf.toString('ascii').includes('TABLEFLOW PRINTER TEST'));
+});
+
+test('recalculateBill mirrors exact integer-paise columns in SQLite', () => {
+  const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();
+  const bRes = db.prepare("INSERT INTO bills (restaurant_id, invoice_no, channel, status) VALUES (?, 'INV-PAISE-1', 'dine_in', 'open')").run(r.id);
+  const billId = Number(bRes.lastInsertRowid);
+  const item = db.prepare('SELECT id, name FROM menu_items LIMIT 1').get();
+  db.prepare("INSERT INTO order_items (order_id, bill_id, restaurant_id, menu_item_id, name, unit_price, quantity, item_status) VALUES (1, ?, ?, ?, ?, 250, 2, 'preparing')").run(billId, r.id, item.id, item.name);
+  const b = recalculateBill(billId);
+  assert.equal(b.subtotal_paise, 50000);
+  assert.equal(b.tax_paise, toPaise(b.tax_amount));
+  assert.equal(b.total_paise, toPaise(b.total_amount));
 });
 
 test.after(() => {
