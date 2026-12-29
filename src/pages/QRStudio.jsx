@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Printer, Download, ExternalLink, QrCode, Smartphone, AlertTriangle, Lock } from 'lucide-react';
+import { Printer, Download, ExternalLink, QrCode, Smartphone, AlertTriangle, Lock, CreditCard } from 'lucide-react';
+import BusinessCardStudio from '../components/BusinessCardStudio.jsx';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, downloadDataUrl, isLocalhostUrl } from '../lib/qr.js';
@@ -50,6 +51,7 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', res
 export default function QRStudio() {
   const { restaurant } = useAuth();
   const [tables, setTables] = useState([]);
+  const [tab, setTab] = useState('cards');
 
   useEffect(() => {
     apiFetch('/api/admin/tables').then((r) => setTables(r.tables || [])).catch(() => {});
@@ -71,15 +73,40 @@ export default function QRStudio() {
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">QR Codes</h1>
           <p className="text-xs text-zinc-600">Download or print table menu QRs, online delivery QR, and counter UPI QR</p>
         </div>
-        <button
-          onClick={() => window.print()}
-          disabled={usingLocalhost}
-          title={usingLocalhost ? 'Set your LAN IP or Public QR URL in Settings before printing' : undefined}
-          className="tf-btn-dark px-3.5 py-2 text-xs disabled:opacity-45"
-        >
-          <Printer className="h-3.5 w-3.5" /> Print All Cards
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-[#e5e3dc] bg-[#efede8] p-0.5">
+            <button
+              type="button"
+              onClick={() => setTab('qr')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${tab === 'qr' ? 'bg-white text-[#141618] shadow-xs' : 'text-[#5c646c]'}`}
+            >
+              <QrCode className="h-3.5 w-3.5" /> Table &amp; Counter QRs
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('cards')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${tab === 'cards' ? 'bg-white text-[#141618] shadow-xs' : 'text-[#5c646c]'}`}
+            >
+              <CreditCard className="h-3.5 w-3.5" /> Business Card Template
+            </button>
+          </div>
+          {tab === 'qr' && (
+            <button
+              onClick={() => window.print()}
+              disabled={usingLocalhost}
+              title={usingLocalhost ? 'Set your LAN IP or Public QR URL in Settings before printing' : undefined}
+              className="tf-btn-dark px-3.5 py-2 text-xs disabled:opacity-45"
+            >
+              <Printer className="h-3.5 w-3.5" /> Print All Cards
+            </button>
+          )}
+        </div>
       </div>
+
+      {tab === 'cards' ? (
+        <BusinessCardStudio restaurant={restaurant} hasDelivery={hasDelivery} />
+      ) : (
+      <>
 
       {usingLocalhost && (
         <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
@@ -153,6 +180,8 @@ export default function QRStudio() {
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }
