@@ -23,6 +23,7 @@ export default function DeliveryHub() {
   const [orders, setOrders] = useState([]);
   const [showCompleted, setShowCompleted] = useState(false);
   const [qrBill, setQrBill] = useState(null);
+  const [unpaidError, setUnpaidError] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -38,10 +39,23 @@ export default function DeliveryHub() {
     });
   }, [load, subscribe]);
 
-  const moveStage = async (order, nextStatus) => {
+  const moveStage = async (order, nextStatus, confirmUnpaid = false) => {
     const finalStatus = order.channel === 'pickup' && nextStatus === 'out_for_delivery' ? 'delivered' : nextStatus;
-    await apiFetch(`/api/admin/orders/${order.id}/status`, { method: 'PATCH', body: { delivery_status: finalStatus } });
-    load();
+    setUnpaidError('');
+    try {
+      await apiFetch(`/api/admin/orders/${order.id}/status`, {
+        method: 'PATCH',
+        body: { delivery_status: finalStatus, ...(confirmUnpaid ? { confirmUnpaid: true } : {}) },
+      });
+      load();
+    } catch (err) {
+      if (err.data?.requiresConfirmation || err.status === 409) {
+        const proceed = window.confirm(`${err.message}\n\nClick OK to mark delivered while unpaid (it will stay visible in Active until paid).`);
+        if (proceed) return moveStage(order, finalStatus, true);
+      } else {
+        setUnpaidError(err.message);
+      }
+    }
   };
 
   const openPaymentQr = async (billId) => {
@@ -85,6 +99,10 @@ export default function DeliveryHub() {
           </a>
         </div>
       </div>
+
+      {unpaidError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-800">{unpaidError}</div>
+      )}
 
       <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-5">
         {STAGES.map((stage) => {
@@ -148,9 +166,13 @@ export default function DeliveryHub() {
                             {o.channel === 'pickup' && stage.key === 'ready' ? 'Handed Over' : stage.nextLabel}
                             <ArrowRight className="h-3 w-3" />
                           </button>
+                        ) : o.bill_status !== 'paid' ? (
+                          <button onClick={() => openPaymentQr(o.bill_id)} className="flex-1 rounded-lg bg-red-700 py-1.5 text-xs font-semibold text-white hover:bg-red-800">
+                            Collect Payment
+                          </button>
                         ) : (
                           <span className="flex flex-1 items-center justify-center gap-1 text-[11px] font-medium text-emerald-700">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Paid &amp; Done
                           </span>
                         )}
                       </div>

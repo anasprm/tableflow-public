@@ -11,9 +11,11 @@ fs.mkdirSync(dataDir, { recursive: true });
 
 const dbPath = process.env.DB_PATH || path.join(dataDir, 'tableflow.sqlite');
 const backupDir = process.env.BACKUP_DIR || path.join(path.dirname(dbPath), 'backups');
+const uploadsDir = process.env.UPLOADS_DIR || path.join(path.dirname(dbPath), 'uploads');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 fs.mkdirSync(backupDir, { recursive: true });
-export { dbPath, dataDir, backupDir };
+fs.mkdirSync(uploadsDir, { recursive: true });
+export { dbPath, dataDir, backupDir, uploadsDir };
 export const db = new DatabaseSync(dbPath);
 
 db.exec('PRAGMA journal_mode = WAL;');
@@ -357,6 +359,11 @@ export function initSchema() {
     "ALTER TABLE restaurants ADD COLUMN timezone TEXT DEFAULT 'Asia/Kolkata';",
     "ALTER TABLE restaurants ADD COLUMN round_off_enabled INTEGER DEFAULT 1;",
     "ALTER TABLE restaurants ADD COLUMN licence_expires_at TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN open_time TEXT DEFAULT '11:30';",
+    "ALTER TABLE restaurants ADD COLUMN close_time TEXT DEFAULT '23:00';",
+    "ALTER TABLE restaurants ADD COLUMN enforce_hours INTEGER DEFAULT 1;",
+    "ALTER TABLE restaurants ADD COLUMN backup_dir TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN cogs_mode TEXT DEFAULT 'expenses_only';",
     "ALTER TABLE dining_tables ADD COLUMN qr_token TEXT DEFAULT '';",
     "ALTER TABLE dining_tables ADD COLUMN reserved_for TEXT DEFAULT '';",
     "ALTER TABLE dining_tables ADD COLUMN reserved_phone TEXT DEFAULT '';",
@@ -419,6 +426,16 @@ export function initSchema() {
     `);
   } catch {}
 
+  // Performance indexes for billing/orders/customers pagination
+  try {
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_bills_rest_status_closed ON bills(restaurant_id, status, closed_at);
+      CREATE INDEX IF NOT EXISTS idx_bills_rest_opened ON bills(restaurant_id, opened_at);
+      CREATE INDEX IF NOT EXISTS idx_orders_rest_status ON orders(restaurant_id, kitchen_status, delivery_status);
+      CREATE INDEX IF NOT EXISTS idx_customers_rest_phone ON customers(restaurant_id, phone);
+    `);
+  } catch {}
+
   // Ensure every existing dining table has an unguessable QR token
   try {
     const missing = db.prepare("SELECT id FROM dining_tables WHERE qr_token IS NULL OR qr_token = ''").all();
@@ -451,26 +468,39 @@ export function currentFinancialYear(date = new Date()) {
   return `${String(startYear).slice(-2)}${String(startYear + 1).slice(-2)}`;
 }
 
-export function createLocalBackup(label = 'auto') {
+export function getEffectiveBackupDir(customDir = '') {
+  const trimmed = String(customDir || '').trim();
+  if (trimmed && path.isAbsolute(trimmed)) {
+    try {
+      fs.mkdirSync(trimmed, { recursive: true });
+      fs.accessSync(trimmed, fs.constants.W_OK);
+      return trimmed;
+    } catch {}
+  }
+  return backupDir;
+}
+
+export function createLocalBackup(label = 'auto', customDir = '') {
   try {
     if (!fs.existsSync(dbPath)) return null;
+    const targetDir = getEffectiveBackupDir(customDir);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const filename = `tableflow-${label}-${stamp}.sqlite`;
-    const dest = path.join(backupDir, filename);
+    const dest = path.join(targetDir, filename);
     // Use SQLite VACUUM INTO for a consistent snapshot even in WAL mode
     const escaped = dest.replace(/'/g, "''");
     db.exec(`VACUUM INTO '${escaped}';`);
 
-    // Retain most recent 14 backups
+    // Retain most recent 14 non-safety backups
     const files = fs
-      .readdirSync(backupDir)
-      .filter((f) => f.endsWith('.sqlite'))
-      .map((f) => ({ name: f, mtime: fs.statSync(path.join(backupDir, f)).mtimeMs }))
+      .readdirSync(targetDir)
+      .filter((f) => f.endsWith('.sqlite') && !f.startsWith('pre-'))
+      .map((f) => ({ name: f, mtime: fs.statSync(path.join(targetDir, f)).mtimeMs }))
       .sort((a, b) => b.mtime - a.mtime);
     for (const old of files.slice(14)) {
-      try { fs.unlinkSync(path.join(backupDir, old.name)); } catch {}
+      try { fs.unlinkSync(path.join(targetDir, old.name)); } catch {}
     }
-    return { filename, path: dest, sizeBytes: fs.statSync(dest).size };
+    return { filename, path: dest, dir: targetDir, sizeBytes: fs.statSync(dest).size, createdAt: new Date().toISOString() };
   } catch (err) {
     console.error('Local backup failed:', err.message);
     return null;

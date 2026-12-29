@@ -17,6 +17,22 @@ const { buildReceiptEscPos, buildKotEscPos, buildTestEscPos } = await import('..
 const { hashPin, verifyPin, verifyLicenceKey } = await import('../server/auth.js');
 const { hasPlanFeature } = await import('../server/plans.js');
 const { seedIfEmpty } = await import('../server/seed.js');
+const {
+  getBusinessDate,
+  lastNDates,
+  tzDayBoundsUtcSql,
+  isWithinOpeningHours,
+} = await import('../server/time.js');
+const {
+  validateContactDetails,
+  validatePinStrength,
+  normalizeIndianMobile,
+  isValidGstin,
+} = await import('../server/validation.js');
+const { default: publicRoutes } = await import('../server/routes/public.js');
+const { default: adminRoutes } = await import('../server/routes/admin.js');
+const { signToken } = await import('../server/auth.js');
+const { default: express } = await import('express');
 
 initSchema();
 seedIfEmpty();
@@ -192,6 +208,197 @@ test('recalculateBill mirrors exact integer-paise columns in SQLite', () => {
   assert.equal(b.subtotal_paise, 50000);
   assert.equal(b.tax_paise, toPaise(b.tax_amount));
   assert.equal(b.total_paise, toPaise(b.total_amount));
+});
+
+test('C1: IST midnight boundaries place 23:45 and 00:15 IST on correct business dates', () => {
+  // 2026-12-28 18:15:00Z = 2026-12-28 23:45 IST
+  // 2026-12-28 18:45:00Z = 2026-12-29 00:15 IST
+  assert.equal(getBusinessDate('2026-12-28 18:15:00', 'Asia/Kolkata'), '2026-12-28');
+  assert.equal(getBusinessDate('2026-12-28 18:45:00', 'Asia/Kolkata'), '2026-12-29');
+
+  const bounds = tzDayBoundsUtcSql('2026-12-29', 'Asia/Kolkata');
+  assert.equal(bounds.startSql, '2026-12-28 18:30:00');
+  assert.equal(bounds.endSql, '2026-12-29 18:30:00');
+
+  const days = lastNDates(7, 'Asia/Kolkata', new Date('2026-12-29T10:00:00Z'));
+  assert.equal(days.length, 7);
+  assert.equal(days[6], '2026-12-29');
+  assert.equal(days[0], '2026-12-23');
+});
+
+test('C5 & C8: Indian mobile validation, weak PIN rejection, and GSTIN validation', () => {
+  assert.equal(normalizeIndianMobile('+91 98765-43210'), '+919876543210');
+  assert.equal(normalizeIndianMobile('9876543210'), '+919876543210');
+  assert.equal(normalizeIndianMobile('efwewfwfw'), null);
+  assert.equal(normalizeIndianMobile('1234567890'), null);
+
+  const badDelivery = validateContactDetails({
+    channel: 'delivery',
+    customerName: 'q',
+    customerPhone: 'efwewfwfw',
+    customerAddress: 'dqqdq',
+  });
+  assert.equal(badDelivery.ok, false);
+  assert.ok(badDelivery.errors.customerName);
+  assert.ok(badDelivery.errors.customerPhone);
+  assert.ok(badDelivery.errors.customerAddress);
+
+  const goodDelivery = validateContactDetails({
+    channel: 'delivery',
+    customerName: 'Ananya Nair',
+    customerPhone: '+91 9876543210',
+    customerAddress: '14 Harbour Road, Fort Kochi',
+  });
+  assert.equal(goodDelivery.ok, true);
+  assert.equal(goodDelivery.cleaned.customerPhone, '+919876543210');
+
+  assert.equal(validatePinStrength('1234').ok, false);
+  assert.equal(validatePinStrength('1111').ok, false);
+  assert.equal(validatePinStrength('0000').ok, false);
+  assert.equal(validatePinStrength('4829').ok, true);
+
+  assert.equal(isValidGstin('32ABCDE1234F1Z5'), true);
+  assert.equal(isValidGstin('INVALID'), false);
+});
+
+test('H10: opening hours helper enforces open/close windows in IST', () => {
+  // 04:53Z = 10:23 IST (before 11:30 opening)
+  assert.equal(isWithinOpeningHours('11:30', '23:00', new Date('2026-12-29T04:53:00Z'), 'Asia/Kolkata').open, false);
+  // 10:30Z = 16:00 IST (open)
+  assert.equal(isWithinOpeningHours('11:30', '23:00', new Date('2026-12-29T10:30:00Z'), 'Asia/Kolkata').open, true);
+  // Overnight 18:00 -> 02:00 at 20:00Z = 01:30 IST (open)
+  assert.equal(isWithinOpeningHours('18:00', '02:00', new Date('2026-12-29T20:00:00Z'), 'Asia/Kolkata').open, true);
+});
+
+test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Waiter RBAC, C9 guest pay, C10 QR token, H2 7-day fill, H7 quote', async () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/public', publicRoutes);
+  app.use('/api/admin', adminRoutes);
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();
+    db.prepare("UPDATE restaurants SET enforce_hours = 0, round_off_enabled = 1, tax_rate = 5 WHERE id = ?").run(r.id);
+    const owner = db.prepare("SELECT * FROM users WHERE restaurant_id = ? AND role = 'owner' LIMIT 1").get(r.id);
+    const waiter = db.prepare("SELECT * FROM users WHERE restaurant_id = ? AND role = 'waiter' LIMIT 1").get(r.id);
+    const table = db.prepare('SELECT * FROM dining_tables WHERE restaurant_id = ? LIMIT 1').get(r.id);
+    const item = db.prepare('SELECT * FROM menu_items WHERE restaurant_id = ? AND is_available = 1 LIMIT 1').get(r.id);
+
+    const ownerToken = signToken({ userId: owner.id, restaurantId: r.id, role: 'owner' });
+    const waiterToken = signToken({ userId: waiter.id, restaurantId: r.id, role: 'waiter' });
+    const ownerH = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' };
+    const waiterH = { Authorization: `Bearer ${waiterToken}`, 'Content-Type': 'application/json' };
+
+    // C3: SQL totals match entire DB (>150 bills)
+    const totalBillsDb = db.prepare('SELECT COUNT(*) as c FROM bills WHERE restaurant_id = ?').get(r.id).c;
+    assert.ok(totalBillsDb > 150, `Expected >150 bills, got ${totalBillsDb}`);
+    const billsRes = await fetch(`${baseUrl}/api/admin/bills?page=1&pageSize=25`, { headers: ownerH }).then((x) => x.json());
+    assert.equal(billsRes.bills.length, 25);
+    assert.equal(billsRes.summary.totalCount, totalBillsDb);
+
+    // H2: Dashboard always returns 7 dates in dailyTrend
+    const dashRes = await fetch(`${baseUrl}/api/admin/dashboard`, { headers: ownerH }).then((x) => x.json());
+    assert.equal(dashRes.dailyTrend.length, 7);
+
+    // C7: Waiter cannot read revenue, settings, audit logs, or delete staff
+    const revWaiter = await fetch(`${baseUrl}/api/admin/analytics/revenue`, { headers: waiterH });
+    assert.equal(revWaiter.status, 403);
+    const setWaiter = await fetch(`${baseUrl}/api/admin/settings`, { headers: waiterH });
+    assert.equal(setWaiter.status, 403);
+    const audWaiter = await fetch(`${baseUrl}/api/admin/audit-logs`, { headers: waiterH });
+    assert.equal(audWaiter.status, 403);
+
+    // C10: Table QR token must be valid for menu & order
+    const noTok = await fetch(`${baseUrl}/api/public/${r.slug}/menu?table=${table.code}`);
+    assert.equal(noTok.status, 403);
+    const badTok = await fetch(`${baseUrl}/api/public/${r.slug}/menu?table=${table.code}&t=wrongtoken`);
+    assert.equal(badTok.status, 403);
+    const okTok = await fetch(`${baseUrl}/api/public/${r.slug}/menu?table=${table.code}&t=${table.qr_token}`);
+    assert.equal(okTok.status, 200);
+
+    const badOrderTok = await fetch(`${baseUrl}/api/public/${r.slug}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'dine_in', tableCode: table.code, tableToken: 'oldtoken', items: [{ menuItemId: item.id, quantity: 1 }] }),
+    });
+    assert.equal(badOrderTok.status, 403);
+
+    // C5: Junk delivery contact details refused by API
+    const junkDel = await fetch(`${baseUrl}/api/public/${r.slug}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'delivery',
+        customerName: 'qqqk',
+        customerPhone: 'efwewfwfw',
+        customerAddress: 'dqqdq',
+        items: [{ menuItemId: item.id, quantity: 1 }],
+      }),
+    });
+    assert.equal(junkDel.status, 400);
+
+    // Valid delivery order + C6 unpaid delivery guard + C9 guest pay never auto-marks paid
+    const okDelRes = await fetch(`${baseUrl}/api/public/${r.slug}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'delivery',
+        customerName: 'Meera Menon',
+        customerPhone: '9876543210',
+        customerAddress: '24 Princess Street, Fort Kochi',
+        items: [{ menuItemId: item.id, quantity: 1 }],
+      }),
+    });
+    assert.equal(okDelRes.status, 201);
+    const okDel = await okDelRes.json();
+
+    // H7: Quote matches actual order bill total with round_off
+    const quoteRes = await fetch(`${baseUrl}/api/public/${r.slug}/quote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'delivery', items: [{ menuItemId: item.id, quantity: 1 }] }),
+    }).then((x) => x.json());
+    assert.equal(quoteRes.total, okDel.bill.total_amount);
+
+    // C6: Trying to mark unpaid order delivered returns 409 confirmation warning
+    const blockDel = await fetch(`${baseUrl}/api/admin/orders/${okDel.order.id}/status`, {
+      method: 'PATCH',
+      headers: ownerH,
+      body: JSON.stringify({ delivery_status: 'delivered' }),
+    });
+    assert.equal(blockDel.status, 409);
+
+    // C9: Public "I paid" claim returns 202 pendingVerification and bill stays unpaid
+    const claimRes = await fetch(`${baseUrl}/api/public/bill/${okDel.bill.id}/pay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method: 'upi_qr', reference: 'UTR123456' }),
+    });
+    assert.equal(claimRes.status, 202);
+    const billAfterClaim = db.prepare('SELECT status FROM bills WHERE id = ?').get(okDel.bill.id);
+    assert.notEqual(billAfterClaim.status, 'paid');
+
+    // H8: Day Close requires note when variance != 0
+    const badClose = await fetch(`${baseUrl}/api/admin/day-close`, {
+      method: 'POST',
+      headers: ownerH,
+      body: JSON.stringify({ openingCash: 1000, cashPaidOut: 0, countedCash: 900, notes: '' }),
+    });
+    assert.equal(badClose.status, 400);
+
+    // C8: Cannot create staff with weak PIN 1234
+    const weakStaff = await fetch(`${baseUrl}/api/admin/staff`, {
+      method: 'POST',
+      headers: ownerH,
+      body: JSON.stringify({ name: 'Test Staff', email: 'weak@test.local', role: 'waiter', pin: '1234' }),
+    });
+    assert.equal(weakStaff.status, 400);
+  } finally {
+    server.close();
+  }
 });
 
 test.after(() => {

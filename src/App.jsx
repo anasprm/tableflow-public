@@ -3,7 +3,9 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { RealtimeProvider } from './context/RealtimeContext.jsx';
 import Layout from './components/Layout.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import PlanGate from './components/PlanGate.jsx';
+import DayClose from './pages/DayClose.jsx';
 import Landing from './pages/Landing.jsx';
 import { LoginPage, SignupPage } from './pages/AuthPages.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -54,6 +56,7 @@ export default function App() {
     <AuthProvider>
       <RealtimeProvider>
         <BrowserRouter>
+          <ErrorBoundary>
           <Routes>
             {/* Public SaaS & Customer Routes */}
             <Route path="/" element={needsSetup ? <Navigate to="/setup" replace /> : <Landing />} />
@@ -78,6 +81,7 @@ export default function App() {
               <Route path="kitchen" element={<PlanGate feature="kitchen" featureLabel="Kitchen Display"><KitchenDisplay /></PlanGate>} />
               <Route path="delivery" element={<PlanGate feature="delivery" featureLabel="Delivery & Pickup"><DeliveryHub /></PlanGate>} />
               <Route path="billing" element={<BillingHistory />} />
+              <Route path="day-close" element={<DayClose />} />
               <Route path="revenue" element={<PlanGate feature="revenue" featureLabel="Revenue & Expenses"><RevenueAnalytics /></PlanGate>} />
               <Route path="menu" element={<MenuManager />} />
               <Route path="qr-studio" element={<QRStudio />} />
@@ -87,6 +91,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </ErrorBoundary>
         </BrowserRouter>
       </RealtimeProvider>
     </AuthProvider>

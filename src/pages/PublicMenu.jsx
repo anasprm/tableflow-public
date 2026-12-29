@@ -26,6 +26,7 @@ export default function PublicMenu() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const tableCode = searchParams.get('table') || '';
+  const tableToken = searchParams.get('t') || '';
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -46,7 +47,10 @@ export default function PublicMenu() {
 
   const loadMenu = useCallback(async () => {
     try {
-      const q = tableCode ? `?table=${encodeURIComponent(tableCode)}` : '';
+      const qs = new URLSearchParams();
+      if (tableCode) qs.set('table', tableCode);
+      if (tableToken) qs.set('t', tableToken);
+      const q = qs.toString() ? `?${qs.toString()}` : '';
       const res = await apiFetch(`/api/public/${slug}/menu${q}`);
       setData(res);
       setError('');
@@ -55,7 +59,7 @@ export default function PublicMenu() {
     } finally {
       setLoading(false);
     }
-  }, [slug, tableCode]);
+  }, [slug, tableCode, tableToken]);
 
   useEffect(() => {
     loadMenu();
@@ -164,6 +168,7 @@ export default function PublicMenu() {
         body: {
           channel: 'dine_in',
           tableCode,
+          tableToken,
           customerName: guestName.trim() || `Table ${tableCode} Guest`,
           items: cart.map((c) => ({
             menuItemId: c.menuItemId,
@@ -191,7 +196,7 @@ export default function PublicMenu() {
     try {
       const res = await apiFetch(`/api/public/${slug}/table/${encodeURIComponent(tableCode)}/action`, {
         method: 'POST',
-        body: { action },
+        body: { action, tableToken },
       });
       showToast(res.message);
       loadMenu();
@@ -215,9 +220,18 @@ export default function PublicMenu() {
   if (error || !data?.restaurant) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#faf9f7] p-6 text-center">
-        <p className="text-base font-semibold text-[#141618]">Menu not found</p>
-        <p className="mt-1 text-sm text-[#636b73]">{error}</p>
-        <Link to="/" className="tf-btn-dark mt-4 px-4 py-2 text-xs">Back Home</Link>
+        <p className="text-base font-semibold text-[#141618]">
+          {error?.toLowerCase().includes('qr') ? 'Table QR expired or invalid' : 'Menu not found'}
+        </p>
+        <p className="mt-1 max-w-sm text-sm text-[#636b73]">{error}</p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {tableCode && (
+            <Link to={`/menu/${slug}`} className="tf-btn-primary px-4 py-2 text-xs">
+              Browse Full Menu
+            </Link>
+          )}
+          <Link to="/" className="tf-btn-dark px-4 py-2 text-xs">Back Home</Link>
+        </div>
       </div>
     );
   }

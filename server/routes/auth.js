@@ -1,6 +1,20 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import { db } from '../db.js';
-import { hashPassword, verifyPassword, hashPin, verifyPin, signToken, sanitizeUser, requireAuth, rateLimit } from '../auth.js';
+import {
+  hashPassword,
+  verifyPassword,
+  hashPin,
+  verifyPin,
+  signToken,
+  sanitizeUser,
+  requireAuth,
+  rateLimit,
+  getPinLockoutRemainingSec,
+  recordPinFailure,
+  clearPinFailures,
+} from '../auth.js';
+import { validatePinStrength } from '../validation.js';
 
 const router = express.Router();
 const authLimiter = rateLimit({ windowMs: 60000, max: 20, message: 'Too many sign-in attempts. Please wait a minute.' });
@@ -100,7 +114,7 @@ router.post('/register', authLimiter, (req, res) => {
   const userRes = db.prepare(`
     INSERT INTO users (restaurant_id, name, email, password_hash, role, pin)
     VALUES (?, ?, ?, ?, 'owner', ?)
-  `).run(rid, ownerName.trim(), email.trim().toLowerCase(), hashPassword(password), hashPin('1111'));
+  `).run(rid, ownerName.trim(), email.trim().toLowerCase(), hashPassword(password), '');
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userRes.lastInsertRowid));
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
@@ -129,6 +143,13 @@ router.post('/switch-role', requireAuth, authLimiter, (req, res) => {
   }
   // Never allow privilege escalation without verifying the target user's PIN
   if (req.user.role !== 'owner' && target.id !== req.user.id) {
+    const lockKey = `switch:${req.restaurant.id}:${target.id}`;
+    const waitSec = getPinLockoutRemainingSec(lockKey);
+    if (waitSec > 0) {
+      return res.status(429).json({
+        error: `PIN locked after repeated failed attempts. Try again in ${Math.ceil(waitSec / 60)} min.`,
+      });
+    }
     if (!pin) {
       return res.status(403).json({
         error: 'Enter the target staff PIN to switch accounts.',
@@ -136,8 +157,10 @@ router.post('/switch-role', requireAuth, authLimiter, (req, res) => {
       });
     }
     if (!verifyPin(pin, target.pin)) {
+      recordPinFailure(lockKey);
       return res.status(403).json({ error: 'Incorrect PIN.' });
     }
+    clearPinFailures(lockKey);
   }
   const token = signToken({ userId: target.id, restaurantId: target.restaurant_id, role: target.role });
   res.json({ token, user: sanitizeUser(target), restaurant: req.restaurant });

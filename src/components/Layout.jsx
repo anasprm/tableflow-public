@@ -25,6 +25,8 @@ import {
   ChevronRight,
   Search,
   Keyboard,
+  ClipboardCheck,
+  Undo2,
 } from 'lucide-react';
 import CommandPalette from './CommandPalette.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -55,6 +57,7 @@ const NAV_GROUPS = [
     label: 'Business',
     items: [
       { to: '/app/billing', label: 'Bills & Invoices', icon: ReceiptText, feature: 'billing' },
+      { to: '/app/day-close', label: 'Day Close', icon: ClipboardCheck, feature: 'billing' },
       { to: '/app/revenue', label: 'Revenue & Expenses', icon: TrendingUp, feature: 'revenue' },
       { to: '/app/customers', label: 'Customers & Promos', icon: Users, feature: 'customers' },
       { to: '/app/settings', label: 'Settings', icon: Settings, feature: 'settings' },
@@ -68,6 +71,7 @@ const ROUTE_TITLES = {
   '/app/kitchen': 'Kitchen Display',
   '/app/delivery': 'Delivery & Pickup',
   '/app/billing': 'Bills & Invoices',
+  '/app/day-close': 'Day Close',
   '/app/revenue': 'Revenue & Expenses',
   '/app/menu': 'Menu',
   '/app/qr-studio': 'QR Codes',
@@ -90,9 +94,12 @@ export default function Layout() {
   });
   const [alerts, setAlerts] = useState([]);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [clearedAlertIds, setClearedAlertIds] = useState([]);
+  const [firstTable, setFirstTable] = useState(null);
   const [roleModal, setRoleModal] = useState({ open: false, role: '', pin: '', error: '' });
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -113,6 +120,7 @@ export default function Layout() {
 
   useEffect(() => {
     loadAlerts();
+    apiFetch('/api/admin/tables').then((d) => setFirstTable(d.tables?.[0] || null)).catch(() => {});
     return subscribe((evt) => {
       if (['alert_created', 'alert_resolved', 'order_created', 'bill_paid'].includes(evt.type)) {
         loadAlerts();
@@ -162,7 +170,17 @@ export default function Layout() {
   };
 
   const resolveAll = async () => {
-    await apiFetch('/api/admin/alerts/resolve-all', { method: 'POST' });
+    const res = await apiFetch('/api/admin/alerts/resolve-all', { method: 'POST' });
+    if (res?.clearedIds?.length > 0) {
+      setClearedAlertIds(res.clearedIds);
+    }
+    loadAlerts();
+  };
+
+  const undoResolveAll = async () => {
+    if (!clearedAlertIds.length) return;
+    await apiFetch('/api/admin/alerts/unresolve', { method: 'POST', body: { ids: clearedAlertIds } });
+    setClearedAlertIds([]);
     loadAlerts();
   };
 
@@ -293,7 +311,7 @@ export default function Layout() {
           </div>
           <div className={hasDelivery ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-1'}>
             <a
-              href={buildMenuUrl(restaurant?.slug || '', 'T-01')}
+              href={buildMenuUrl(restaurant?.slug || '', firstTable?.code || '', firstTable?.qr_token || '')}
               target="_blank"
               rel="noreferrer"
               className="flex items-center justify-center gap-1 rounded-lg border border-[#343a40] bg-[#1f2326] px-2 py-1.5 text-xs font-medium text-[#e8ebee] transition hover:border-[#495057] hover:text-white"
@@ -314,27 +332,15 @@ export default function Layout() {
         </div>
       )}
 
-      {/* Account & Role */}
+      {/* Account (C7: casual role switcher removed from production sidebar) */}
       <div className="border-t border-[#2f3439] p-2.5">
         {!isCompact ? (
           <>
             <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2f3439] bg-[#1f2326] px-2.5 py-2">
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold text-white">{user?.name}</div>
-                <div className="text-xs capitalize text-[#a8b0b8]">{user?.role}</div>
+                <div className="text-xs capitalize text-[#a8b0b8]">{user?.role} · {currentPlan.name}</div>
               </div>
-              <select
-                aria-label="Switch staff role"
-                value={user?.role || 'owner'}
-                onChange={(e) => handleRoleSelect(e.target.value)}
-                className="rounded-md border border-[#444b52] bg-[#171a1c] px-1.5 py-1 text-xs font-medium text-white outline-none"
-              >
-                <option value="owner">Owner</option>
-                <option value="manager">Manager</option>
-                <option value="kitchen">Kitchen</option>
-                <option value="waiter">Waiter</option>
-                <option value="cashier">Cashier</option>
-              </select>
             </div>
             <button
               onClick={() => {
@@ -447,7 +453,7 @@ export default function Layout() {
             >
               <Search className="h-3.5 w-3.5" />
               <span className="hidden md:inline">Search</span>
-              <kbd className="hidden rounded border border-current/20 px-1 font-mono text-xs opacity-70 lg:inline">⌘K</kbd>
+              <kbd className="hidden rounded border border-current/20 px-1 font-mono text-xs opacity-70 lg:inline">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
             </button>
             <button
               onClick={() => setShortcutsOpen(true)}
@@ -461,16 +467,6 @@ export default function Layout() {
             >
               <Keyboard className="h-3.5 w-3.5" />
             </button>
-            <Link
-              to="/app/settings"
-              className={`hidden rounded-md border px-2 py-1 text-[11px] font-medium transition xl:inline-flex ${
-                isKitchenFull
-                  ? 'border-[#2f3439] bg-[#1f2326] text-[#c7cdd2] hover:text-white'
-                  : 'border-[#e5e3dc] bg-[#f5f4f0] text-[#495057] hover:border-[#d0cec6]'
-              }`}
-            >
-              {currentPlan.name}
-            </Link>
 
             <button
               onClick={() => setSoundEnabled((s) => !s)}
@@ -515,14 +511,25 @@ export default function Layout() {
                   >
                     <div className="flex items-center justify-between border-b border-[#efede8] px-4 py-2.5">
                       <span className="text-xs font-semibold">Pending Alerts</span>
-                      {alerts.length > 0 && (
-                        <button
-                          onClick={resolveAll}
-                          className="flex items-center gap-1 text-[11px] font-medium text-[#d9480f] hover:underline"
-                        >
-                          <CheckCheck className="h-3.5 w-3.5" /> Clear all
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {clearedAlertIds.length > 0 && (
+                          <button
+                            onClick={undoResolveAll}
+                            className="flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                          >
+                            <Undo2 className="h-3 w-3" /> Undo
+                          </button>
+                        )}
+                        {alerts.length > 0 && (
+                          <button
+                            onClick={resolveAll}
+                            title="Clears non-payment alerts only"
+                            className="flex items-center gap-1 text-xs font-medium text-[#d9480f] hover:underline"
+                          >
+                            <CheckCheck className="h-3.5 w-3.5" /> Clear non-payment
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="max-h-80 divide-y divide-[#efede8] overflow-y-auto">
                       {alerts.length === 0 ? (
@@ -544,15 +551,26 @@ export default function Layout() {
                               >
                                 {a.type.replace(/_/g, ' ')}
                               </span>
-                              <p className="mt-1 text-xs font-medium text-[#141618]">{a.message}</p>
+                              <p className="mt-1 text-xs font-medium text-[#141618]">{String(a.message || '').replace(/\b1 items\b/g, '1 item')}</p>
                               <p className="mt-0.5 text-xs text-[#5c646c]">{formatElapsed(a.created_at)}</p>
                             </div>
-                            <button
-                              onClick={() => resolveAlert(a.id)}
-                              className="tf-btn-secondary shrink-0 px-2 py-1 text-xs"
-                            >
-                              Done
-                            </button>
+                            <div className="flex shrink-0 flex-col gap-1">
+                              {a.bill_id && ['payment_claimed', 'request_bill'].includes(a.type) && (
+                                <Link
+                                  to={`/app/billing?bill=${a.bill_id}`}
+                                  onClick={() => setAlertsOpen(false)}
+                                  className="tf-btn-primary px-2 py-1 text-xs"
+                                >
+                                  View Bill
+                                </Link>
+                              )}
+                              <button
+                                onClick={() => resolveAlert(a.id)}
+                                className="tf-btn-secondary px-2 py-1 text-xs"
+                              >
+                                Done
+                              </button>
+                            </div>
                           </div>
                         ))
                       )}

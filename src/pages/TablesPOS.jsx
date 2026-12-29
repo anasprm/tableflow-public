@@ -40,6 +40,7 @@ export default function TablesPOS() {
   const [posCart, setPosCart] = useState([]);
   const [sending, setSending] = useState(false);
   const [cashModal, setCashModal] = useState({ open: false, received: '' });
+  const [confirmPayModal, setConfirmPayModal] = useState({ open: false, method: '', ref: '' });
   const [tableOpModal, setTableOpModal] = useState({ open: false, mode: 'move', targetId: '' });
   const [viewMode, setViewMode] = useState('grid');
   const [editLayout, setEditLayout] = useState(false);
@@ -192,12 +193,17 @@ export default function TablesPOS() {
       await apiFetch(`/api/admin/bills/${activeBill.id}/pay`, { method: 'POST', body: { amount, method, utrRef } });
       setQrModal({ open: false, mode: 'payment', table: null, bill: null });
       setCashModal({ open: false, received: '' });
+      setConfirmPayModal({ open: false, method: '', ref: '' });
       await loadData();
       toast(`Payment recorded (${method.toUpperCase()})`);
     } catch (err) {
       toast(err.message);
     }
   };
+
+  const unservedCount = activeBill
+    ? (activeBill.items || []).filter((i) => !['served', 'voided'].includes(i.item_status) && i.kitchen_status !== 'served').reduce((s, i) => s + Number(i.quantity || 1), 0)
+    : 0;
 
   const selectTable = (id) => {
     setSelectedTableId(id);
@@ -506,14 +512,20 @@ export default function TablesPOS() {
                     <QrCode className="h-4 w-4" /> Generate Payment QR ({formatMoney(activeBill.balance_due, sym)})
                   </button>
 
+                  {unservedCount > 0 && (
+                    <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
+                      Warning: {unservedCount} item{unservedCount === 1 ? '' : 's'} not yet served. Unfinished tickets remain visible in Kitchen marked Paid.
+                    </p>
+                  )}
+
                   <div className="mt-2.5 grid grid-cols-4 gap-1.5">
                     <button onClick={() => setCashModal({ open: true, received: String(activeBill.balance_due) })} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
                       <Banknote className="h-3.5 w-3.5" /> Cash
                     </button>
-                    <button onClick={() => settleBill(activeBill.balance_due, 'card')} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
+                    <button onClick={() => setConfirmPayModal({ open: true, method: 'card', ref: '' })} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
                       <CreditCard className="h-3.5 w-3.5" /> Card
                     </button>
-                    <button onClick={() => settleBill(activeBill.balance_due, 'upi_qr')} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
+                    <button onClick={() => setConfirmPayModal({ open: true, method: 'upi_qr', ref: '' })} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
                       <Smartphone className="h-3.5 w-3.5" /> UPI
                     </button>
                     <button onClick={() => setReceiptOpen(true)} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
@@ -528,10 +540,20 @@ export default function TablesPOS() {
                       Merge Table
                     </button>
                     <button onClick={printThermalReceipt} className="tf-btn-secondary py-1.5 text-xs">
-                      ESC/POS
+                      Print to thermal printer
                     </button>
                   </div>
                 </>
+              ) : selectedTable.status === 'reserved' ? (
+                <div className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-6 text-center">
+                  <Clock className="mx-auto h-7 w-7 text-amber-700" />
+                  <p className="mt-2 text-sm font-bold text-amber-950">Reserved</p>
+                  <p className="mt-1 text-xs font-medium text-amber-900">
+                    {selectedTable.reserved_for || 'Guest details not added'}
+                    {selectedTable.reserved_at ? ` · ${selectedTable.reserved_at}` : ''}
+                  </p>
+                  <p className="mt-2 text-xs text-amber-800">Seat the guest using New Order above or clear the reservation.</p>
+                </div>
               ) : (
                 <div className="mt-5 rounded-lg border border-dashed border-[#d0cec6] bg-[#f5f4f0] p-8 text-center">
                   <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-600/70" />
@@ -618,6 +640,48 @@ export default function TablesPOS() {
               <input type="number" min={1} max={20} placeholder="Capacity" value={newTable.capacity} onChange={(e) => setNewTable({ ...newTable, capacity: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
             </div>
             <button type="submit" className="tf-btn-dark mt-4 w-full py-2 text-xs">Create Table</button>
+          </form>
+        </div>
+      )}
+
+      {/* Confirm Card / UPI Payment Modal (C9: prevents accidental 1-tap settlement) */}
+      {confirmPayModal.open && activeBill && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Confirm payment" onClick={() => setConfirmPayModal({ open: false, method: '', ref: '' })}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              settleBill(activeBill.balance_due, confirmPayModal.method, confirmPayModal.ref.trim());
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl"
+          >
+            <h3 className="text-sm font-semibold text-zinc-950">
+              Confirm {confirmPayModal.method === 'card' ? 'Card' : 'UPI'} Payment · {activeBill.invoice_no}
+            </h3>
+            <p className="mt-1 text-xs text-zinc-600">
+              Mark <strong className="font-mono-num text-zinc-950">{formatMoney(activeBill.balance_due, sym)}</strong> as received via <strong>{confirmPayModal.method === 'card' ? 'Card' : 'UPI'}</strong>?
+            </p>
+            {unservedCount > 0 && (
+              <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
+                {unservedCount} item{unservedCount === 1 ? '' : 's'} not yet served. Kitchen ticket will stay open marked Paid.
+              </p>
+            )}
+            <label className="tf-label mt-3">Reference / UTR (optional)</label>
+            <input
+              autoFocus
+              value={confirmPayModal.ref}
+              onChange={(e) => setConfirmPayModal((m) => ({ ...m, ref: e.target.value }))}
+              placeholder={confirmPayModal.method === 'card' ? 'Card slip / last 4 digits' : 'Bank UTR reference'}
+              className="tf-input font-mono-num px-3 py-2 text-xs"
+            />
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setConfirmPayModal({ open: false, method: '', ref: '' })} className="tf-btn-secondary flex-1 py-2 text-xs">
+                Cancel
+              </button>
+              <button type="submit" className="tf-btn-dark flex-1 py-2 text-xs">
+                Confirm Paid
+              </button>
+            </div>
           </form>
         </div>
       )}

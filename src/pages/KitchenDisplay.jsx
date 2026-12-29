@@ -184,6 +184,11 @@ export default function KitchenDisplay() {
                       <span className="rounded bg-[#2a2f33] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#e8ebee]">
                         {order.kitchen_status}
                       </span>
+                      {order.bill_status === 'paid' && (
+                        <span className="rounded bg-emerald-600/25 px-1.5 py-0.5 text-xs font-semibold uppercase text-emerald-300 ring-1 ring-emerald-500/40">
+                          Paid
+                        </span>
+                      )}
                       {order.source === 'qr_menu' && (
                         <span className="inline-flex items-center gap-1 rounded bg-[#222629] px-1.5 py-0.5 text-xs font-medium text-[#d8dce0]">
                           <QrCode className="h-2.5 w-2.5" /> QR

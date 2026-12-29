@@ -2,11 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Printer, Download, ExternalLink, QrCode, Smartphone, AlertTriangle, Lock } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, downloadDataUrl, isLocalhostUrl } from '../lib/qr.js';
+import { setPublicQrBaseUrl, generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, downloadDataUrl, isLocalhostUrl } from '../lib/qr.js';
 import { planHasFeature } from '../lib/plans.js';
 import { Link } from 'react-router-dom';
 
-function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', restaurant, onRegenerate, malayalamNote }) {
+function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', restaurant, onRegenerate, malayalamNote, disableDownload = false }) {
   const [dataUrl, setDataUrl] = useState('');
 
   useEffect(() => {
@@ -29,7 +29,12 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', res
       {malayalamNote && <p className="mt-0.5 text-xs text-zinc-600">{malayalamNote}</p>}
       <p className="mt-1 max-w-full truncate font-mono text-xs text-zinc-500" title={url}>{url}</p>
       <div className="no-print mt-3 flex w-full gap-1.5">
-        <button onClick={() => dataUrl && downloadDataUrl(dataUrl, filename)} className="tf-btn-secondary flex-1 py-1.5 text-xs">
+        <button
+          onClick={() => !disableDownload && dataUrl && downloadDataUrl(dataUrl, filename)}
+          disabled={disableDownload}
+          title={disableDownload ? 'Switch from localhost to your LAN IP or public HTTPS URL before downloading' : undefined}
+          className="tf-btn-secondary flex-1 py-1.5 text-xs disabled:opacity-40"
+        >
           <Download className="h-3 w-3" /> PNG
         </button>
         {url.startsWith('http') && (
@@ -48,12 +53,26 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', res
 }
 
 export default function QRStudio() {
-  const { restaurant } = useAuth();
+  const { restaurant, updateRestaurant } = useAuth();
   const [tables, setTables] = useState([]);
+  const [lanUrls, setLanUrls] = useState([]);
+  const [switchingLan, setSwitchingLan] = useState(false);
 
   useEffect(() => {
     apiFetch('/api/admin/tables').then((r) => setTables(r.tables || [])).catch(() => {});
+    apiFetch('/api/admin/storage').then((s) => setLanUrls(s.lanUrls || [])).catch(() => {});
   }, []);
+
+  const applyLanUrl = async (lanUrl) => {
+    setSwitchingLan(true);
+    try {
+      const res = await apiFetch('/api/admin/settings', { method: 'PATCH', body: { public_qr_url: lanUrl } });
+      setPublicQrBaseUrl(res.restaurant?.public_qr_url || lanUrl);
+      updateRestaurant(res.restaurant);
+    } finally {
+      setSwitchingLan(false);
+    }
+  };
 
   const slug = restaurant?.slug || '';
   const hasDelivery = planHasFeature(restaurant?.plan, 'delivery');
@@ -86,15 +105,27 @@ export default function QRStudio() {
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
             <div>
-              <p className="font-semibold">QR codes currently point to localhost</p>
+              <p className="font-semibold">QR codes currently point to localhost — PNG download and Print All are paused</p>
               <p className="mt-0.5 text-amber-900">
-                Guests&apos; phones cannot open <code className="rounded bg-amber-100 px-1">{menuSampleUrl}</code>. Set your shop LAN address or Public Online QR URL in Settings before printing.
+                Guests&apos; phones cannot open <code className="rounded bg-amber-100 px-1">{menuSampleUrl}</code>.
+                A LAN address works only on shop Wi-Fi (reserve the IP in your router so it never changes). Online delivery requires a public HTTPS address.
               </p>
             </div>
           </div>
-          <Link to="/app/settings" className="tf-btn-secondary shrink-0 px-3 py-1.5 text-xs">
-            Open Settings
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {lanUrls[0] && (
+              <button
+                onClick={() => applyLanUrl(lanUrls[0])}
+                disabled={switchingLan}
+                className="tf-btn-primary shrink-0 px-3 py-1.5 text-xs"
+              >
+                {switchingLan ? 'Applying…' : `Use ${lanUrls[0]}`}
+              </button>
+            )}
+            <Link to="/app/settings" className="tf-btn-secondary shrink-0 px-3 py-1.5 text-xs">
+              Open Settings
+            </Link>
+          </div>
         </div>
       )}
 
@@ -103,9 +134,9 @@ export default function QRStudio() {
           <QrCode className="h-3.5 w-3.5" /> Storefront &amp; Counter
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <QrCard restaurant={restaurant} badge="Digital Menu" title="General Menu QR" subtitle="Browse-only menu" url={buildMenuUrl(slug)} filename={`${slug}-menu-qr.png`} accent="#d9480f" />
+          <QrCard disableDownload={usingLocalhost} restaurant={restaurant} badge="Digital Menu" title="General Menu QR" subtitle="Browse-only menu" url={buildMenuUrl(slug)} filename={`${slug}-menu-qr.png`} accent="#d9480f" />
           {hasDelivery ? (
-            <QrCard restaurant={restaurant} badge="Delivery" title="Online Order QR" subtitle="Flyers, boxes & social" url={buildDeliveryUrl(slug)} filename={`${slug}-delivery-qr.png`} accent="#171a1c" />
+            <QrCard disableDownload={usingLocalhost} restaurant={restaurant} badge="Delivery" title="Online Order QR" subtitle="Flyers, boxes & social" url={buildDeliveryUrl(slug)} filename={`${slug}-delivery-qr.png`} accent="#171a1c" />
           ) : (
             <div className="tf-card flex flex-col items-center justify-center p-6 text-center text-xs text-zinc-500">
               <Lock className="mb-2 h-6 w-6 text-zinc-300" />
@@ -131,6 +162,7 @@ export default function QRStudio() {
               <QrCard
                 key={t.id}
                 restaurant={restaurant}
+                disableDownload={usingLocalhost}
                 badge={t.zone}
                 title={`Table ${t.code}`}
                 subtitle={t.name}

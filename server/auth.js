@@ -166,15 +166,52 @@ export function rateLimit({ windowMs = 60000, max = 30, message = 'Too many requ
   };
 }
 
+// In-memory PIN brute-force lockout: 5 failed attempts -> 15 minute lockout
+const pinFailures = new Map();
+const MAX_PIN_FAILURES = 5;
+const PIN_LOCKOUT_MS = 15 * 60 * 1000;
+
+export function getPinLockoutRemainingSec(key) {
+  const rec = pinFailures.get(key);
+  if (!rec) return 0;
+  if (rec.lockedUntil && Date.now() < rec.lockedUntil) {
+    return Math.ceil((rec.lockedUntil - Date.now()) / 1000);
+  }
+  if (rec.lockedUntil && Date.now() >= rec.lockedUntil) {
+    pinFailures.delete(key);
+  }
+  return 0;
+}
+
+export function recordPinFailure(key) {
+  const rec = pinFailures.get(key) || { count: 0, lockedUntil: 0 };
+  rec.count += 1;
+  if (rec.count >= MAX_PIN_FAILURES) {
+    rec.lockedUntil = Date.now() + PIN_LOCKOUT_MS;
+  }
+  pinFailures.set(key, rec);
+  return rec;
+}
+
+export function clearPinFailures(key) {
+  pinFailures.delete(key);
+}
+
 // Verify an owner/manager PIN for sensitive overrides (voids, large discounts, role elevation)
-export function verifyManagerPin(restaurantId, pin) {
+export function verifyManagerPin(restaurantId, pin, lockKey = null) {
   if (!pin) return null;
+  const k = lockKey || `mgr:${restaurantId}`;
+  if (getPinLockoutRemainingSec(k) > 0) return null;
   const managers = db
     .prepare("SELECT * FROM users WHERE restaurant_id = ? AND role IN ('owner', 'manager') AND active = 1")
     .all(restaurantId);
   for (const m of managers) {
-    if (verifyPin(pin, m.pin)) return m;
+    if (verifyPin(pin, m.pin)) {
+      clearPinFailures(k);
+      return m;
+    }
   }
+  recordPinFailure(k);
   return null;
 }
 

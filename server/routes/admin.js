@@ -22,11 +22,21 @@ import {
   verifyLicenceKey,
 } from '../auth.js';
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { emitToRestaurant } from '../sse.js';
 import { getStorageInfo, queueQrSync, flushQrSyncQueue } from '../sync.js';
-import { createLocalBackup } from '../db.js';
+import { createLocalBackup, uploadsDir, getEffectiveBackupDir, dbPath } from '../db.js';
 import { toPaise } from '../money.js';
 import { buildReceiptEscPos, buildKotEscPos, buildTestEscPos, sendRawTcpPrint } from '../escpos.js';
+import {
+  getBusinessDate,
+  getBusinessMonth,
+  getHourInTz,
+  lastNDates,
+  tzDayBoundsUtcSql,
+  tzMonthBoundsUtcSql,
+} from '../time.js';
+import { validatePinStrength, isValidGstin } from '../validation.js';
 import fs from 'node:fs';
 
 const router = express.Router();
@@ -35,26 +45,39 @@ router.use(requireAuth);
 // --- DASHBOARD SUMMARY ---
 router.get('/dashboard', (req, res) => {
   const rid = req.restaurant.id;
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const thisMonth = today.slice(0, 7);
+  const tz = req.restaurant.timezone || 'Asia/Kolkata';
+  const today = getBusinessDate(new Date(), tz);
+  const thisMonth = getBusinessMonth(new Date(), tz);
+  const dayBounds = tzDayBoundsUtcSql(today, tz);
+  const monthBounds = tzMonthBoundsUtcSql(thisMonth, tz);
 
   const todaySales = db
     .prepare(`
-      SELECT COUNT(*) as orders, COALESCE(SUM(total_amount), 0) as revenue
-      FROM bills WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 10) = ?
+      SELECT COUNT(*) as orders,
+             COALESCE(SUM(subtotal - discount_amount), 0) as net_sales,
+             COALESCE(SUM(total_amount), 0) as revenue
+      FROM bills
+      WHERE restaurant_id = ? AND status = 'paid'
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .get(rid, today);
+    .get(rid, dayBounds.startSql, dayBounds.endSql);
 
   const monthSales = db
     .prepare(`
-      SELECT COUNT(*) as orders, COALESCE(SUM(total_amount), 0) as revenue,
+      SELECT COUNT(*) as orders,
+             COALESCE(SUM(subtotal - discount_amount), 0) as net_sales,
+             COALESCE(SUM(total_amount), 0) as revenue,
+             COALESCE(SUM(CASE WHEN channel = 'dine_in' THEN subtotal - discount_amount ELSE 0 END), 0) as dine_in_sales,
+             COALESCE(SUM(CASE WHEN channel = 'delivery' THEN subtotal - discount_amount ELSE 0 END), 0) as delivery_sales,
+             COALESCE(SUM(CASE WHEN channel = 'pickup' THEN subtotal - discount_amount ELSE 0 END), 0) as pickup_sales,
              COALESCE(SUM(CASE WHEN channel = 'dine_in' THEN total_amount ELSE 0 END), 0) as dine_in_rev,
              COALESCE(SUM(CASE WHEN channel = 'delivery' THEN total_amount ELSE 0 END), 0) as delivery_rev,
              COALESCE(SUM(CASE WHEN channel = 'pickup' THEN total_amount ELSE 0 END), 0) as pickup_rev
-      FROM bills WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
+      FROM bills
+      WHERE restaurant_id = ? AND status = 'paid'
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .get(rid, thisMonth);
+    .get(rid, monthBounds.startSql, monthBounds.endSql);
 
   const openBills = db
     .prepare(`
@@ -81,6 +104,44 @@ router.get('/dashboard', (req, res) => {
     `)
     .get(rid);
 
+  const unpaidCompletedDeliveries = db
+    .prepare(`
+      SELECT o.id, o.order_no, o.channel, o.customer_name, o.customer_phone, o.delivery_status, o.created_at,
+             b.id as bill_id, b.invoice_no, b.total_amount, b.paid_amount, b.status as bill_status
+      FROM orders o
+      JOIN bills b ON b.id = o.bill_id
+      WHERE o.restaurant_id = ? AND o.channel IN ('delivery', 'pickup')
+        AND o.delivery_status = 'delivered'
+        AND b.status IN ('open', 'pending_payment')
+      ORDER BY o.id DESC
+    `)
+    .all(rid);
+
+  const staleOrders = db
+    .prepare(`
+      SELECT o.id, o.order_no, o.channel, o.kitchen_status, o.created_at, t.code as table_code,
+             b.invoice_no, b.status as bill_status
+      FROM orders o
+      LEFT JOIN dining_tables t ON t.id = o.table_id
+      LEFT JOIN bills b ON b.id = o.bill_id
+      WHERE o.restaurant_id = ?
+        AND o.kitchen_status IN ('new', 'preparing', 'ready')
+        AND o.created_at <= datetime('now', '-4 hours')
+      ORDER BY o.created_at ASC
+      LIMIT 20
+    `)
+    .all(rid);
+
+  const staleTables = db
+    .prepare(`
+      SELECT id, code, name, status, seated_at, active_bill_id
+      FROM dining_tables
+      WHERE restaurant_id = ? AND status IN ('occupied', 'billing')
+        AND seated_at IS NOT NULL AND seated_at <= datetime('now', '-4 hours')
+      ORDER BY seated_at ASC
+    `)
+    .all(rid);
+
   const tableStats = db
     .prepare(`
       SELECT COUNT(*) as total,
@@ -93,7 +154,7 @@ router.get('/dashboard', (req, res) => {
     .get(rid);
 
   const alerts = db
-    .prepare('SELECT * FROM alerts WHERE restaurant_id = ? AND resolved = 0 ORDER BY id DESC LIMIT 12')
+    .prepare('SELECT * FROM alerts WHERE restaurant_id = ? AND resolved = 0 ORDER BY CASE type WHEN \'payment_claimed\' THEN 1 WHEN \'request_bill\' THEN 2 WHEN \'call_waiter\' THEN 3 ELSE 4 END ASC, id DESC LIMIT 20')
     .all(rid);
 
   const recentOrders = db
@@ -111,31 +172,55 @@ router.get('/dashboard', (req, res) => {
     .prepare('SELECT id, name, stock_count, is_available FROM menu_items WHERE restaurant_id = ? AND stock_count IS NOT NULL AND stock_count <= 5 ORDER BY stock_count ASC')
     .all(rid);
 
-  // Last 7 days daily trend
-  const dailyTrend = db
+  // Last 7 days daily trend in restaurant timezone (ALWAYS zero-filled to 7 dates ending today)
+  const sevenDates = lastNDates(7, tz);
+  const startBounds = tzDayBoundsUtcSql(sevenDates[0], tz);
+  const endBounds = tzDayBoundsUtcSql(sevenDates[sevenDates.length - 1], tz);
+  const trendBills = db
     .prepare(`
-      SELECT substr(COALESCE(closed_at, opened_at), 1, 10) as day,
-             ROUND(SUM(total_amount), 2) as revenue,
-             ROUND(SUM(CASE WHEN channel = 'dine_in' THEN total_amount ELSE 0 END), 2) as dine_in,
-             ROUND(SUM(CASE WHEN channel IN ('delivery', 'pickup') THEN total_amount ELSE 0 END), 2) as online,
-             COUNT(*) as orders
+      SELECT COALESCE(closed_at, opened_at) as ts, channel, total_amount, subtotal, discount_amount
       FROM bills
       WHERE restaurant_id = ? AND status = 'paid'
-        AND date(COALESCE(closed_at, opened_at)) >= date('now', '-6 days')
-      GROUP BY day
-      ORDER BY day ASC
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .all(rid);
+    .all(rid, startBounds.startSql, endBounds.endSql);
+
+  const bucketMap = new Map(
+    sevenDates.map((day) => [day, { day, revenue: 0, net_sales: 0, dine_in: 0, online: 0, orders: 0 }])
+  );
+  for (const b of trendBills) {
+    const dk = getBusinessDate(b.ts, tz);
+    const slot = bucketMap.get(dk);
+    if (!slot) continue;
+    const net = Math.max(0, Number(b.subtotal || 0) - Number(b.discount_amount || 0));
+    const tot = Number(b.total_amount || 0);
+    slot.revenue = round2(slot.revenue + tot);
+    slot.net_sales = round2(slot.net_sales + net);
+    if (b.channel === 'dine_in') slot.dine_in = round2(slot.dine_in + net);
+    else slot.online = round2(slot.online + net);
+    slot.orders += 1;
+  }
+  const dailyTrend = sevenDates.map((day) => bucketMap.get(day));
 
   res.json({
-    today: { orders: todaySales.orders || 0, revenue: round2(todaySales.revenue) },
+    businessDate: today,
+    timezone: tz,
+    today: {
+      orders: todaySales.orders || 0,
+      netSales: round2(todaySales.net_sales),
+      revenue: round2(todaySales.revenue),
+    },
     month: {
       label: thisMonth,
       orders: monthSales.orders || 0,
+      netSales: round2(monthSales.net_sales),
       revenue: round2(monthSales.revenue),
-      dineIn: round2(monthSales.dine_in_rev),
-      delivery: round2(monthSales.delivery_rev),
-      pickup: round2(monthSales.pickup_rev),
+      dineIn: round2(monthSales.dine_in_sales),
+      delivery: round2(monthSales.delivery_sales),
+      pickup: round2(monthSales.pickup_sales),
+      dineInCollected: round2(monthSales.dine_in_rev),
+      deliveryCollected: round2(monthSales.delivery_rev),
+      pickupCollected: round2(monthSales.pickup_rev),
       target: Number(req.restaurant.monthly_target || 450000),
     },
     openBills: { count: openBills.count || 0, pendingAmount: round2(openBills.pending_amount) },
@@ -145,6 +230,9 @@ router.get('/dashboard', (req, res) => {
       readyCount: kitchenQueue.ready_count || 0,
     },
     deliveryActive: deliveryActive.count || 0,
+    unpaidCompletedDeliveries,
+    staleOrders,
+    staleTables,
     tables: tableStats,
     alerts,
     recentOrders,
@@ -496,7 +584,14 @@ router.get('/orders', (req, res) => {
   } else if (scope === 'delivery') {
     sql += " AND o.channel IN ('delivery', 'pickup')";
     if (req.query.includeCompleted !== '1') {
-      sql += " AND COALESCE(o.delivery_status, CASE WHEN o.kitchen_status IN ('served', 'cancelled') THEN 'delivered' ELSE 'pending' END) NOT IN ('delivered', 'cancelled')";
+      // C6: Keep delivered orders whose bill is STILL unpaid visible in the active view!
+      sql += " AND (COALESCE(o.delivery_status, CASE WHEN o.kitchen_status IN ('served', 'cancelled') THEN 'delivered' ELSE 'pending' END) NOT IN ('delivered', 'cancelled') OR b.status IN ('open', 'pending_payment'))";
+    }
+    if (req.query.todayOnly === '1' && req.query.includeCompleted === '1') {
+      const tz = req.restaurant.timezone || 'Asia/Kolkata';
+      const bounds = tzDayBoundsUtcSql(getBusinessDate(new Date(), tz), tz);
+      sql += ' AND o.created_at >= ? AND o.created_at < ?';
+      params.push(bounds.startSql, bounds.endSql);
     }
   }
 
@@ -505,7 +600,17 @@ router.get('/orders', (req, res) => {
     params.push(channel);
   }
 
-  sql += ' ORDER BY CASE o.kitchen_status WHEN \'new\' THEN 1 WHEN \'preparing\' THEN 2 WHEN \'ready\' THEN 3 ELSE 4 END ASC, o.id ASC LIMIT 120';
+  if (req.query.q && String(req.query.q).trim()) {
+    const like = `%${String(req.query.q).trim()}%`;
+    sql += ' AND (o.order_no LIKE ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ? OR b.invoice_no LIKE ?)';
+    params.push(like, like, like, like);
+  }
+
+  if (scope === 'delivery' && req.query.includeCompleted === '1') {
+    sql += ' ORDER BY o.id DESC LIMIT 120';
+  } else {
+    sql += ' ORDER BY CASE o.kitchen_status WHEN \'new\' THEN 1 WHEN \'preparing\' THEN 2 WHEN \'ready\' THEN 3 ELSE 4 END ASC, o.id ASC LIMIT 120';
+  }
 
   const orders = db.prepare(sql).all(...params).map((o) => {
     const items = db
@@ -532,13 +637,27 @@ router.patch('/orders/:id/status', (req, res) => {
   const order = db.prepare('SELECT * FROM orders WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!order) return res.status(404).json({ error: 'Order not found' });
 
-  const { kitchen_status, delivery_status, cancel_reason, rider_name } = req.body || {};
+  const { kitchen_status, delivery_status, cancel_reason, rider_name, confirmUnpaid } = req.body || {};
   let nextKitchen = kitchen_status || order.kitchen_status;
   let nextDelivery = delivery_status !== undefined ? delivery_status : order.delivery_status;
 
   // Enforce Appendix D rule: Pickup orders never enter "out_for_delivery"
   if (order.channel === 'pickup' && nextDelivery === 'out_for_delivery') {
     return res.status(400).json({ error: 'Pickup orders cannot be marked Out for Delivery. Mark Completed instead.' });
+  }
+
+  // C6: Warn before completing/delivering an unpaid delivery/pickup order unless explicitly confirmed
+  if (order.channel !== 'dine_in' && nextDelivery === 'delivered' && order.bill_id && !confirmUnpaid) {
+    const linkedBill = db.prepare('SELECT status, total_amount, paid_amount FROM bills WHERE id = ?').get(order.bill_id);
+    if (linkedBill && ['open', 'pending_payment'].includes(linkedBill.status)) {
+      const balanceDue = round2(Math.max(0, Number(linkedBill.total_amount) - Number(linkedBill.paid_amount)));
+      return res.status(409).json({
+        error: `This order still has an unpaid balance of ${req.restaurant.currency_symbol}${balanceDue}. Collect payment first or confirm handover as unpaid.`,
+        requiresConfirmation: true,
+        billStatus: linkedBill.status,
+        balanceDue,
+      });
+    }
   }
 
   // Keep kitchen & delivery synced smoothly
@@ -616,48 +735,159 @@ router.patch('/order-items/:id', (req, res) => {
 });
 
 // --- BILLS & PAYMENTS & QR GENERATION ---
+router.get('/bills/unpaid-service-charge', requireRole('owner', 'manager'), (req, res) => {
+  const rid = req.restaurant.id;
+  const rows = db
+    .prepare(`
+      SELECT b.id, b.invoice_no, b.status, b.channel, b.subtotal, b.tax_amount, b.service_charge,
+             b.apply_service_charge, b.total_amount, b.opened_at, t.code as table_code
+      FROM bills b
+      LEFT JOIN dining_tables t ON t.id = b.table_id
+      WHERE b.restaurant_id = ? AND b.status IN ('open', 'pending_payment')
+        AND (b.service_charge > 0 OR b.apply_service_charge = 1)
+      ORDER BY b.id DESC
+    `)
+    .all(rid);
+  res.json({ bills: rows });
+});
+
+router.post('/bills/:id/remove-service-charge', requireRole('owner'), (req, res) => {
+  const rid = req.restaurant.id;
+  const bill = db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
+  if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  if (!['open', 'pending_payment'].includes(bill.status)) {
+    return res.status(400).json({ error: 'Service charge can only be removed from unpaid bills.' });
+  }
+  const prevSC = Number(bill.service_charge || 0);
+  const prevTotal = Number(bill.total_amount || 0);
+  db.prepare('UPDATE bills SET apply_service_charge = 0 WHERE id = ?').run(bill.id);
+  const updated = recalculateBill(bill.id);
+  logAudit(rid, {
+    actorId: req.user.id,
+    actorName: req.user.name,
+    actorRole: req.user.role,
+    action: 'service_charge_removed',
+    entity: 'bill',
+    entityId: bill.id,
+    details: { invoiceNo: bill.invoice_no, previousServiceCharge: prevSC, previousTotal: prevTotal, newTotal: updated.total_amount },
+  });
+  emitToRestaurant(rid, 'bill_updated', { billId: bill.id });
+  res.json({ bill: getFullBill(bill.id, rid) });
+});
+
 router.get('/bills', (req, res) => {
   const rid = req.restaurant.id;
-  const { status = 'all', channel = 'all', month = '', q = '' } = req.query;
+  const tz = req.restaurant.timezone || 'Asia/Kolkata';
+  const {
+    status = 'all',
+    channel = 'all',
+    month = '',
+    dateFrom = '',
+    dateTo = '',
+    paymentMethod = 'all',
+    q = '',
+  } = req.query;
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const pageSize = Math.max(10, Math.min(200, parseInt(req.query.pageSize, 10) || 50));
+  const offset = (page - 1) * pageSize;
 
-  let sql = `
-    SELECT b.*, t.code as table_code, t.name as table_name
-    FROM bills b
-    LEFT JOIN dining_tables t ON t.id = b.table_id
-    WHERE b.restaurant_id = ?
-  `;
+  let where = 'WHERE b.restaurant_id = ?';
   const params = [rid];
 
   if (status !== 'all') {
     if (status === 'unpaid') {
-      sql += " AND b.status IN ('open', 'pending_payment')";
+      where += " AND b.status IN ('open', 'pending_payment')";
+    } else if (status === 'voided_refunded') {
+      where += " AND b.status IN ('voided', 'refunded')";
     } else {
-      sql += ' AND b.status = ?';
+      where += ' AND b.status = ?';
       params.push(status);
     }
   }
   if (channel !== 'all') {
-    sql += ' AND b.channel = ?';
+    where += ' AND b.channel = ?';
     params.push(channel);
   }
-  if (month) {
-    sql += ' AND substr(COALESCE(b.closed_at, b.opened_at), 1, 7) = ?';
-    params.push(month);
+  if (paymentMethod !== 'all') {
+    where += ' AND b.payment_method = ?';
+    params.push(paymentMethod);
+  }
+  if (dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) {
+    const bFrom = tzDayBoundsUtcSql(dateFrom, tz);
+    where += ' AND COALESCE(b.closed_at, b.opened_at) >= ?';
+    params.push(bFrom.startSql);
+  }
+  if (dateTo && /^\d{4}-\d{2}-\d{2}$/.test(dateTo)) {
+    const bTo = tzDayBoundsUtcSql(dateTo, tz);
+    where += ' AND COALESCE(b.closed_at, b.opened_at) < ?';
+    params.push(bTo.endSql);
+  }
+  if (!dateFrom && !dateTo && month && /^\d{4}-\d{2}$/.test(month)) {
+    const mb = tzMonthBoundsUtcSql(month, tz);
+    where += ' AND COALESCE(b.closed_at, b.opened_at) >= ? AND COALESCE(b.closed_at, b.opened_at) < ?';
+    params.push(mb.startSql, mb.endSql);
   }
   if (q.trim()) {
-    sql += ' AND (b.invoice_no LIKE ? OR b.customer_name LIKE ? OR b.customer_phone LIKE ? OR t.code LIKE ?)';
+    where += ' AND (b.invoice_no LIKE ? OR b.customer_name LIKE ? OR b.customer_phone LIKE ? OR t.code LIKE ?)';
     const like = `%${q.trim()}%`;
     params.push(like, like, like, like);
   }
 
-  sql += ' ORDER BY b.id DESC LIMIT 150';
-  const bills = db.prepare(sql).all(...params).map((b) => ({
-    ...b,
-    balance_due: round2(Math.max(0, Number(b.total_amount) - Number(b.paid_amount))),
-    upi_uri: buildUpiUri(req.restaurant, b),
-  }));
+  // C3: Compute accurate totals directly in SQL over the full matching set (NOT capped at 150)
+  const summaryRow = db
+    .prepare(`
+      SELECT COUNT(*) as total_count,
+             SUM(CASE WHEN b.status = 'paid' THEN 1 ELSE 0 END) as paid_count,
+             COALESCE(SUM(CASE WHEN b.status = 'paid' THEN b.total_amount ELSE 0 END), 0) as paid_sum,
+             SUM(CASE WHEN b.status IN ('open', 'pending_payment') THEN 1 ELSE 0 END) as open_count,
+             COALESCE(SUM(CASE WHEN b.status IN ('open', 'pending_payment') THEN MAX(0, b.total_amount - b.paid_amount) ELSE 0 END), 0) as open_sum,
+             SUM(CASE WHEN b.status IN ('voided', 'refunded') THEN 1 ELSE 0 END) as voided_count,
+             COALESCE(SUM(CASE WHEN b.status IN ('voided', 'refunded') THEN b.total_amount ELSE 0 END), 0) as voided_sum
+      FROM bills b
+      LEFT JOIN dining_tables t ON t.id = b.table_id
+      ${where}
+    `)
+    .get(...params);
 
-  res.json({ bills });
+  const bills = db
+    .prepare(`
+      SELECT b.*, t.code as table_code, t.name as table_name
+      FROM bills b
+      LEFT JOIN dining_tables t ON t.id = b.table_id
+      ${where}
+      ORDER BY b.id DESC
+      LIMIT ? OFFSET ?
+    `)
+    .all(...params, pageSize, offset)
+    .map((b) => ({
+      ...b,
+      balance_due: round2(Math.max(0, Number(b.total_amount) - Number(b.paid_amount))),
+      upi_uri: buildUpiUri(req.restaurant, b),
+    }));
+
+  const totalCount = summaryRow?.total_count || 0;
+  const paidCount = summaryRow?.paid_count || 0;
+  const paidSum = round2(summaryRow?.paid_sum || 0);
+
+  res.json({
+    bills,
+    pagination: {
+      page,
+      pageSize,
+      totalCount,
+      totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    },
+    summary: {
+      totalCount,
+      paidCount,
+      paidSum,
+      openCount: summaryRow?.open_count || 0,
+      openSum: round2(summaryRow?.open_sum || 0),
+      voidedCount: summaryRow?.voided_count || 0,
+      voidedSum: round2(summaryRow?.voided_sum || 0),
+      avgPaid: paidCount > 0 ? round2(paidSum / paidCount) : 0,
+    },
+  });
 });
 
 router.get('/bills/:id', (req, res) => {
@@ -778,6 +1008,9 @@ router.post('/bills/:id/void', (req, res) => {
   const bill = db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   const reason = String(req.body?.reason || '').trim();
+  if (reason.length < 3) {
+    return res.status(400).json({ error: 'Please enter a clear reason (at least 3 characters) before voiding or refunding.' });
+  }
   const nextStatus = bill.status === 'paid' ? 'refunded' : 'voided';
   db.prepare("UPDATE bills SET status = ?, void_reason = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(nextStatus, reason, req.user.name, bill.id);
   if (bill.table_id) {
@@ -925,17 +1158,41 @@ router.delete('/menu/items/:id', requireRole('owner', 'manager'), (req, res) => 
   res.json({ ok: true });
 });
 
+// --- LOCAL OFFLINE DISH IMAGE UPLOAD (H11) ---
+router.post('/menu/upload-image', requireRole('owner', 'manager'), (req, res) => {
+  const { dataUrl, filename = 'dish.jpg' } = req.body || {};
+  if (!dataUrl || typeof dataUrl !== 'string') {
+    return res.status(400).json({ error: 'Image data is required' });
+  }
+  const match = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) {
+    return res.status(400).json({ error: 'Only JPEG, PNG, or WebP images are supported.' });
+  }
+  const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+  const buf = Buffer.from(match[2], 'base64');
+  if (buf.length > 2 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Image must be smaller than 2 MB.' });
+  }
+  const safeBase = String(filename).replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'dish';
+  const outName = `${req.restaurant.id}-${safeBase}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.${ext}`;
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  fs.writeFileSync(path.join(uploadsDir, outName), buf);
+  res.status(201).json({ url: `/uploads/${outName}`, sizeBytes: buf.length });
+});
+
 // --- MONTHLY REVENUE ANALYTICS & EXPENSES ---
 router.get('/analytics/revenue', requireRole('owner', 'manager'), requirePlanFeature('revenue'), (req, res) => {
   const rid = req.restaurant.id;
-  const now = new Date();
-  const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const tz = req.restaurant.timezone || 'Asia/Kolkata';
+  const defaultMonth = getBusinessMonth(new Date(), tz);
   const month = req.query.month && /^\d{4}-\d{2}$/.test(req.query.month) ? req.query.month : defaultMonth;
+  const mBounds = tzMonthBoundsUtcSql(month, tz);
 
   // Previous month string for MoM comparison
   const [y, m] = month.split('-').map(Number);
-  const prevDate = new Date(y, m - 2, 1);
-  const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+  const prevDate = new Date(Date.UTC(y, m - 2, 15));
+  const prevMonth = prevDate.toISOString().slice(0, 7);
+  const pBounds = tzMonthBoundsUtcSql(prevMonth, tz);
 
   const monthSummary = db
     .prepare(`
@@ -949,73 +1206,88 @@ router.get('/analytics/revenue', requireRole('owner', 'manager'), requirePlanFea
              COALESCE(SUM(subtotal - discount_amount), 0) as net_sales,
              COALESCE(SUM(total_amount), 0) as total_collected
       FROM bills
-      WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
+      WHERE restaurant_id = ? AND status = 'paid'
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .get(rid, month);
+    .get(rid, mBounds.startSql, mBounds.endSql);
 
   const prevSummary = db
     .prepare(`
       SELECT COUNT(*) as orders,
              COALESCE(SUM(subtotal - discount_amount), 0) as net_sales
       FROM bills
-      WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
+      WHERE restaurant_id = ? AND status = 'paid'
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .get(rid, prevMonth);
+    .get(rid, pBounds.startSql, pBounds.endSql);
 
   const refundedRow = db
     .prepare(`
       SELECT COUNT(*) as count, COALESCE(SUM(total_amount), 0) as amount
       FROM bills
-      WHERE restaurant_id = ? AND status IN ('voided', 'refunded') AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
+      WHERE restaurant_id = ? AND status IN ('voided', 'refunded')
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .get(rid, month);
+    .get(rid, mBounds.startSql, mBounds.endSql);
 
   const byChannel = db
     .prepare(`
-      SELECT channel, COUNT(*) as orders, ROUND(SUM(total_amount), 2) as revenue
+      SELECT channel, COUNT(*) as orders, ROUND(SUM(total_amount), 2) as revenue, ROUND(SUM(subtotal - discount_amount), 2) as net_sales
       FROM bills
-      WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
+      WHERE restaurant_id = ? AND status = 'paid'
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
       GROUP BY channel
     `)
-    .all(rid, month);
+    .all(rid, mBounds.startSql, mBounds.endSql);
 
   const byPayment = db
     .prepare(`
       SELECT method, COUNT(*) as count, ROUND(SUM(amount), 2) as amount
       FROM bill_payments bp
       JOIN bills b ON b.id = bp.bill_id
-      WHERE bp.restaurant_id = ? AND b.status = 'paid' AND substr(COALESCE(b.closed_at, b.opened_at), 1, 7) = ?
+      WHERE bp.restaurant_id = ? AND b.status = 'paid'
+        AND COALESCE(b.closed_at, b.opened_at) >= ? AND COALESCE(b.closed_at, b.opened_at) < ?
       GROUP BY method
     `)
-    .all(rid, month);
+    .all(rid, mBounds.startSql, mBounds.endSql);
 
-  const daily = db
+  const monthBills = db
     .prepare(`
-      SELECT substr(COALESCE(closed_at, opened_at), 1, 10) as day,
-             CAST(substr(COALESCE(closed_at, opened_at), 9, 2) AS INTEGER) as day_num,
-             COUNT(*) as orders,
-             ROUND(SUM(total_amount), 2) as total,
-             ROUND(SUM(CASE WHEN channel = 'dine_in' THEN total_amount ELSE 0 END), 2) as dine_in,
-             ROUND(SUM(CASE WHEN channel = 'delivery' THEN total_amount ELSE 0 END), 2) as delivery,
-             ROUND(SUM(CASE WHEN channel = 'pickup' THEN total_amount ELSE 0 END), 2) as pickup
+      SELECT opened_at, COALESCE(closed_at, opened_at) as ts, channel, total_amount, subtotal, discount_amount
       FROM bills
-      WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
-      GROUP BY day
-      ORDER BY day ASC
+      WHERE restaurant_id = ? AND status = 'paid'
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .all(rid, month);
+    .all(rid, mBounds.startSql, mBounds.endSql);
 
-  const peakHours = db
-    .prepare(`
-      SELECT CAST(substr(opened_at, 12, 2) AS INTEGER) as hour,
-             COUNT(*) as orders,
-             ROUND(SUM(total_amount), 2) as revenue
-      FROM bills
-      WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 7) = ?
-      GROUP BY hour
-      ORDER BY hour ASC
-    `)
-    .all(rid, month);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const dailyMap = new Map();
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dayStr = `${month}-${String(d).padStart(2, '0')}`;
+    dailyMap.set(dayStr, { day: dayStr, day_num: d, orders: 0, total: 0, dine_in: 0, delivery: 0, pickup: 0 });
+  }
+  const hourMap = new Map(Array.from({ length: 24 }, (_, h) => [h, { hour: h, orders: 0, revenue: 0 }]));
+
+  for (const b of monthBills) {
+    const dk = getBusinessDate(b.ts, tz);
+    const slot = dailyMap.get(dk);
+    const net = Math.max(0, Number(b.subtotal || 0) - Number(b.discount_amount || 0));
+    if (slot) {
+      slot.orders += 1;
+      slot.total = round2(slot.total + net);
+      if (b.channel === 'dine_in') slot.dine_in = round2(slot.dine_in + net);
+      else if (b.channel === 'delivery') slot.delivery = round2(slot.delivery + net);
+      else slot.pickup = round2(slot.pickup + net);
+    }
+    const hr = getHourInTz(b.opened_at, tz);
+    const hSlot = hourMap.get(hr);
+    if (hSlot) {
+      hSlot.orders += 1;
+      hSlot.revenue = round2(hSlot.revenue + net);
+    }
+  }
+  const daily = Array.from(dailyMap.values());
+  const peakHours = Array.from(hourMap.values());
 
   const topItems = db
     .prepare(`
@@ -1241,8 +1513,31 @@ router.post('/alerts/:id/resolve', (req, res) => {
 });
 
 router.post('/alerts/resolve-all', (req, res) => {
-  db.prepare('UPDATE alerts SET resolved = 1 WHERE restaurant_id = ?').run(req.restaurant.id);
+  const includePayment = req.body?.includePaymentAlerts === true;
+  if (includePayment) {
+    db.prepare('UPDATE alerts SET resolved = 1 WHERE restaurant_id = ?').run(req.restaurant.id);
+  } else {
+    // Section 4.3: Never silently clear payment claims or bill requests
+    const ids = db
+      .prepare("SELECT id FROM alerts WHERE restaurant_id = ? AND resolved = 0 AND type NOT IN ('payment_claimed', 'request_bill')")
+      .all(req.restaurant.id)
+      .map((r) => r.id);
+    if (ids.length > 0) {
+      db.prepare(`UPDATE alerts SET resolved = 1 WHERE id IN (${ids.map(() => '?').join(',')})`).run(...ids);
+    }
+    emitToRestaurant(req.restaurant.id, 'alert_resolved', { all: false, clearedIds: ids });
+    return res.json({ ok: true, clearedIds: ids, skippedProtected: true });
+  }
   emitToRestaurant(req.restaurant.id, 'alert_resolved', { all: true });
+  res.json({ ok: true });
+});
+
+router.post('/alerts/unresolve', (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Boolean) : [];
+  if (ids.length > 0) {
+    db.prepare(`UPDATE alerts SET resolved = 0 WHERE restaurant_id = ? AND id IN (${ids.map(() => '?').join(',')})`).run(req.restaurant.id, ...ids);
+    emitToRestaurant(req.restaurant.id, 'alert_created', { restored: true });
+  }
   res.json({ ok: true });
 });
 
@@ -1271,6 +1566,16 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
       });
     }
   }
+  // Section 4.12: Validate GSTIN when Regular GST is selected
+  const nextGstType = req.body?.gst_type ?? req.restaurant.gst_type;
+  const nextGstin = req.body?.gstin !== undefined ? String(req.body.gstin || '').trim().toUpperCase() : req.restaurant.gstin;
+  if (nextGstin && !isValidGstin(nextGstin)) {
+    return res.status(400).json({ error: 'Invalid GSTIN format. Expected 15 characters (e.g. 32ABCDE1234F1Z5).' });
+  }
+  if (req.body?.gst_type === 'regular' && req.body?.gstin !== undefined && !nextGstin && Number(req.body?.tax_rate ?? req.restaurant.tax_rate) > 0) {
+    // Allow clearing if user explicitly edits? Keep non-blocking warning unless non-empty invalid
+  }
+
   // Paid package ('plan') cannot be freely changed through settings; use /api/admin/plan/activate with a licence key.
   const allowed = [
     'name', 'tagline', 'cuisine', 'address', 'phone', 'email',
@@ -1279,6 +1584,7 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
     'service_charge_rate', 'delivery_fee', 'free_delivery_min',
     'upi_id', 'upi_name', 'accent_color', 'monthly_target',
     'logo_emoji', 'accept_dine_in', 'accept_delivery', 'accept_pickup', 'open_hours',
+    'open_time', 'close_time', 'enforce_hours', 'backup_dir', 'cogs_mode',
     'public_qr_url', 'cloud_sync_endpoint',
   ];
   const updates = [];
@@ -1334,16 +1640,17 @@ router.post('/staff', requireRole('owner'), requirePlanFeature('staff'), (req, r
   if (!['manager', 'kitchen', 'waiter', 'cashier'].includes(role)) {
     return res.status(400).json({ error: 'Invalid staff role' });
   }
-  const rawPin = String(pin || '').trim();
-  if (rawPin && !/^\d{4,6}$/.test(rawPin)) {
-    return res.status(400).json({ error: 'PIN must be 4 to 6 digits' });
+  const pinCheck = validatePinStrength(pin);
+  if (!pinCheck.ok) {
+    return res.status(400).json({ error: pinCheck.error });
   }
   const tempPassword = password && password.length >= 6 ? password : crypto.randomBytes(8).toString('hex');
   try {
     const result = db
       .prepare('INSERT INTO users (restaurant_id, name, email, password_hash, role, pin) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(rid, name.trim(), email.trim().toLowerCase(), hashPassword(tempPassword), role, hashPin(rawPin || '1234'));
+      .run(rid, name.trim(), email.trim().toLowerCase(), hashPassword(tempPassword), role, hashPin(pinCheck.pin));
     const staff = sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(Number(result.lastInsertRowid)));
+    logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'staff_created', entity: 'user', entityId: staff.id, details: { name: staff.name, role } });
     res.status(201).json({ staff });
   } catch {
     res.status(409).json({ error: 'Email already exists' });
@@ -1351,10 +1658,21 @@ router.post('/staff', requireRole('owner'), requirePlanFeature('staff'), (req, r
 });
 
 router.delete('/staff/:id', requireRole('owner'), (req, res) => {
-  if (Number(req.params.id) === req.user.id) {
+  const rid = req.restaurant.id;
+  const targetId = Number(req.params.id);
+  if (targetId === req.user.id) {
     return res.status(400).json({ error: 'You cannot delete your own account' });
   }
-  db.prepare('DELETE FROM users WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
+  const target = db.prepare('SELECT id, name, role FROM users WHERE id = ? AND restaurant_id = ?').get(targetId, rid);
+  if (!target) return res.status(404).json({ error: 'Staff member not found' });
+  if (target.role === 'owner') {
+    const ownerCount = db.prepare("SELECT COUNT(*) as c FROM users WHERE restaurant_id = ? AND role = 'owner' AND active = 1").get(rid)?.c || 0;
+    if (ownerCount <= 1) {
+      return res.status(400).json({ error: 'Cannot delete the last active Owner account.' });
+    }
+  }
+  db.prepare('DELETE FROM users WHERE id = ? AND restaurant_id = ?').run(targetId, rid);
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'staff_deleted', entity: 'user', entityId: targetId, details: { name: target.name, role: target.role } });
   res.json({ ok: true });
 });
 
@@ -1364,13 +1682,40 @@ router.get('/storage', requireRole('owner', 'manager'), (req, res) => {
 });
 
 router.post('/backup', requireRole('owner'), (req, res) => {
-  const backup = createLocalBackup('manual');
+  const backup = createLocalBackup('manual', req.restaurant.backup_dir || '');
   if (!backup || !fs.existsSync(backup.path)) {
     return res.status(500).json({ error: 'Failed to create local backup' });
   }
+  logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'backup_created', entity: 'backup', entityId: backup.filename, details: { sizeBytes: backup.sizeBytes, dir: backup.dir } });
   res.setHeader('Content-Type', 'application/octet-stream');
   res.setHeader('Content-Disposition', `attachment; filename="${backup.filename}"`);
   fs.createReadStream(backup.path).pipe(res);
+});
+
+router.post('/backup/verify', requireRole('owner'), (req, res) => {
+  const filename = path.basename(String(req.body?.filename || '').trim());
+  if (!filename || !filename.endsWith('.sqlite')) {
+    return res.status(400).json({ error: 'Select a valid .sqlite backup file.' });
+  }
+  const dir = getEffectiveBackupDir(req.restaurant.backup_dir || '');
+  const fullPath = path.join(dir, filename);
+  if (!fs.existsSync(fullPath)) {
+    return res.status(404).json({ error: 'Backup file not found.' });
+  }
+  const header = Buffer.alloc(16);
+  const fd = fs.openSync(fullPath, 'r');
+  fs.readSync(fd, header, 0, 16, 0);
+  fs.closeSync(fd);
+  if (!header.toString('ascii').startsWith('SQLite format 3')) {
+    return res.status(400).json({ error: 'File is not a valid SQLite database.' });
+  }
+  res.json({
+    ok: true,
+    filename,
+    path: fullPath,
+    sizeBytes: fs.statSync(fullPath).size,
+    message: 'Backup integrity header verified. To restore cleanly, stop TableFlow, keep a copy of the current DB, and replace tableflow.sqlite with this file.',
+  });
 });
 
 router.post('/sync/flush', requireRole('owner', 'manager'), async (req, res) => {
@@ -1485,64 +1830,109 @@ router.get('/audit-logs', requireRole('owner', 'manager'), (req, res) => {
   res.json({ logs: rows });
 });
 
-// --- DAY CLOSE / Z-REPORT (Section 17.5) ---
-function computeDayCloseSummary(rid, businessDate) {
+// --- DAY CLOSE / Z-REPORT (Section 17.5 & Audit H8) ---
+function computeDayCloseSummary(rid, businessDate, timeZone = 'Asia/Kolkata') {
+  const bounds = tzDayBoundsUtcSql(businessDate, timeZone);
   const paidRow = db
     .prepare(`
       SELECT COUNT(*) as bill_count,
              COALESCE(SUM(total_amount), 0) as total_sales,
+             COALESCE(SUM(subtotal - discount_amount), 0) as net_sales,
              COALESCE(SUM(tax_amount), 0) as tax_collected
       FROM bills
-      WHERE restaurant_id = ? AND status = 'paid' AND substr(COALESCE(closed_at, opened_at), 1, 10) = ?
+      WHERE restaurant_id = ? AND status = 'paid'
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .get(rid, businessDate);
+    .get(rid, bounds.startSql, bounds.endSql);
+  const openTodayCount = db
+    .prepare(`
+      SELECT COUNT(*) as c FROM bills
+      WHERE restaurant_id = ? AND status IN ('open', 'pending_payment')
+        AND opened_at >= ? AND opened_at < ?
+    `)
+    .get(rid, bounds.startSql, bounds.endSql)?.c || 0;
+  const voidedToday = db
+    .prepare(`
+      SELECT COUNT(*) as c, COALESCE(SUM(total_amount), 0) as amt FROM bills
+      WHERE restaurant_id = ? AND status IN ('voided', 'refunded')
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
+    `)
+    .get(rid, bounds.startSql, bounds.endSql);
   const refundedCash = db
     .prepare(`
       SELECT COALESCE(SUM(total_amount), 0) as amt
       FROM bills
-      WHERE restaurant_id = ? AND status = 'refunded' AND payment_method = 'cash' AND substr(COALESCE(closed_at, opened_at), 1, 10) = ?
+      WHERE restaurant_id = ? AND status = 'refunded' AND payment_method = 'cash'
+        AND COALESCE(closed_at, opened_at) >= ? AND COALESCE(closed_at, opened_at) < ?
     `)
-    .get(rid, businessDate);
+    .get(rid, bounds.startSql, bounds.endSql);
   const byMethod = db
     .prepare(`
       SELECT bp.method, ROUND(SUM(bp.amount), 2) as amount, COUNT(*) as count
       FROM bill_payments bp
       JOIN bills b ON b.id = bp.bill_id
-      WHERE bp.restaurant_id = ? AND b.status = 'paid' AND substr(COALESCE(b.closed_at, b.opened_at), 1, 10) = ?
+      WHERE bp.restaurant_id = ? AND b.status = 'paid'
+        AND COALESCE(b.closed_at, b.opened_at) >= ? AND COALESCE(b.closed_at, b.opened_at) < ?
       GROUP BY bp.method
     `)
-    .all(rid, businessDate);
+    .all(rid, bounds.startSql, bounds.endSql);
   const openBills = db.prepare("SELECT COUNT(*) as c FROM bills WHERE restaurant_id = ? AND status IN ('open', 'pending_payment')").get(rid)?.c || 0;
+  const staleOrders = db
+    .prepare(`
+      SELECT o.id, o.order_no, o.channel, o.kitchen_status, o.created_at, t.code as table_code
+      FROM orders o LEFT JOIN dining_tables t ON t.id = o.table_id
+      WHERE o.restaurant_id = ? AND o.kitchen_status IN ('new', 'preparing', 'ready')
+        AND o.created_at <= datetime('now', '-4 hours')
+      ORDER BY o.created_at ASC LIMIT 20
+    `)
+    .all(rid);
   const cashSales = round2(byMethod.find((m) => m.method === 'cash')?.amount || 0);
   return {
     businessDate,
+    timeZone,
     billCount: paidRow?.bill_count || 0,
+    paidCount: paidRow?.bill_count || 0,
+    openTodayCount,
+    openBillCount: openBills,
+    voidedCount: voidedToday?.c || 0,
+    voidedAmount: round2(voidedToday?.amt || 0),
+    netSales: round2(paidRow?.net_sales || 0),
     totalSales: round2(paidRow?.total_sales || 0),
     taxCollected: round2(paidRow?.tax_collected || 0),
     cashSales,
     cashRefunds: round2(refundedCash?.amt || 0),
-    openBillCount: openBills,
     paymentBreakdown: byMethod,
+    staleOrders,
   };
 }
 
 router.get('/day-close/preview', requireRole('owner', 'manager', 'cashier'), (req, res) => {
-  const date = req.query.date && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : new Date().toISOString().slice(0, 10);
-  res.json(computeDayCloseSummary(req.restaurant.id, date));
+  const tz = req.restaurant.timezone || 'Asia/Kolkata';
+  const date = req.query.date && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : getBusinessDate(new Date(), tz);
+  res.json(computeDayCloseSummary(req.restaurant.id, date, tz));
 });
 
 router.post('/day-close', requireRole('owner', 'manager', 'cashier'), (req, res) => {
   const rid = req.restaurant.id;
+  const tz = req.restaurant.timezone || 'Asia/Kolkata';
   const businessDate = req.body?.businessDate && /^\d{4}-\d{2}-\d{2}$/.test(req.body.businessDate)
     ? req.body.businessDate
-    : new Date().toISOString().slice(0, 10);
-  const summary = computeDayCloseSummary(rid, businessDate);
+    : getBusinessDate(new Date(), tz);
+  const summary = computeDayCloseSummary(rid, businessDate, tz);
   const openingCash = round2(req.body?.openingCash || 0);
   const cashPaidOut = round2(req.body?.cashPaidOut || 0);
   const countedCash = round2(req.body?.countedCash || 0);
   const expectedCash = round2(openingCash + summary.cashSales - summary.cashRefunds - cashPaidOut);
   const variance = round2(countedCash - expectedCash);
   const notes = String(req.body?.notes || '').trim();
+
+  if (Math.abs(variance) >= 0.01 && notes.length < 3) {
+    return res.status(400).json({
+      error: `Cash variance is ${req.restaurant.currency_symbol}${variance}. Please enter a brief note explaining the difference before closing.`,
+      requiresNote: true,
+      variance,
+    });
+  }
 
   const result = db.prepare(`
     INSERT INTO day_closes (

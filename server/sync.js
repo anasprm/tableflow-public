@@ -1,7 +1,7 @@
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, dbPath, backupDir } from './db.js';
+import { db, dbPath, backupDir, getEffectiveBackupDir } from './db.js';
 
 export function getLanUrls(port = 3010) {
   const urls = [];
@@ -22,19 +22,7 @@ export function getStorageInfo(restaurantId = null, port = Number(process.env.PO
     sizeBytes = fs.statSync(dbPath).size;
   } catch {}
 
-  let backups = [];
-  try {
-    backups = fs
-      .readdirSync(backupDir)
-      .filter((f) => f.endsWith('.sqlite'))
-      .map((f) => {
-        const stat = fs.statSync(path.join(backupDir, f));
-        return { filename: f, sizeBytes: stat.size, createdAt: stat.mtime.toISOString() };
-      })
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-      .slice(0, 10);
-  } catch {}
-
+  let customBackupDir = '';
   let pendingSync = 0;
   let publicQrUrl = '';
   let cloudSyncEndpoint = '';
@@ -42,16 +30,35 @@ export function getStorageInfo(restaurantId = null, port = Number(process.env.PO
     try {
       const q = db.prepare("SELECT COUNT(*) as c FROM qr_sync_queue WHERE restaurant_id = ? AND status = 'pending'").get(restaurantId);
       pendingSync = q?.c || 0;
-      const r = db.prepare('SELECT public_qr_url, cloud_sync_endpoint FROM restaurants WHERE id = ?').get(restaurantId);
+      const r = db.prepare('SELECT public_qr_url, cloud_sync_endpoint, backup_dir FROM restaurants WHERE id = ?').get(restaurantId);
       publicQrUrl = r?.public_qr_url || '';
       cloudSyncEndpoint = r?.cloud_sync_endpoint || '';
+      customBackupDir = r?.backup_dir || '';
     } catch {}
   }
+
+  const effectiveBackupDir = getEffectiveBackupDir(customBackupDir);
+  let backups = [];
+  try {
+    backups = fs
+      .readdirSync(effectiveBackupDir)
+      .filter((f) => f.endsWith('.sqlite'))
+      .map((f) => {
+        const stat = fs.statSync(path.join(effectiveBackupDir, f));
+        return { filename: f, sizeBytes: stat.size, createdAt: stat.mtime.toISOString() };
+      })
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .slice(0, 14);
+  } catch {}
+
+  const lastBackupAt = backups[0]?.createdAt || null;
 
   return {
     mode: 'offline-first',
     dbPath,
-    backupDir,
+    backupDir: effectiveBackupDir,
+    customBackupDir,
+    lastBackupAt,
     sizeBytes,
     backups,
     lanUrls: getLanUrls(port),

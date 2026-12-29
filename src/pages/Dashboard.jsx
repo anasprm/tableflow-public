@@ -42,13 +42,20 @@ export default function Dashboard() {
     return <LoadingRows count={4} />;
   }
 
-  const targetPct = Math.min(100, Math.round((data.month.revenue / Math.max(1, data.month.target)) * 100));
+  const netMonth = data.month.netSales ?? data.month.revenue;
+  const targetPct = Math.min(100, Math.round((netMonth / Math.max(1, data.month.target)) * 100));
   const kitchenTotal = (data.kitchen.newCount || 0) + (data.kitchen.preparingCount || 0) + (data.kitchen.readyCount || 0);
   const currentPlan = getPlan(restaurant?.plan);
   const hasKitchen = planHasFeature(restaurant?.plan, 'kitchen');
   const hasRevenue = planHasFeature(restaurant?.plan, 'revenue');
   const hasDelivery = planHasFeature(restaurant?.plan, 'delivery');
   const hasInventory = planHasFeature(restaurant?.plan, 'inventory');
+  const formatDayTick = (d) => {
+    if (!d) return '';
+    const dt = new Date(`${d}T12:00:00Z`);
+    return isNaN(dt.getTime()) ? d.slice(5) : dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  };
+  const needsAttentionCount = (data.unpaidCompletedDeliveries?.length || 0) + (data.staleOrders?.length || 0) + (data.staleTables?.length || 0);
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
@@ -57,11 +64,8 @@ export default function Dashboard() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight text-zinc-950">{restaurant?.name}</h1>
-            <span className="rounded-md border border-[#e5e3dc] bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-600">
-              {currentPlan.name}
-            </span>
           </div>
-          <p className="text-xs text-zinc-500">Daily shift summary, active orders, and alerts</p>
+          <p className="text-xs text-zinc-600">Business date: {data.businessDate || 'Today'} · {data.timezone || 'Asia/Kolkata'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/app/tables" className="tf-btn-primary px-3.5 py-2 text-xs">
@@ -78,20 +82,73 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* Needs Attention banner (C6 unpaid completed deliveries + H4 stale orders/tables) */}
+      {needsAttentionCount > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4 text-amber-700" /> Needs Attention ({needsAttentionCount})
+          </h2>
+          <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {(data.unpaidCompletedDeliveries || []).map((o) => (
+              <Link
+                key={`ud-${o.id}`}
+                to={`/app/billing?bill=${o.bill_id}`}
+                className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 hover:border-red-400"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-red-800">Unpaid {o.channel}: {o.invoice_no}</p>
+                  <p className="truncate text-zinc-600">{o.customer_name} · {formatMoney(o.total_amount, sym)}</p>
+                </div>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-red-700" />
+              </Link>
+            ))}
+            {(data.staleOrders || []).slice(0, 4).map((o) => (
+              <Link
+                key={`so-${o.id}`}
+                to="/app/kitchen"
+                className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 hover:border-amber-400"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-amber-900">Stale ticket: {o.order_no}</p>
+                  <p className="truncate text-zinc-600">{o.table_code || o.channel} · {formatElapsed(o.created_at)}</p>
+                </div>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+              </Link>
+            ))}
+            {(data.staleTables || []).slice(0, 3).map((t) => (
+              <Link
+                key={`st-${t.id}`}
+                to="/app/tables"
+                className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 hover:border-amber-400"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-amber-900">Long open table: {t.code}</p>
+                  <p className="truncate text-zinc-600">{t.status} · {formatElapsed(t.seated_at)}</p>
+                </div>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* KPI Strip (all cards link to matching screen) */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="tf-card tf-card-interactive p-5">
+        <Link to="/app/revenue" className="tf-card tf-card-interactive block p-5">
           <div className="flex items-center justify-between text-xs text-[#5c646c]">
-            <span className="font-semibold">Month Revenue</span>
+            <span className="font-semibold">Month Net Sales</span>
             <span className="tf-icon-box border-emerald-200/80 bg-emerald-50 text-emerald-700">
               <TrendingUp className="h-4 w-4" />
             </span>
           </div>
           <p className="font-mono-num mt-2.5 text-[26px] font-bold leading-none tracking-tight text-zinc-950">
-            {formatMoneyCompact(data.month.revenue, sym)}
+            {formatMoneyCompact(netMonth, sym)}
           </p>
-          <div className="mt-3.5">
-            <div className="mb-1.5 flex justify-between text-xs text-[#5c646c]">
+          <p className="mt-1.5 text-xs text-zinc-600">
+            Collected (incl. GST/tips): <span className="font-mono-num font-semibold text-zinc-900">{formatMoneyCompact(data.month.revenue, sym)}</span>
+          </p>
+          <div className="mt-2.5">
+            <div className="mb-1 flex justify-between text-xs text-[#5c646c]">
               <span>{targetPct}% of target</span>
               <span className="font-mono-num font-medium">{formatMoneyCompact(data.month.target, sym)}</span>
             </div>
@@ -99,9 +156,9 @@ export default function Dashboard() {
               <div className="h-full rounded-full bg-[#d9480f] transition-all duration-300" style={{ width: `${targetPct}%` }} />
             </div>
           </div>
-        </div>
+        </Link>
 
-        <div className="tf-card tf-card-interactive p-5">
+        <Link to="/app/billing?status=unpaid" className="tf-card tf-card-interactive block p-5">
           <div className="flex items-center justify-between text-xs text-[#5c646c]">
             <span className="font-semibold">Open Bills</span>
             <span className="tf-icon-box border-[#ffd8c4] bg-[#fff4ee] text-[#d9480f]">
@@ -114,10 +171,10 @@ export default function Dashboard() {
           <p className="mt-3 text-xs text-[#5c646c]">
             <span className="font-semibold text-zinc-950">{data.openBills.count}</span> active · {data.tables.billing || 0} requesting bill
           </p>
-        </div>
+        </Link>
 
         {hasKitchen && (
-        <div className="tf-card tf-card-interactive p-5">
+        <Link to="/app/kitchen" className="tf-card tf-card-interactive block p-5">
           <div className="flex items-center justify-between text-xs text-[#5c646c]">
             <span className="font-semibold">Kitchen Queue</span>
             <span className="tf-icon-box">
@@ -130,10 +187,10 @@ export default function Dashboard() {
             <span className="rounded-md border border-[#e5e3dc] bg-[#f5f4f0] px-2 py-0.5 text-zinc-800">{data.kitchen.preparingCount || 0} cooking</span>
             <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-800">{data.kitchen.readyCount || 0} ready</span>
           </div>
-        </div>
+        </Link>
         )}
 
-        <div className="tf-card tf-card-interactive p-5">
+        <Link to={hasDelivery ? '/app/delivery' : '/app/tables'} className="tf-card tf-card-interactive block p-5">
           <div className="flex items-center justify-between text-xs text-[#5c646c]">
             <span className="font-semibold">{hasDelivery ? 'Tables & Delivery' : 'Tables Occupied'}</span>
             <span className="tf-icon-box">
@@ -150,7 +207,7 @@ export default function Dashboard() {
               <>{data.tables.available || 0} available</>
             )}
           </p>
-        </div>
+        </Link>
       </div>
 
       {/* Main Split */}
@@ -159,8 +216,8 @@ export default function Dashboard() {
         <div className="tf-card min-w-0 overflow-hidden p-5 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-zinc-900">Last 7 Days Revenue</h2>
-              <p className="text-xs text-zinc-500">Dine-in vs online delivery &amp; pickup</p>
+              <h2 className="text-sm font-semibold text-zinc-900">Last 7 Days Net Sales</h2>
+              <p className="text-xs text-zinc-600">Excludes GST &amp; tips · all 7 days including today</p>
             </div>
             <Link to="/app/revenue" className="inline-flex items-center gap-1 text-xs font-semibold text-[#d9480f] hover:underline">
               Full report <ArrowRight className="h-3.5 w-3.5" />
@@ -170,7 +227,7 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={data.dailyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e8e6df" vertical={false} />
-                <XAxis dataKey="day" tickFormatter={(d) => d?.slice(5)} tick={{ fontSize: 12, fill: '#5b635e' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="day" tickFormatter={formatDayTick} tick={{ fontSize: 12, fill: '#4b5563' }} axisLine={false} tickLine={false} />
                 <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 12, fill: '#5b635e' }} axisLine={false} tickLine={false} width={56} />
                 <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
                 <Bar dataKey="dine_in" name="Dine-In" stackId="a" fill="#d9480f" maxBarSize={38} isAnimationActive={false} />

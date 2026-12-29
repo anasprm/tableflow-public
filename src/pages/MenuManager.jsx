@@ -81,9 +81,39 @@ export default function MenuManager() {
   };
 
   const deleteItem = async (id) => {
-    if (!window.confirm('Delete this dish from your menu?')) return;
+    if (!window.confirm('Delete this dish from your menu? Past bills stay unchanged.')) return;
     await apiFetch(`/api/admin/menu/items/${id}`, { method: 'DELETE' });
     load();
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = async () => {
+        const maxW = 800;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        try {
+          const res = await apiFetch('/api/admin/menu/upload-image', {
+            method: 'POST',
+            body: { dataUrl, filename: file.name },
+          });
+          setForm((prev) => ({ ...prev, image_url: res.url }));
+        } catch (err) {
+          window.alert(err.message || 'Image upload failed');
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   };
 
   const addCategory = async (e) => {
@@ -301,8 +331,14 @@ export default function MenuManager() {
                 <input type="number" value={form.stock_count} onChange={(e) => setForm({ ...form, stock_count: e.target.value })} className="tf-input px-3 py-2 text-sm" />
               </div>
               <div className="col-span-2">
-                <label className="mb-1 block font-medium text-zinc-600">Image URL</label>
-                <input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} placeholder="https://…" className="tf-input px-3 py-2 text-sm" />
+                <label className="mb-1 block font-medium text-zinc-700">Dish Photo (offline local upload or optional URL)</label>
+                <div className="flex flex-wrap gap-2">
+                  <label className="tf-btn-secondary cursor-pointer px-3 py-2 text-xs">
+                    Upload Image
+                    <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleImageUpload} className="hidden" />
+                  </label>
+                  <input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} placeholder="/uploads/… or https://… (optional)" className="tf-input min-w-[180px] flex-1 px-3 py-2 text-sm" />
+                </div>
               </div>
               <label className="flex items-center gap-2 font-medium text-zinc-700">
                 <input type="checkbox" checked={form.is_bestseller} onChange={(e) => setForm({ ...form, is_bestseller: e.target.checked })} className="accent-[#d9480f]" /> Popular Tag

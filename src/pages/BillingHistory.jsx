@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Search, QrCode, Printer, Ban } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Search, QrCode, Printer, Ban, ChevronLeft, ChevronRight } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
@@ -13,9 +14,16 @@ export default function BillingHistory() {
   const { subscribe } = useRealtime();
   const sym = restaurant?.currency_symbol || '₹';
 
+  const [searchParams] = useSearchParams();
   const [bills, setBills] = useState([]);
-  const [status, setStatus] = useState('all');
+  const [summary, setSummary] = useState({ totalCount: 0, paidCount: 0, paidSum: 0, openCount: 0, openSum: 0, voidedCount: 0, voidedSum: 0, avgPaid: 0 });
+  const [pagination, setPagination] = useState({ page: 1, pageSize: 50, totalCount: 0, totalPages: 1 });
+  const [status, setStatus] = useState(searchParams.get('status') || 'all');
   const [channel, setChannel] = useState('all');
+  const [paymentMethod, setPaymentMethod] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [qrBill, setQrBill] = useState(null);
   const [receiptBill, setReceiptBill] = useState(null);
@@ -23,10 +31,30 @@ export default function BillingHistory() {
   const [actionMsg, setActionMsg] = useState('');
 
   const load = useCallback(async () => {
-    const params = new URLSearchParams({ status, channel, q });
+    const params = new URLSearchParams({
+      status,
+      channel,
+      paymentMethod,
+      q,
+      page: String(page),
+      pageSize: '50',
+    });
+    if (dateFrom) params.set('dateFrom', dateFrom);
+    if (dateTo) params.set('dateTo', dateTo);
     const res = await apiFetch(`/api/admin/bills?${params.toString()}`);
     setBills(res.bills || []);
-  }, [status, channel, q]);
+    if (res.summary) setSummary(res.summary);
+    if (res.pagination) setPagination(res.pagination);
+  }, [status, channel, paymentMethod, dateFrom, dateTo, q, page]);
+
+  useEffect(() => {
+    const billIdParam = searchParams.get('bill');
+    if (billIdParam) {
+      apiFetch(`/api/admin/bills/${billIdParam}`)
+        .then((r) => r?.bill && setQrBill(r.bill))
+        .catch(() => {});
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     load();
@@ -35,19 +63,14 @@ export default function BillingHistory() {
     });
   }, [load, subscribe]);
 
-  const stats = useMemo(() => {
-    const paidBills = bills.filter((b) => b.status === 'paid');
-    const openBills = bills.filter((b) => b.status === 'open' || b.status === 'pending_payment');
-    const paidSum = paidBills.reduce((s, b) => s + Number(b.total_amount || 0), 0);
-    const openSum = openBills.reduce((s, b) => s + Number(b.balance_due || 0), 0);
-    return {
-      total: bills.length,
-      paidSum,
-      openSum,
-      openCount: openBills.length,
-      avg: paidBills.length > 0 ? paidSum / paidBills.length : 0,
-    };
-  }, [bills]);
+  const stats = {
+    total: summary.totalCount,
+    paidSum: summary.paidSum,
+    openSum: summary.openSum,
+    openCount: summary.openCount,
+    avg: summary.avgPaid,
+    voidedCount: summary.voidedCount,
+  };
 
   const openFullBill = async (id, target) => {
     const res = await apiFetch(`/api/admin/bills/${id}`);
@@ -100,19 +123,29 @@ export default function BillingHistory() {
               className="tf-input w-full py-2 pl-8 pr-3 text-xs sm:w-56 sm:py-1.5"
             />
           </div>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="tf-input w-auto px-3 py-1.5 text-xs font-medium">
+          <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="tf-input w-auto px-3 py-1.5 text-xs font-medium">
             <option value="all">All Status</option>
             <option value="unpaid">Unpaid / Open</option>
             <option value="paid">Paid</option>
+            <option value="voided_refunded">Voided &amp; Refunded</option>
             <option value="voided">Voided</option>
             <option value="refunded">Refunded</option>
           </select>
-          <select value={channel} onChange={(e) => setChannel(e.target.value)} className="tf-input w-auto px-3 py-1.5 text-xs font-medium">
+          <select value={channel} onChange={(e) => { setChannel(e.target.value); setPage(1); }} className="tf-input w-auto px-3 py-1.5 text-xs font-medium">
             <option value="all">All Channels</option>
             <option value="dine_in">Dine-In</option>
             <option value="delivery">Delivery</option>
             <option value="pickup">Pickup</option>
           </select>
+          <select value={paymentMethod} onChange={(e) => { setPaymentMethod(e.target.value); setPage(1); }} className="tf-input w-auto px-3 py-1.5 text-xs font-medium">
+            <option value="all">All Methods</option>
+            <option value="cash">Cash</option>
+            <option value="upi_qr">UPI</option>
+            <option value="card">Card</option>
+            <option value="split">Split</option>
+          </select>
+          <input type="date" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="tf-input w-auto px-2.5 py-1.5 text-xs" />
+          <input type="date" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="tf-input w-auto px-2.5 py-1.5 text-xs" />
         </div>
       </div>
 
@@ -122,22 +155,22 @@ export default function BillingHistory() {
         </div>
       )}
 
-      {/* Summary Strip */}
+      {/* Summary Strip (C3: SQL totals across full matching range, not capped at 150) */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="tf-card px-4 py-3">
-          <p className="text-[11px] text-zinc-500">Showing Bills</p>
+          <p className="text-xs text-zinc-600">Matching Bills</p>
           <p className="font-mono-num mt-0.5 text-lg font-bold text-zinc-950">{stats.total}</p>
         </div>
         <div className="tf-card px-4 py-3">
-          <p className="text-[11px] text-zinc-500">Collected (Paid)</p>
+          <p className="text-xs text-zinc-600">Collected (Paid)</p>
           <p className="font-mono-num mt-0.5 text-lg font-bold text-emerald-700">{formatMoney(stats.paidSum, sym)}</p>
         </div>
         <div className="tf-card px-4 py-3">
-          <p className="text-[11px] text-zinc-500">Open Balance ({stats.openCount})</p>
+          <p className="text-xs text-zinc-600">Open Balance ({stats.openCount})</p>
           <p className="font-mono-num mt-0.5 text-lg font-bold text-[#d9480f]">{formatMoney(stats.openSum, sym)}</p>
         </div>
         <div className="tf-card px-4 py-3">
-          <p className="text-[11px] text-zinc-500">Avg Paid Bill</p>
+          <p className="text-xs text-zinc-600">Avg Paid · Voided ({stats.voidedCount})</p>
           <p className="font-mono-num mt-0.5 text-lg font-bold text-zinc-900">{formatMoney(stats.avg, sym)}</p>
         </div>
       </div>
@@ -215,6 +248,31 @@ export default function BillingHistory() {
             </tbody>
           </table>
         </div>
+        {pagination.totalPages > 1 && (
+          <div className="flex items-center justify-between border-t border-[#e5e3dc] bg-[#faf9f7] px-4 py-2.5 text-xs text-zinc-600">
+            <span>
+              Page <strong className="text-zinc-950">{pagination.page}</strong> of <strong className="text-zinc-950">{pagination.totalPages}</strong> ({pagination.totalCount} total bills)
+            </span>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                disabled={pagination.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="tf-btn-secondary px-2.5 py-1 text-xs disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Prev
+              </button>
+              <button
+                type="button"
+                disabled={pagination.page >= pagination.totalPages}
+                onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                className="tf-btn-secondary px-2.5 py-1 text-xs disabled:opacity-40"
+              >
+                Next <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {voidModal.open && voidModal.bill && (

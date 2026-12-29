@@ -26,6 +26,7 @@ import {
   Cell,
   Legend,
 } from 'recharts';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney, formatMoneyCompact, formatMonthLabel, currentMonthKey, downloadCsv } from '../lib/format.js';
@@ -153,12 +154,12 @@ export default function RevenueAnalytics() {
 
         <div className="tf-card tf-card-interactive p-5">
           <div className="flex items-center justify-between text-xs text-[#5c646c]">
-            <span className="font-semibold">Expenses</span>
+            <span className="font-semibold">Recorded Expenses</span>
             <span className="tf-icon-box"><Wallet className="h-4 w-4" /></span>
           </div>
           <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{formatMoney(kpis.expenses, sym)}</p>
           <p className="mt-2.5 text-xs text-[#5c646c]">
-            Food COGS <span className="font-mono-num font-semibold text-zinc-900">{formatMoney(kpis.cogs, sym)}</span>
+            Used for Net Profit (no double-count)
           </p>
         </div>
 
@@ -168,7 +169,7 @@ export default function RevenueAnalytics() {
             {formatMoney(kpis.netProfit, sym)}
           </p>
           <p className="mt-2.5 text-xs font-medium text-zinc-700">
-            Margin <span className="font-mono-num font-semibold">{kpis.profitMargin}%</span>
+            Margin <span className="font-mono-num font-semibold">{kpis.profitMargin}%</span> · Est. Recipe COGS {formatMoney(kpis.cogs, sym)}
           </p>
         </div>
       </div>
@@ -203,8 +204,8 @@ export default function RevenueAnalytics() {
                 <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={52} />
                 <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="revenue" name="Revenue" fill="#d9480f" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="expenses" name="Expenses" fill="#d4d4d8" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="revenue" name="Net Sales" fill="#d9480f" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="expenses" name="Expenses" fill="#52525b" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                 <Line type="monotone" dataKey="profit" name="Net Profit" stroke="#166534" strokeWidth={2} dot={{ r: 2.5 }} isAnimationActive={false} />
               </ComposedChart>
             </ResponsiveContainer>
@@ -240,6 +241,7 @@ export default function RevenueAnalytics() {
                 <XAxis dataKey="day_num" tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
                 <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={52} />
                 <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="dine_in" name="Dine-In" stackId="s" fill="#d9480f" isAnimationActive={false} />
                 <Bar dataKey="delivery" name="Delivery" stackId="s" fill="#171a1c" isAnimationActive={false} />
                 <Bar dataKey="pickup" name="Pickup" stackId="s" fill="#a1a1aa" radius={[2, 2, 0, 0]} isAnimationActive={false} />
@@ -345,24 +347,33 @@ export default function RevenueAnalytics() {
               <h2 className="text-sm font-semibold text-zinc-900">Day Close / Z-Report ({dayPreview.businessDate})</h2>
               <p className="text-xs text-zinc-600">Reconcile drawer cash before closing today&apos;s shift.</p>
             </div>
-            {dayPreview.openBillCount > 0 && (
-              <span className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
-                {dayPreview.openBillCount} open bill(s) still unpaid
-              </span>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {dayPreview.openBillCount > 0 && (
+                <span className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
+                  {dayPreview.openBillCount} open bill(s) still unpaid
+                </span>
+              )}
+              <Link to="/app/day-close" className="tf-btn-secondary px-3 py-1.5 text-xs">
+                Open Full Day Close Page
+              </Link>
+            </div>
           </div>
-          <div className="mt-4 grid gap-3 text-xs sm:grid-cols-4">
+          <div className="mt-4 grid gap-3 text-xs sm:grid-cols-5">
             <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
-              <p className="text-zinc-600">Today&apos;s Bills</p>
-              <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{dayPreview.billCount}</p>
+              <p className="text-zinc-600">Paid Today</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{dayPreview.paidCount ?? dayPreview.billCount}</p>
+            </div>
+            <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
+              <p className="text-zinc-600">Open Bills</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-amber-700">{dayPreview.openBillCount || 0}</p>
+            </div>
+            <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
+              <p className="text-zinc-600">Voided Today</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-800">{dayPreview.voidedCount || 0}</p>
             </div>
             <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
               <p className="text-zinc-600">Total Collected</p>
               <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{formatMoney(dayPreview.totalSales, sym)}</p>
-            </div>
-            <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
-              <p className="text-zinc-600">Cash Sales</p>
-              <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{formatMoney(dayPreview.cashSales, sym)}</p>
             </div>
             <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
               <p className="text-zinc-600">Expected Cash</p>
@@ -371,11 +382,23 @@ export default function RevenueAnalytics() {
               </p>
             </div>
           </div>
-          <form onSubmit={submitDayClose} className="no-print mt-4 grid gap-2 sm:grid-cols-5">
-            <input type="number" placeholder="Opening cash" value={dayForm.openingCash} onChange={(e) => setDayForm({ ...dayForm, openingCash: e.target.value })} className="tf-input px-3 py-2 text-xs" />
-            <input type="number" placeholder="Cash paid out" value={dayForm.cashPaidOut} onChange={(e) => setDayForm({ ...dayForm, cashPaidOut: e.target.value })} className="tf-input px-3 py-2 text-xs" />
-            <input required type="number" placeholder="Counted cash *" value={dayForm.countedCash} onChange={(e) => setDayForm({ ...dayForm, countedCash: e.target.value })} className="tf-input px-3 py-2 text-xs" />
-            <input placeholder="Note (optional)" value={dayForm.notes} onChange={(e) => setDayForm({ ...dayForm, notes: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+          <form onSubmit={submitDayClose} className="no-print mt-4 grid gap-3 sm:grid-cols-5 sm:items-end">
+            <div>
+              <label className="tf-label">Opening cash ({sym})</label>
+              <input type="number" value={dayForm.openingCash} onChange={(e) => setDayForm({ ...dayForm, openingCash: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label className="tf-label">Cash paid out ({sym})</label>
+              <input type="number" value={dayForm.cashPaidOut} onChange={(e) => setDayForm({ ...dayForm, cashPaidOut: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label className="tf-label">Counted cash ({sym}) *</label>
+              <input required type="number" placeholder="Enter total" value={dayForm.countedCash} onChange={(e) => setDayForm({ ...dayForm, countedCash: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label className="tf-label">Note</label>
+              <input placeholder="Required if variance" value={dayForm.notes} onChange={(e) => setDayForm({ ...dayForm, notes: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+            </div>
             <button type="submit" className="tf-btn-dark px-3 py-2 text-xs">Close Day</button>
           </form>
           {dayMsg && <p className="mt-2 text-xs font-medium text-emerald-800">{dayMsg}</p>}

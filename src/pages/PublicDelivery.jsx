@@ -34,6 +34,8 @@ export default function PublicDelivery() {
   const [form, setForm] = useState({ name: '', phone: '', address: '', instructions: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [quote, setQuote] = useState(null);
   const [placedOrder, setPlacedOrder] = useState(null);
   const [cartSheetOpen, setCartSheetOpen] = useState(false);
 
@@ -76,10 +78,38 @@ export default function PublicDelivery() {
     return Math.min(subtotal, Math.round(d * 100) / 100);
   }, [appliedPromo, subtotal]);
 
-  const taxAmt = restaurant
-    ? Math.round(((Math.max(0, subtotal - discountAmt) * Number(restaurant.tax_rate || 0)) / 100) * 100) / 100
-    : 0;
-  const grandTotal = Math.round((Math.max(0, subtotal - discountAmt) + taxAmt + deliveryFee) * 100) / 100;
+  const taxAmt = quote
+    ? Number(quote.tax || 0)
+    : restaurant
+      ? Math.round(((Math.max(0, subtotal - discountAmt) * Number(restaurant.tax_rate || 0)) / 100) * 100) / 100
+      : 0;
+  const rawTotal = Math.round((Math.max(0, subtotal - discountAmt) + taxAmt + deliveryFee) * 100) / 100;
+  const roundOffAmt = quote
+    ? Number(quote.roundOff || 0)
+    : restaurant?.round_off_enabled
+      ? Math.round((Math.round(rawTotal) - rawTotal) * 100) / 100
+      : 0;
+  const grandTotal = quote ? Number(quote.total || 0) : Math.round((rawTotal + roundOffAmt) * 100) / 100;
+
+  // H7: Fetch authoritative server-side integer-paise quote whenever cart/channel/promo changes
+  useEffect(() => {
+    if (!slug || cart.length === 0) {
+      setQuote(null);
+      return;
+    }
+    let cancelled = false;
+    apiFetch(`/api/public/${slug}/quote`, {
+      method: 'POST',
+      body: {
+        channel,
+        promoCode: appliedPromo?.code || '',
+        items: cart.map((c) => ({ menuItemId: c.menuItemId, quantity: c.quantity })),
+      },
+    })
+      .then((q) => { if (!cancelled) setQuote(q); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [slug, cart, channel, appliedPromo]);
 
   const addItem = (item) => {
     if (!item.is_available) return;
@@ -120,16 +150,33 @@ export default function PublicDelivery() {
   const handleCheckout = async (e) => {
     e.preventDefault();
     setError('');
+    setFieldErrors({});
+    const cleanName = form.name.trim();
+    const cleanPhone = form.phone.trim();
+    const cleanAddr = form.address.trim();
+    const localErrs = {};
+    if (cleanName.length < 2) localErrs.customerName = 'Enter your name (at least 2 characters).';
+    if (!/^(?:\+?91)?[6-9]\d{9}$/.test(cleanPhone.replace(/[\s\-()]/g, ''))) {
+      localErrs.customerPhone = 'Enter a valid 10-digit Indian mobile number (optional +91).';
+    }
+    if (channel === 'delivery' && cleanAddr.length < 8) {
+      localErrs.customerAddress = 'Enter a complete delivery address (at least 8 characters).';
+    }
+    if (Object.keys(localErrs).length > 0) {
+      setFieldErrors(localErrs);
+      setError(Object.values(localErrs)[0]);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await apiFetch(`/api/public/${slug}/orders`, {
         method: 'POST',
         body: {
           channel,
-          customerName: form.name,
-          customerPhone: form.phone,
-          customerAddress: channel === 'delivery' ? form.address : '',
-          deliveryInstructions: form.instructions,
+          customerName: cleanName,
+          customerPhone: cleanPhone,
+          customerAddress: channel === 'delivery' ? cleanAddr : '',
+          deliveryInstructions: form.instructions.trim(),
           promoCode: appliedPromo?.code || '',
           paymentPreference: 'pay_now',
           items: cart.map((c) => ({ menuItemId: c.menuItemId, name: c.name, quantity: c.quantity })),
@@ -140,6 +187,7 @@ export default function PublicDelivery() {
       setCartSheetOpen(false);
     } catch (err) {
       setError(err.message);
+      if (err.data?.fieldErrors) setFieldErrors(err.data.fieldErrors);
     } finally {
       setSubmitting(false);
     }
@@ -314,6 +362,8 @@ export default function PublicDelivery() {
                 ['veg', 'Veg'],
                 ['non_veg', 'Non-Veg'],
                 ['vegan', 'Vegan'],
+                ['bestseller', 'Popular'],
+                ['spicy', 'Spicy'],
               ].map(([val, label]) => (
                 <button
                   key={val}
@@ -564,35 +614,44 @@ export default function PublicDelivery() {
               {/* Contact / Address */}
               <div className="mt-4 space-y-2.5 border-t border-zinc-100 pt-4">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <input
-                    required
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="Full name *"
-                    autoComplete="name"
-                    className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
-                  />
-                  <input
-                    required
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="Phone *"
-                    className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
-                  />
+                  <div>
+                    <input
+                      required
+                      value={form.name}
+                      onChange={(e) => { setForm({ ...form, name: e.target.value }); setFieldErrors((fe) => ({ ...fe, customerName: '' })); }}
+                      placeholder="Full name *"
+                      autoComplete="name"
+                      className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
+                    />
+                    {fieldErrors.customerName && <p className="mt-1 text-xs font-medium text-red-700">{fieldErrors.customerName}</p>}
+                  </div>
+                  <div>
+                    <input
+                      required
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={form.phone}
+                      onChange={(e) => { setForm({ ...form, phone: e.target.value }); setFieldErrors((fe) => ({ ...fe, customerPhone: '' })); }}
+                      placeholder="10-digit mobile (+91 optional) *"
+                      className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
+                    />
+                    {fieldErrors.customerPhone && <p className="mt-1 text-xs font-medium text-red-700">{fieldErrors.customerPhone}</p>}
+                  </div>
                 </div>
                 {channel === 'delivery' && (
-                  <textarea
-                    required
-                    rows={2}
-                    autoComplete="street-address"
-                    value={form.address}
-                    onChange={(e) => setForm({ ...form, address: e.target.value })}
-                    placeholder="Delivery address *"
-                    className="tf-input px-3 py-2 text-base sm:text-xs"
-                  />
+                  <div>
+                    <textarea
+                      required
+                      rows={2}
+                      autoComplete="street-address"
+                      value={form.address}
+                      onChange={(e) => { setForm({ ...form, address: e.target.value }); setFieldErrors((fe) => ({ ...fe, customerAddress: '' })); }}
+                      placeholder="Complete delivery address *"
+                      className="tf-input px-3 py-2 text-base sm:text-xs"
+                    />
+                    {fieldErrors.customerAddress && <p className="mt-1 text-xs font-medium text-red-700">{fieldErrors.customerAddress}</p>}
+                  </div>
                 )}
                 <input
                   value={form.instructions}
@@ -624,6 +683,12 @@ export default function PublicDelivery() {
                     <span className="font-mono-num">
                       {cart.length === 0 ? '—' : deliveryFee === 0 ? 'Free' : formatMoney(deliveryFee, sym)}
                     </span>
+                  </div>
+                )}
+                {Math.abs(roundOffAmt) > 0.001 && (
+                  <div className="flex justify-between text-zinc-600">
+                    <span>Round-off</span>
+                    <span className="font-mono-num">{roundOffAmt >= 0 ? '+' : ''}{formatMoney(roundOffAmt, sym)}</span>
                   </div>
                 )}
                 <div className="flex justify-between border-t border-zinc-200 pt-2.5 text-sm font-bold text-zinc-950">

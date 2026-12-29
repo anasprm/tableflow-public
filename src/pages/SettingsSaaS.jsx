@@ -13,7 +13,8 @@ export default function SettingsSaaS() {
   const [savedMsg, setSavedMsg] = useState('');
   const [storage, setStorage] = useState(null);
   const [syncing, setSyncing] = useState(false);
-  const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'waiter', pin: '1234' });
+  const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'waiter', pin: '' });
+  const [unpaidScBills, setUnpaidScBills] = useState([]);
   const [planForm, setPlanForm] = useState({ plan: 'starter', licenceKey: '', error: '', busy: false });
   const [auditLogs, setAuditLogs] = useState([]);
   const [upiPassword, setUpiPassword] = useState('');
@@ -73,11 +74,16 @@ export default function SettingsSaaS() {
   const load = async () => {
     setLoadError('');
     try {
-      const [res, st] = await Promise.all([apiFetch('/api/admin/settings'), apiFetch('/api/admin/storage')]);
+      const [res, st, scRes] = await Promise.all([
+        apiFetch('/api/admin/settings'),
+        apiFetch('/api/admin/storage'),
+        apiFetch('/api/admin/bills/unpaid-service-charge').catch(() => ({ bills: [] })),
+      ]);
       setForm(res.restaurant);
       setPlanForm((pf) => ({ ...pf, plan: res.restaurant?.plan || 'starter' }));
       setStaff(res.staff || []);
       setStorage(st);
+      setUnpaidScBills(scRes.bills || []);
       setPublicQrBaseUrl(res.restaurant?.public_qr_url || '');
     } catch (err) {
       setLoadError(err.message || 'Unable to load settings.');
@@ -150,7 +156,7 @@ export default function SettingsSaaS() {
     setSettingsError('');
     try {
       await apiFetch('/api/admin/staff', { method: 'POST', body: newStaff });
-      setNewStaff({ name: '', email: '', role: 'waiter', pin: '1234' });
+      setNewStaff({ name: '', email: '', role: 'waiter', pin: '' });
       setSavedMsg('Staff member added.');
       setTimeout(() => setSavedMsg(''), 3000);
       load();
@@ -159,9 +165,11 @@ export default function SettingsSaaS() {
     }
   };
 
-  const removeStaff = async (id) => {
+  const removeStaff = async (member) => {
+    const ok = window.confirm(`Remove staff member "${member.name}" (${member.role})? This cannot be undone.`);
+    if (!ok) return;
     try {
-      await apiFetch(`/api/admin/staff/${id}`, { method: 'DELETE' });
+      await apiFetch(`/api/admin/staff/${member.id}`, { method: 'DELETE' });
       load();
     } catch (err) {
       setSettingsError(err.message);
@@ -268,6 +276,18 @@ export default function SettingsSaaS() {
                 <option value="unregistered">Unregistered</option>
               </select>
             </div>
+            <div>
+              <label className="mb-1 block font-medium text-zinc-700">Opening Time (IST)</label>
+              <input type="time" value={form.open_time || '11:30'} onChange={(e) => setForm({ ...form, open_time: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-zinc-700">Closing Time (IST)</label>
+              <input type="time" value={form.close_time || '23:00'} onChange={(e) => setForm({ ...form, close_time: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+            </div>
+            <label className="flex items-center gap-2 self-end pb-2 font-medium text-zinc-700">
+              <input type="checkbox" checked={Number(form.enforce_hours ?? 1) === 1} onChange={(e) => setForm({ ...form, enforce_hours: e.target.checked ? 1 : 0 })} className="accent-[#d9480f]" />
+              Block public orders outside hours
+            </label>
             <div className="sm:col-span-2">
               <label className="mb-1 block font-medium text-zinc-700">Owner password (required only when changing UPI ID)</label>
               <input type="password" value={upiPassword} onChange={(e) => setUpiPassword(e.target.value)} placeholder="Leave blank if UPI ID unchanged" className="tf-input px-3 py-2 text-sm" />
@@ -384,10 +404,13 @@ export default function SettingsSaaS() {
         </div>
         <div className="grid gap-3 text-xs sm:grid-cols-2">
           <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
-            <p className="text-[11px] font-medium text-[#636b73]">Local SQLite Database</p>
+            <p className="text-xs font-medium text-[#636b73]">Local SQLite Database</p>
             <p className="font-mono-num mt-1 truncate font-medium text-[#141618]">{storage?.dbPath}</p>
-            <p className="font-mono-num mt-1 text-[11px] text-[#636b73]">
+            <p className="font-mono-num mt-1 text-xs text-[#636b73]">
               Size: {((storage?.sizeBytes || 0) / 1024).toFixed(0)} KB · Backups stored: {storage?.backups?.length || 0}
+            </p>
+            <p className="mt-1 text-xs font-medium text-emerald-800">
+              Last backup: {storage?.lastBackupAt ? new Date(storage.lastBackupAt).toLocaleString('en-IN') : 'None yet'}
             </p>
           </div>
           <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
@@ -415,7 +438,24 @@ export default function SettingsSaaS() {
             </p>
           </div>
           <div className="sm:col-span-2">
-            <label className="tf-label">Cloud QR Relay Endpoint (optional HTTPS URL)</label>
+            <label className="tf-label">External Backup Folder (optional absolute path)</label>
+            <div className="flex gap-2">
+              <input
+                value={form.backup_dir || ''}
+                onChange={(e) => setForm({ ...form, backup_dir: e.target.value })}
+                placeholder="e.g. D:\\TableFlowBackups or /mnt/backup"
+                className="tf-input font-mono-num px-3 py-2 text-xs"
+              />
+              <button type="button" onClick={saveSettings} className="tf-btn-secondary shrink-0 px-4 py-2 text-xs">
+                Save Folder
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-[#5c646c]">
+              Active folder: <code className="rounded bg-[#efede8] px-1">{storage?.backupDir}</code>
+            </p>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="tf-label">Optional Cloud Sync Webhook (HTTPS)</label>
             <div className="flex gap-2">
               <input
                 value={form.cloud_sync_endpoint || ''}
@@ -454,7 +494,7 @@ export default function SettingsSaaS() {
             <option value="waiter">Waiter</option>
             <option value="cashier">Cashier</option>
           </select>
-          <input placeholder="PIN" value={newStaff.pin} onChange={(e) => setNewStaff({ ...newStaff, pin: e.target.value })} className="tf-input px-3 py-1.5 text-xs" />
+          <input required type="password" inputMode="numeric" placeholder="PIN (4–6 digits) *" value={newStaff.pin} onChange={(e) => setNewStaff({ ...newStaff, pin: e.target.value })} className="tf-input font-mono-num px-3 py-1.5 text-xs" />
           <button type="submit" className="tf-btn-dark py-1.5 text-xs"><Plus className="h-3.5 w-3.5" /> Add</button>
         </form>
         <div className="divide-y divide-zinc-100">
@@ -462,12 +502,12 @@ export default function SettingsSaaS() {
             <div key={s.id} className="flex items-center justify-between py-2.5 text-xs">
               <div>
                 <p className="font-semibold text-zinc-900">{s.name}</p>
-                <p className="text-zinc-400">{s.email}</p>
+                <p className="text-zinc-500">{s.email}</p>
               </div>
               <div className="flex items-center gap-3">
                 <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-semibold uppercase text-zinc-700">{s.role}</span>
                 <span className="text-xs text-zinc-600">{s.hasPin ? 'PIN set' : 'No PIN'}</span>
-                <button onClick={() => removeStaff(s.id)} className="text-zinc-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                <button onClick={() => removeStaff(s)} aria-label={`Delete ${s.name}`} className="text-zinc-500 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
             </div>
           ))}
@@ -487,18 +527,18 @@ export default function SettingsSaaS() {
             Refresh Queue
           </button>
         </div>
-        <form onSubmit={addPrinter} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-6">
-          <input required placeholder="Name (e.g. Counter)" value={newPrinter.name} onChange={(e) => setNewPrinter({ ...newPrinter, name: e.target.value })} className="tf-input px-3 py-1.5 text-xs sm:col-span-2" />
-          <input required placeholder="Printer IP (192.168.1.x)" value={newPrinter.host} onChange={(e) => setNewPrinter({ ...newPrinter, host: e.target.value })} className="tf-input font-mono-num px-3 py-1.5 text-xs" />
-          <select value={newPrinter.role} onChange={(e) => setNewPrinter({ ...newPrinter, role: e.target.value })} className="tf-input px-2 py-1.5 text-xs">
+        <form onSubmit={addPrinter} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-12">
+          <input required placeholder="Name (e.g. Counter)" value={newPrinter.name} onChange={(e) => setNewPrinter({ ...newPrinter, name: e.target.value })} className="tf-input px-3 py-1.5 text-xs sm:col-span-3" />
+          <input required placeholder="Printer IP (192.168.1.x)" value={newPrinter.host} onChange={(e) => setNewPrinter({ ...newPrinter, host: e.target.value })} className="tf-input font-mono-num px-3 py-1.5 text-xs sm:col-span-4" />
+          <select value={newPrinter.role} onChange={(e) => setNewPrinter({ ...newPrinter, role: e.target.value })} className="tf-input px-2 py-1.5 text-xs sm:col-span-2">
             <option value="receipt">Receipt</option>
             <option value="kitchen">Kitchen KOT</option>
           </select>
-          <select value={newPrinter.paper_width} onChange={(e) => setNewPrinter({ ...newPrinter, paper_width: Number(e.target.value) })} className="tf-input px-2 py-1.5 text-xs">
+          <select value={newPrinter.paper_width} onChange={(e) => setNewPrinter({ ...newPrinter, paper_width: Number(e.target.value) })} className="tf-input px-2 py-1.5 text-xs sm:col-span-2">
             <option value={80}>80mm</option>
             <option value={58}>58mm</option>
           </select>
-          <button type="submit" className="tf-btn-dark py-1.5 text-xs">Add</button>
+          <button type="submit" className="tf-btn-dark py-1.5 text-xs sm:col-span-1">Add</button>
         </form>
         {printerMsg && <p className="mb-3 text-xs font-medium text-[#d9480f]">{printerMsg}</p>}
         {printers.length > 0 && (
@@ -539,6 +579,36 @@ export default function SettingsSaaS() {
           </div>
         )}
       </div>
+
+      {/* C4: Unpaid bills carrying legacy service charge (Owner only) */}
+      {unpaidScBills.length > 0 && (
+        <div className="tf-card border-amber-300 bg-amber-50 p-5">
+          <h2 className="text-sm font-semibold text-amber-950">Unpaid Bills with Service Charge ({unpaidScBills.length})</h2>
+          <p className="mt-0.5 text-xs text-amber-900">Remove service charge from unpaid bills below. Paid bills are never altered.</p>
+          <div className="mt-3 divide-y divide-amber-200/70 text-xs">
+            {unpaidScBills.map((b) => (
+              <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <span className="font-mono-num font-semibold text-zinc-950">{b.invoice_no}</span>
+                  {b.table_code && <span className="ml-2 text-zinc-700">{b.table_code}</span>}
+                  <span className="ml-2 text-zinc-700">SC: ₹{b.service_charge} · Total: ₹{b.total_amount}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiFetch(`/api/admin/bills/${b.id}/remove-service-charge`, { method: 'POST' });
+                    setSavedMsg(`Removed service charge from ${b.invoice_no}.`);
+                    load();
+                  }}
+                  className="tf-btn-secondary px-3 py-1 text-xs"
+                >
+                  Remove SC
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Audit Log */}
       <div className="tf-card p-5">

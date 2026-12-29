@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { seedIfEmpty } from './seed.js';
-import { initSchema, createLocalBackup, db } from './db.js';
+import { initSchema, createLocalBackup, db, uploadsDir } from './db.js';
 import { getLanUrls } from './sync.js';
 import setupRoutes from './routes/setup.js';
 import authRoutes from './routes/auth.js';
@@ -79,6 +79,9 @@ app.get('/api/stream', (req, res) => {
   }, 25000);
   res.on('close', () => clearInterval(heartbeat));
 });
+
+// Serve locally uploaded dish images offline
+app.use('/uploads', express.static(uploadsDir, { maxAge: '7d' }));
 
 // API Routes
 app.use('/api/setup', setupRoutes);
