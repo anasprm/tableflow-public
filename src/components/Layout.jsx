@@ -23,7 +23,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ChevronRight,
+  Search,
+  Keyboard,
 } from 'lucide-react';
+import CommandPalette from './CommandPalette.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
 import { apiFetch } from '../lib/api.js';
@@ -88,6 +91,8 @@ export default function Layout() {
   const [alerts, setAlerts] = useState([]);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [roleModal, setRoleModal] = useState({ open: false, role: '', pin: '', error: '' });
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -121,11 +126,35 @@ export default function Layout() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') setAlertsOpen(false);
+      const tag = (e.target?.tagName || '').toLowerCase();
+      const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((o) => !o);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setAlertsOpen(false);
+        setSearchOpen(false);
+        setShortcutsOpen(false);
+        setRoleModal((m) => ({ ...m, open: false }));
+        return;
+      }
+      if (typing) return;
+      if (e.key === 'F2' || e.key === 'F3') {
+        e.preventDefault();
+        navigate('/app/tables');
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        navigate('/app/kitchen');
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((o) => !o);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [navigate]);
 
   const resolveAlert = async (id) => {
     await apiFetch(`/api/admin/alerts/${id}/resolve`, { method: 'POST' });
@@ -393,7 +422,7 @@ export default function Layout() {
             </nav>
 
             <span
-              className={`ml-1 hidden items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium md:inline-flex ${
+              className={`ml-1 hidden items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium md:inline-flex ${
                 connected
                   ? isKitchenFull
                     ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
@@ -402,11 +431,36 @@ export default function Layout() {
               }`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-              {connected ? 'Live' : 'Reconnecting'}
+              {connected ? 'Online' : 'Reconnecting'}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setSearchOpen(true)}
+              aria-label="Global search"
+              className={`flex h-8 items-center gap-2 rounded-lg border px-2.5 text-xs font-medium transition ${
+                isKitchenFull
+                  ? 'border-[#253c31] bg-[#16271f] text-[#d1ddd6] hover:bg-[#1f3429]'
+                  : 'border-[#e4e1d9] bg-[#faf9f6] text-[#525c56] hover:border-[#cfcac0]'
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Search</span>
+              <kbd className="hidden rounded border border-current/20 px-1 font-mono text-xs opacity-70 lg:inline">⌘K</kbd>
+            </button>
+            <button
+              onClick={() => setShortcutsOpen(true)}
+              title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
+              className={`hidden h-8 w-8 items-center justify-center rounded-lg border transition lg:flex ${
+                isKitchenFull
+                  ? 'border-[#253c31] bg-[#16271f] text-[#d1ddd6] hover:bg-[#1f3429]'
+                  : 'border-[#e4e1d9] bg-white text-[#444d47] hover:bg-[#faf9f6]'
+              }`}
+            >
+              <Keyboard className="h-3.5 w-3.5" />
+            </button>
             <Link
               to="/app/settings"
               className={`hidden rounded-md border px-2 py-1 text-[11px] font-medium transition xl:inline-flex ${
@@ -510,10 +564,63 @@ export default function Layout() {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1">
+        <main className="min-w-0 flex-1 pb-16 lg:pb-0">
           <Outlet />
         </main>
       </div>
+
+      {/* Phone Bottom Bar */}
+      <nav aria-label="Mobile quick navigation" className="no-print fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t border-[#e4e1d9] bg-white lg:hidden">
+        {[
+          { to: '/app', label: 'Home', icon: LayoutDashboard, end: true },
+          { to: '/app/tables', label: 'Tables', icon: UtensilsCrossed },
+          { to: '/app/kitchen', label: 'Kitchen', icon: ChefHat },
+          { to: '/app/billing', label: 'Bills', icon: ReceiptText },
+          { to: '/app/menu', label: 'Menu', icon: BookOpen },
+        ].map(({ to, label, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={({ isActive }) =>
+              `flex flex-col items-center justify-center gap-0.5 px-3 py-1 text-xs font-medium ${
+                isActive ? 'text-[#b84323]' : 'text-[#525c56]'
+              }`
+            }
+          >
+            <Icon className="h-4 w-4" />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
+      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} currencySymbol={restaurant?.currency_symbol || '₹'} />
+
+      {shortcutsOpen && (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(false)}>
+          <div className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
+              <h3 className="text-sm font-semibold text-zinc-950">Keyboard Shortcuts</h3>
+              <button onClick={() => setShortcutsOpen(false)} className="rounded p-1 text-zinc-500 hover:bg-zinc-100"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="mt-3 space-y-2 text-xs">
+              {[
+                ['Ctrl + K', 'Global search'],
+                ['F2 / F3', 'Open Tables & POS'],
+                ['F6', 'Open Kitchen Display'],
+                ['Ctrl + P', 'Print current view / receipt'],
+                ['Esc', 'Close open dialog'],
+                ['?', 'Show shortcuts'],
+              ].map(([key, desc]) => (
+                <div key={key} className="flex items-center justify-between">
+                  <span className="text-zinc-700">{desc}</span>
+                  <kbd className="rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-xs font-medium text-zinc-800">{key}</kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Role Switch PIN Modal */}
       {roleModal.open && (
