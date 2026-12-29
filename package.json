@@ -15,6 +15,9 @@
     "dist:win": "npm run build && npx electron-builder --win nsis --publish never"
   },
   "dependencies": {
+    "@fontsource/figtree": "^6.0.0",
+    "@fontsource/noto-sans-malayalam": "^6.0.0",
+    "@fontsource/plus-jakarta-sans": "^6.0.1",
     "express": "^5.3.0",
     "lucide-react": "^1.96.0",
     "qrcode": "^1.5.4",
