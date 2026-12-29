@@ -62,10 +62,10 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
       onClick={onClose}
     >
       <div
-        className="tf-animate-modal w-full max-w-xl overflow-hidden rounded-xl border border-[#e4e1d9] bg-white shadow-xl"
+        className="tf-animate-modal w-full max-w-xl overflow-hidden rounded-xl border border-[#e5e3dc] bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-[#efede7] px-4 py-3">
+        <div className="flex items-center gap-2.5 border-b border-[#efede8] px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-zinc-500" />
           <input
             ref={inputRef}
@@ -95,9 +95,9 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
                 <div>
                   <p className="mb-1 px-2 text-xs font-semibold uppercase text-zinc-500">Tables</p>
                   {results.tables.map((t) => (
-                    <button key={t.id} onClick={() => go('/app/tables')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#faf9f6]">
+                    <button key={t.id} onClick={() => go('/app/tables')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#f5f4f0]">
                       <span className="flex items-center gap-2 font-medium text-zinc-900">
-                        <UtensilsCrossed className="h-3.5 w-3.5 text-[#b84323]" /> {t.code} · {t.name}
+                        <UtensilsCrossed className="h-3.5 w-3.5 text-[#d9480f]" /> {t.code} · {t.name}
                       </span>
                       <span className="capitalize text-zinc-500">{t.status}</span>
                     </button>
@@ -108,7 +108,7 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
                 <div>
                   <p className="mb-1 px-2 text-xs font-semibold uppercase text-zinc-500">Bills &amp; Invoices</p>
                   {results.bills.map((b) => (
-                    <button key={b.id} onClick={() => go('/app/billing')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#faf9f6]">
+                    <button key={b.id} onClick={() => go('/app/billing')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#f5f4f0]">
                       <span className="flex items-center gap-2 font-medium text-zinc-900">
                         <ReceiptText className="h-3.5 w-3.5 text-zinc-500" /> <span className="font-mono-num">{b.invoice_no}</span> · {b.customer_name}
                       </span>
@@ -121,7 +121,7 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
                 <div>
                   <p className="mb-1 px-2 text-xs font-semibold uppercase text-zinc-500">Orders</p>
                   {results.orders.map((o) => (
-                    <button key={o.id} onClick={() => go(o.channel === 'dine_in' ? '/app/kitchen' : '/app/delivery')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#faf9f6]">
+                    <button key={o.id} onClick={() => go(o.channel === 'dine_in' ? '/app/kitchen' : '/app/delivery')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#f5f4f0]">
                       <span className="flex items-center gap-2 font-medium text-zinc-900">
                         <ChefHat className="h-3.5 w-3.5 text-zinc-500" /> <span className="font-mono-num">{o.order_no}</span> · {o.customer_name}
                       </span>
@@ -134,7 +134,7 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
                 <div>
                   <p className="mb-1 px-2 text-xs font-semibold uppercase text-zinc-500">Menu Dishes</p>
                   {results.items.map((it) => (
-                    <button key={it.id} onClick={() => go('/app/menu')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#faf9f6]">
+                    <button key={it.id} onClick={() => go('/app/menu')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#f5f4f0]">
                       <span className="flex items-center gap-2 font-medium text-zinc-900">
                         <BookOpen className="h-3.5 w-3.5 text-zinc-500" /> {it.short_code ? `[${it.short_code}] ` : ''}{it.name}
                       </span>
@@ -147,7 +147,7 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
                 <div>
                   <p className="mb-1 px-2 text-xs font-semibold uppercase text-zinc-500">Customers</p>
                   {results.customers.map((c) => (
-                    <button key={c.id} onClick={() => go('/app/customers')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#faf9f6]">
+                    <button key={c.id} onClick={() => go('/app/customers')} className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#f5f4f0]">
                       <span className="flex items-center gap-2 font-medium text-zinc-900">
                         <Users className="h-3.5 w-3.5 text-zinc-500" /> {c.name} · {c.phone}
                       </span>

@@ -85,19 +85,19 @@ export default function KitchenDisplay() {
   const readyCount = orders.filter((o) => o.kitchen_status === 'ready').length;
 
   return (
-    <div className="min-h-[calc(100vh-3.25rem)] bg-[#0c110e] p-4 text-zinc-100 lg:p-6">
+    <div className="min-h-[calc(100vh-3.25rem)] bg-[#0f1113] p-4 text-zinc-100 lg:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-lg font-bold tracking-tight text-white">Kitchen Queue</h1>
-            <span className="font-mono-num rounded-md border border-[#223229] bg-[#122019] px-2 py-0.5 text-[11px] font-medium text-zinc-400">
+            <span className="font-mono-num rounded-md border border-[#2a2f33] bg-[#171a1c] px-2 py-0.5 text-[11px] font-medium text-zinc-400">
               {newCount} new · {prepCount} cooking · {readyCount} ready
             </span>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-[#223229] bg-[#122019] p-0.5">
+          <div className="flex rounded-lg border border-[#2a2f33] bg-[#171a1c] p-0.5">
             {[
               ['kitchen', 'Active'],
               ['served', 'Completed'],
@@ -114,7 +114,7 @@ export default function KitchenDisplay() {
             ))}
           </div>
 
-          <div className="flex rounded-lg border border-[#223229] bg-[#122019] p-0.5">
+          <div className="flex rounded-lg border border-[#2a2f33] bg-[#171a1c] p-0.5">
             {[
               ['all', `All (${orders.length})`],
               ['dine_in', 'Dine-In'],
@@ -125,7 +125,7 @@ export default function KitchenDisplay() {
                 key={val}
                 onClick={() => setChannelFilter(val)}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  channelFilter === val ? 'bg-[#b84323] text-white' : 'text-zinc-400 hover:text-white'
+                  channelFilter === val ? 'bg-[#d9480f] text-white' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 {label}
@@ -145,18 +145,18 @@ export default function KitchenDisplay() {
       )}
 
       {allDayTotals.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#223229] bg-[#122019] px-3.5 py-2.5 text-xs">
-          <span className="font-semibold uppercase tracking-wide text-[#9db5a7]">All-day prep:</span>
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#2a2f33] bg-[#171a1c] px-3.5 py-2.5 text-xs">
+          <span className="font-semibold uppercase tracking-wide text-[#9ca3aa]">All-day prep:</span>
           {allDayTotals.map((t) => (
-            <span key={t.name} className="inline-flex items-center gap-1.5 rounded-md border border-[#2b4235] bg-[#182920] px-2.5 py-1 text-zinc-100">
-              <strong className="font-mono-num text-[#e88568]">{t.qty}×</strong> {t.name}
+            <span key={t.name} className="inline-flex items-center gap-1.5 rounded-md border border-[#343a40] bg-[#1f2326] px-2.5 py-1 text-zinc-100">
+              <strong className="font-mono-num text-[#ff922b]">{t.qty}×</strong> {t.name}
             </span>
           ))}
         </div>
       )}
 
       {orders.length === 0 ? (
-        <div className="flex h-72 flex-col items-center justify-center rounded-xl border border-dashed border-[#223229] text-center">
+        <div className="flex h-72 flex-col items-center justify-center rounded-xl border border-dashed border-[#2a2f33] text-center">
           <ChefHat className="h-9 w-9 text-zinc-700" />
           <p className="mt-3 text-sm font-semibold text-zinc-300">No active orders</p>
           <p className="mt-1 text-xs text-zinc-500">New table QR and online orders appear here.</p>
@@ -166,7 +166,7 @@ export default function KitchenDisplay() {
           {orders.map((order) => {
             const stripe =
               order.kitchen_status === 'new'
-                ? 'border-t-[#e05b42]'
+                ? 'border-t-[#fa5252]'
                 : order.kitchen_status === 'preparing'
                   ? 'border-t-amber-400'
                   : order.kitchen_status === 'ready'
@@ -176,16 +176,16 @@ export default function KitchenDisplay() {
             const ChannelIcon = order.channel === 'delivery' ? Bike : order.channel === 'pickup' ? ShoppingBag : UtensilsCrossed;
 
             return (
-              <div key={order.id} className={`flex flex-col overflow-hidden rounded-xl border border-[#223229] border-t-[3px] bg-[#131b17] ${stripe}`}>
-                <div className="border-b border-[#223229]/80 px-4 py-3">
+              <div key={order.id} className={`flex flex-col overflow-hidden rounded-xl border border-[#2a2f33] border-t-[3px] bg-[#181b1e] ${stripe}`}>
+                <div className="border-b border-[#2a2f33]/80 px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-mono-num text-base font-bold text-white">{order.order_no}</span>
-                      <span className="rounded bg-[#223229] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#e4ece7]">
+                      <span className="rounded bg-[#2a2f33] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#e8ebee]">
                         {order.kitchen_status}
                       </span>
                       {order.source === 'qr_menu' && (
-                        <span className="inline-flex items-center gap-1 rounded bg-[#1a2d24] px-1.5 py-0.5 text-xs font-medium text-[#d1ddd6]">
+                        <span className="inline-flex items-center gap-1 rounded bg-[#222629] px-1.5 py-0.5 text-xs font-medium text-[#d8dce0]">
                           <QrCode className="h-2.5 w-2.5" /> QR
                         </span>
                       )}
@@ -196,16 +196,16 @@ export default function KitchenDisplay() {
                   </div>
                   <div className="mt-1.5 flex items-center justify-between text-sm">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                      <ChannelIcon className="h-4 w-4 text-[#8fa599]" />
+                      <ChannelIcon className="h-4 w-4 text-[#98a0a8]" />
                       {order.table_code ? `Table ${order.table_code}` : order.channel === 'delivery' ? 'Delivery' : 'Pickup'}
                     </span>
-                    <span className="font-mono-num inline-flex items-center gap-1 text-[11px] text-[#8fa599]">
+                    <span className="font-mono-num inline-flex items-center gap-1 text-[11px] text-[#98a0a8]">
                       <Clock className="h-3 w-3" /> {formatTime(order.created_at)}
                     </span>
                   </div>
                 </div>
 
-                <div className="border-b border-[#223229]/60 px-4 py-2 text-[11px] text-zinc-400">
+                <div className="border-b border-[#2a2f33]/60 px-4 py-2 text-[11px] text-zinc-400">
                   <span className="font-medium text-zinc-300">{order.customer_name}</span>
                   {order.customer_address && <span className="block truncate text-zinc-500">{order.customer_address}</span>}
                   {order.notes && <span className="mt-0.5 block text-amber-300/90">Note: {order.notes}</span>}
@@ -222,7 +222,7 @@ export default function KitchenDisplay() {
                       >
                         <span
                           className={`font-mono-num mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[11px] font-semibold ${
-                            done ? 'border-emerald-500 bg-emerald-500 text-zinc-950' : 'border-zinc-700 bg-[#122019] text-zinc-300'
+                            done ? 'border-emerald-500 bg-emerald-500 text-zinc-950' : 'border-zinc-700 bg-[#171a1c] text-zinc-300'
                           }`}
                         >
                           {done ? <Check className="h-3 w-3" /> : item.quantity}
@@ -241,9 +241,9 @@ export default function KitchenDisplay() {
                   })}
                 </div>
 
-                <div className="flex gap-2 border-t border-[#223229]/80 bg-[#0e1512] p-3">
+                <div className="flex gap-2 border-t border-[#2a2f33]/80 bg-[#0e1512] p-3">
                   {order.kitchen_status === 'new' && (
-                    <button onClick={() => updateOrderStatus(order.id, 'preparing')} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#b84323] py-2 text-xs font-semibold text-white hover:bg-[#96341a]">
+                    <button onClick={() => updateOrderStatus(order.id, 'preparing')} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#d9480f] py-2 text-xs font-semibold text-white hover:bg-[#b83c0c]">
                       <Flame className="h-3.5 w-3.5" /> Start Cooking
                     </button>
                   )}
@@ -258,11 +258,11 @@ export default function KitchenDisplay() {
                     </button>
                   )}
                   {order.kitchen_status === 'served' && (
-                    <button onClick={() => updateOrderStatus(order.id, 'preparing')} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-[#122019] py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800">
+                    <button onClick={() => updateOrderStatus(order.id, 'preparing')} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-[#171a1c] py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800">
                       <RotateCcw className="h-3.5 w-3.5" /> Recall
                     </button>
                   )}
-                  <button onClick={() => window.print()} title="Print KOT" className="rounded-lg border border-[#223229] bg-[#122019] px-2.5 text-zinc-400 hover:bg-zinc-800 hover:text-white">
+                  <button onClick={() => window.print()} title="Print KOT" className="rounded-lg border border-[#2a2f33] bg-[#171a1c] px-2.5 text-zinc-400 hover:bg-zinc-800 hover:text-white">
                     <Printer className="h-3.5 w-3.5" />
                   </button>
                 </div>

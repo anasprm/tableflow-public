@@ -37,18 +37,18 @@ export function DietaryDot({ dietary = 'veg' }) {
 const STATUS_META = {
   available: { cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', icon: CheckCircle2 },
   occupied: { cls: 'bg-amber-50 text-amber-900 border-amber-200', icon: Clock },
-  billing: { cls: 'bg-[#fbf3f0] text-[#96341a] border-[#eed3ca]', icon: ReceiptText },
+  billing: { cls: 'bg-[#fff4ee] text-[#b83c0c] border-[#ffd8c4]', icon: ReceiptText },
   reserved: { cls: 'bg-blue-50 text-blue-800 border-blue-200', icon: CalendarClock },
   open: { cls: 'bg-amber-50 text-amber-900 border-amber-200', icon: Clock },
-  pending_payment: { cls: 'bg-[#fbf3f0] text-[#96341a] border-[#eed3ca]', icon: ReceiptText },
+  pending_payment: { cls: 'bg-[#fff4ee] text-[#b83c0c] border-[#ffd8c4]', icon: ReceiptText },
   paid: { cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', icon: CheckCircle2 },
   voided: { cls: 'bg-zinc-100 text-zinc-600 border-zinc-200', icon: Ban },
   refunded: { cls: 'bg-red-50 text-red-800 border-red-200', icon: AlertCircle },
-  new: { cls: 'bg-[#fbf3f0] text-[#96341a] border-[#eed3ca]', icon: AlertCircle },
+  new: { cls: 'bg-[#fff4ee] text-[#b83c0c] border-[#ffd8c4]', icon: AlertCircle },
   pending: { cls: 'bg-amber-50 text-amber-900 border-amber-200', icon: Clock },
   preparing: { cls: 'bg-blue-50 text-blue-800 border-blue-200', icon: Flame },
   ready: { cls: 'bg-emerald-50 text-emerald-800 border-emerald-200', icon: CheckCircle2 },
-  out_for_delivery: { cls: 'bg-[#122019] text-white border-[#122019]', icon: Truck },
+  out_for_delivery: { cls: 'bg-[#171a1c] text-white border-[#171a1c]', icon: Truck },
   delivered: { cls: 'bg-zinc-100 text-zinc-700 border-zinc-200', icon: CheckCircle2 },
   served: { cls: 'bg-zinc-100 text-zinc-700 border-zinc-200', icon: CheckCircle2 },
   cancelled: { cls: 'bg-red-50 text-red-800 border-red-200', icon: Ban },
@@ -78,13 +78,13 @@ export function ChannelBadge({ channel, source }) {
   }
   if (channel === 'pickup') {
     return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#e4e1d9] bg-[#faf9f6] px-2 py-0.5 text-[11px] font-medium text-[#4a524d]">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#e5e3dc] bg-[#f5f4f0] px-2 py-0.5 text-[11px] font-medium text-[#495057]">
         <ShoppingBag className="h-3 w-3 shrink-0" aria-hidden="true" /> Pickup
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#eed3ca] bg-[#fbf3f0] px-2 py-0.5 text-[11px] font-medium text-[#96341a]">
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#ffd8c4] bg-[#fff4ee] px-2 py-0.5 text-[11px] font-medium text-[#b83c0c]">
       {source === 'qr_menu' ? <QrCode className="h-3 w-3 shrink-0" aria-hidden="true" /> : <UtensilsCrossed className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {source === 'qr_menu' ? 'Dine-In · QR' : 'Dine-In · POS'}
     </span>

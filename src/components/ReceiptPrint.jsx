@@ -16,8 +16,8 @@ export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
   const activeItems = (bill.items || []).filter((i) => i.item_status !== 'voided');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e1712]/60 p-4" role="dialog" aria-modal="true" aria-label="Receipt Preview" onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-xl border border-[#e4e1d9] bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1113]/60 p-4" role="dialog" aria-modal="true" aria-label="Receipt Preview" onClick={onClose}>
+      <div className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-xl border border-[#e5e3dc] bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="font-mono-num text-center text-xs text-zinc-800">
           <h2 className="font-sans text-base font-bold tracking-tight text-zinc-950">{restaurant?.name}</h2>
           <p className="mt-0.5 text-[11px] text-zinc-500">{restaurant?.address}</p>

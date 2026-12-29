@@ -6,7 +6,7 @@ import { generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, downloadDataUrl, isL
 import { planHasFeature } from '../lib/plans.js';
 import { Link } from 'react-router-dom';
 
-function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', restaurant, onRegenerate, malayalamNote }) {
+function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', restaurant, onRegenerate, malayalamNote }) {
   const [dataUrl, setDataUrl] = useState('');
 
   useEffect(() => {
@@ -21,7 +21,7 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', res
         {badge}
       </span>
       <h3 className="font-mono-num mt-2 text-lg font-bold tracking-tight text-zinc-950">{title}</h3>
-      <p className="text-xs text-[#525c56]">{subtitle}</p>
+      <p className="text-xs text-[#5c646c]">{subtitle}</p>
       <div className="tf-inset-box my-3.5 p-3 shadow-inner">
         {dataUrl ? <img src={dataUrl} alt={title} className="h-36 w-36 rounded-md bg-white p-1" /> : <div className="flex h-36 w-36 items-center justify-center text-xs text-zinc-500">QR…</div>}
       </div>
@@ -39,7 +39,7 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', res
         )}
       </div>
       {onRegenerate && (
-        <button onClick={onRegenerate} className="no-print mt-2 text-xs font-medium text-[#b84323] hover:underline">
+        <button onClick={onRegenerate} className="no-print mt-2 text-xs font-medium text-[#d9480f] hover:underline">
           Regenerate QR token
         </button>
       )}
@@ -103,9 +103,9 @@ export default function QRStudio() {
           <QrCode className="h-3.5 w-3.5" /> Storefront &amp; Counter
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <QrCard restaurant={restaurant} badge="Digital Menu" title="General Menu QR" subtitle="Browse-only menu" url={buildMenuUrl(slug)} filename={`${slug}-menu-qr.png`} accent="#b84323" />
+          <QrCard restaurant={restaurant} badge="Digital Menu" title="General Menu QR" subtitle="Browse-only menu" url={buildMenuUrl(slug)} filename={`${slug}-menu-qr.png`} accent="#d9480f" />
           {hasDelivery ? (
-            <QrCard restaurant={restaurant} badge="Delivery" title="Online Order QR" subtitle="Flyers, boxes & social" url={buildDeliveryUrl(slug)} filename={`${slug}-delivery-qr.png`} accent="#122019" />
+            <QrCard restaurant={restaurant} badge="Delivery" title="Online Order QR" subtitle="Flyers, boxes & social" url={buildDeliveryUrl(slug)} filename={`${slug}-delivery-qr.png`} accent="#171a1c" />
           ) : (
             <div className="tf-card flex flex-col items-center justify-center p-6 text-center text-xs text-zinc-500">
               <Lock className="mb-2 h-6 w-6 text-zinc-300" />
@@ -137,7 +137,7 @@ export default function QRStudio() {
                 malayalamNote="മെനു കാണാനും ഓർഡർ ചെയ്യാനും സ്കാൻ ചെയ്യുക"
                 url={buildMenuUrl(slug, t.code, t.qr_token)}
                 filename={`${slug}-table-${t.code}-qr.png`}
-                accent="#122019"
+                accent="#171a1c"
                 onRegenerate={async () => {
                   const res = await apiFetch(`/api/admin/tables/${t.id}/regenerate-qr`, { method: 'POST' });
                   setTables((prev) => prev.map((x) => (x.id === t.id ? res.table : x)));

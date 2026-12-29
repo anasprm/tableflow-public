@@ -40,22 +40,22 @@ export default function PlanGate({ feature, featureLabel, children }) {
     <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center p-6">
       <div className="tf-card-elevated w-full max-w-md p-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#e4e1d9] bg-[#f6f5f1] text-[#122019]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#e5e3dc] bg-[#faf9f7] text-[#171a1c]">
             <Lock className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-[#141715]">{featureLabel} requires an upgrade</h2>
-            <p className="text-xs text-[#6e7671]">
-              Active package: <span className="font-medium text-[#141715]">{currentPlan.name}</span>
+            <h2 className="text-base font-semibold text-[#141618]">{featureLabel} requires an upgrade</h2>
+            <p className="text-xs text-[#636b73]">
+              Active package: <span className="font-medium text-[#141618]">{currentPlan.name}</span>
             </p>
           </div>
         </div>
 
-        <p className="mt-4 text-sm text-[#4a524d]">
-          Switch to <span className="font-semibold text-[#141715]">{requiredPlan.name}</span> ({requiredPlan.priceLabel}/month) to enable {featureLabel.toLowerCase()}.
+        <p className="mt-4 text-sm text-[#495057]">
+          Switch to <span className="font-semibold text-[#141618]">{requiredPlan.name}</span> ({requiredPlan.priceLabel}/month) to enable {featureLabel.toLowerCase()}.
         </p>
 
-        <ul className="mt-4 space-y-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-4 text-xs text-[#4a524d]">
+        <ul className="mt-4 space-y-2 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-4 text-xs text-[#495057]">
           {requiredPlan.highlights.map((item) => (
             <li key={item} className="flex items-start gap-2">
               <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#166534]" />

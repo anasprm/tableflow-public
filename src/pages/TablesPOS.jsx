@@ -249,7 +249,7 @@ export default function TablesPOS() {
           <p className="text-xs text-zinc-500">Select a table to add items, inspect open bills, or generate a payment QR</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5">
+          <div className="flex rounded-lg border border-[#e5e3dc] bg-[#efede8] p-0.5">
             <button
               onClick={() => { setViewMode('grid'); setEditLayout(false); }}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${viewMode === 'grid' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-600'}`}
@@ -271,7 +271,7 @@ export default function TablesPOS() {
               {editLayout ? 'Done Arranging' : 'Edit Layout'}
             </button>
           )}
-          <div className="flex rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5">
+          <div className="flex rounded-lg border border-[#e5e3dc] bg-[#efede8] p-0.5">
             {zones.map((z) => (
               <button
                 key={z}
@@ -313,7 +313,7 @@ export default function TablesPOS() {
               const selected = t.id === selectedTableId;
               const accentBar =
                 t.status === 'billing'
-                  ? 'bg-[#b84323]'
+                  ? 'bg-[#d9480f]'
                   : t.status === 'occupied'
                     ? 'bg-amber-500'
                     : t.status === 'reserved'
@@ -324,7 +324,7 @@ export default function TablesPOS() {
                   key={t.id}
                   onClick={() => selectTable(t.id)}
                   className={`tf-card tf-card-interactive relative flex flex-col overflow-hidden p-4 text-left ${
-                    selected ? 'border-[#b84323] ring-2 ring-[#b84323]/25' : ''
+                    selected ? 'border-[#d9480f] ring-2 ring-[#d9480f]/25' : ''
                   }`}
                 >
                   <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${accentBar}`} />
@@ -332,17 +332,17 @@ export default function TablesPOS() {
                     <span className="font-mono-num text-base font-bold text-zinc-950">{t.code}</span>
                     <StatusPill status={t.status} />
                   </div>
-                  <p className="mt-1 truncate text-xs font-medium text-[#525c56]">{t.name}</p>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#525c56]">
-                    <span className="inline-flex items-center gap-1 rounded-md bg-[#f4f2ec] px-1.5 py-0.5 font-medium"><Users className="h-3 w-3" /> {t.capacity}</span>
+                  <p className="mt-1 truncate text-xs font-medium text-[#5c646c]">{t.name}</p>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#5c646c]">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#f2f0ec] px-1.5 py-0.5 font-medium"><Users className="h-3 w-3" /> {t.capacity}</span>
                     <span>{t.zone}</span>
                     {t.seated_at && (
                       <span className="font-mono-num inline-flex items-center gap-0.5"><Clock className="h-3 w-3" /> {formatElapsed(t.seated_at)}</span>
                     )}
                   </div>
-                  <div className="mt-3 flex w-full items-center justify-between border-t border-[#efede7] pt-2.5">
+                  <div className="mt-3 flex w-full items-center justify-between border-t border-[#efede8] pt-2.5">
                     {t.activeBill ? (
-                      <span className="font-mono-num text-sm font-bold text-[#b84323]">
+                      <span className="font-mono-num text-sm font-bold text-[#d9480f]">
                         {formatMoney(t.activeBill.total_amount, sym)}
                       </span>
                     ) : (
@@ -355,7 +355,7 @@ export default function TablesPOS() {
                           setQrModal({ open: true, mode: 'menu', table: t, bill: null });
                         }}
                         title="Show Table Menu QR"
-                        className="rounded-lg border border-[#e2dfd6] bg-[#f8f7f3] p-1.5 text-zinc-700 hover:border-[#cac4b7] hover:bg-white hover:text-[#b84323]"
+                        className="rounded-lg border border-[#e4e2da] bg-[#f5f4f0] p-1.5 text-zinc-700 hover:border-[#cbc8c0] hover:bg-white hover:text-[#d9480f]"
                       >
                         <QrCode className="h-3.5 w-3.5" />
                       </span>
@@ -384,7 +384,7 @@ export default function TablesPOS() {
                     onClick={() => setQrModal({ open: true, mode: 'menu', table: selectedTable, bill: null })}
                     className="tf-btn-secondary px-2.5 py-1.5 text-xs"
                   >
-                    <QrCode className="h-3.5 w-3.5 text-[#b84323]" /> Menu QR
+                    <QrCode className="h-3.5 w-3.5 text-[#d9480f]" /> Menu QR
                   </button>
                 )}
               </div>
@@ -407,7 +407,7 @@ export default function TablesPOS() {
                     <span className="text-zinc-500">{activeBill.customer_name}</span>
                   </div>
 
-                  <div className="mt-2.5 max-h-56 divide-y divide-zinc-100 overflow-y-auto rounded-lg border border-[#e4e1d9] bg-[#faf9f6] px-3">
+                  <div className="mt-2.5 max-h-56 divide-y divide-zinc-100 overflow-y-auto rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] px-3">
                     {(activeBill.items || []).map((it) => {
                       const voided = it.item_status === 'voided';
                       const lineTotal =
@@ -437,7 +437,7 @@ export default function TablesPOS() {
                       <select
                         value={discountInput.type}
                         onChange={(e) => setDiscountInput({ ...discountInput, type: e.target.value })}
-                        className="rounded-lg border border-[#e4e1d9] bg-white px-1.5 text-[11px] font-medium"
+                        className="rounded-lg border border-[#e5e3dc] bg-white px-1.5 text-[11px] font-medium"
                       >
                         <option value="percent">%</option>
                         <option value="flat">{sym}</option>
@@ -481,7 +481,7 @@ export default function TablesPOS() {
                     {Number(restaurant?.service_charge_rate || 0) > 0 && (
                       <label className="flex cursor-pointer items-center justify-between text-zinc-600">
                         <span className="flex items-center gap-1.5">
-                          <input type="checkbox" checked={!!activeBill.apply_service_charge} onChange={toggleServiceCharge} className="accent-[#b84323]" />
+                          <input type="checkbox" checked={!!activeBill.apply_service_charge} onChange={toggleServiceCharge} className="accent-[#d9480f]" />
                           Service charge ({restaurant.service_charge_rate}%, opt-in)
                         </span>
                         <span className="font-mono-num">{formatMoney(activeBill.service_charge || 0, sym)}</span>
@@ -495,7 +495,7 @@ export default function TablesPOS() {
                     )}
                     <div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-bold text-zinc-950">
                       <span>Balance Due</span>
-                      <span className="font-mono-num text-[#b84323]">{formatMoney(activeBill.balance_due, sym)}</span>
+                      <span className="font-mono-num text-[#d9480f]">{formatMoney(activeBill.balance_due, sym)}</span>
                     </div>
                   </div>
 
@@ -533,7 +533,7 @@ export default function TablesPOS() {
                   </div>
                 </>
               ) : (
-                <div className="mt-5 rounded-lg border border-dashed border-[#cfcac0] bg-[#faf9f6] p-8 text-center">
+                <div className="mt-5 rounded-lg border border-dashed border-[#d0cec6] bg-[#f5f4f0] p-8 text-center">
                   <CheckCircle2 className="mx-auto h-7 w-7 text-emerald-600/70" />
                   <p className="mt-2 text-xs font-semibold text-zinc-800">Table available</p>
                   <p className="mt-1 text-xs text-zinc-500">Start an order above or share the table Menu QR.</p>
@@ -547,7 +547,7 @@ export default function TablesPOS() {
       {/* POS Modal */}
       {posOpen && selectedTable && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setPosOpen(false)}>
-          <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#e4e1d9] bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#e5e3dc] bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3.5">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-900">New Order · Table {selectedTable.code}</h3>
@@ -558,9 +558,9 @@ export default function TablesPOS() {
             <div className="grid min-h-0 flex-1 overflow-hidden md:grid-cols-12">
               <div className="flex flex-col overflow-hidden border-r border-zinc-100 p-4 md:col-span-8">
                 <div className="no-scrollbar mb-3 flex gap-1.5 overflow-x-auto">
-                  <button onClick={() => setPosCat('all')} className={`shrink-0 rounded-lg px-3 py-1 text-xs font-medium ${posCat === 'all' ? 'bg-[#122019] text-white' : 'bg-[#efede7] text-zinc-600'}`}>All</button>
+                  <button onClick={() => setPosCat('all')} className={`shrink-0 rounded-lg px-3 py-1 text-xs font-medium ${posCat === 'all' ? 'bg-[#171a1c] text-white' : 'bg-[#efede8] text-zinc-600'}`}>All</button>
                   {menu.categories.map((c) => (
-                    <button key={c.id} onClick={() => setPosCat(c.id)} className={`shrink-0 rounded-lg px-3 py-1 text-xs font-medium ${String(posCat) === String(c.id) ? 'bg-[#122019] text-white' : 'bg-[#efede7] text-zinc-600'}`}>{c.name}</button>
+                    <button key={c.id} onClick={() => setPosCat(c.id)} className={`shrink-0 rounded-lg px-3 py-1 text-xs font-medium ${String(posCat) === String(c.id) ? 'bg-[#171a1c] text-white' : 'bg-[#efede8] text-zinc-600'}`}>{c.name}</button>
                   ))}
                 </div>
                 <div className="grid grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
@@ -568,30 +568,30 @@ export default function TablesPOS() {
                     <button
                       key={it.id}
                       onClick={() => addPosItem(it)}
-                      className="rounded-lg border border-[#e4e1d9] bg-white p-3 text-left transition hover:border-[#b84323] hover:bg-[#fbf3f0]/40"
+                      className="rounded-lg border border-[#e5e3dc] bg-white p-3 text-left transition hover:border-[#d9480f] hover:bg-[#fff4ee]/40"
                     >
                       <DietaryDot dietary={it.dietary} />
                       <p className="mt-1.5 line-clamp-2 text-xs font-semibold text-zinc-900">{it.name}</p>
-                      <p className="font-mono-num mt-1 text-xs font-semibold text-[#b84323]">{formatMoney(it.price, sym)}</p>
+                      <p className="font-mono-num mt-1 text-xs font-semibold text-[#d9480f]">{formatMoney(it.price, sym)}</p>
                     </button>
                   ))}
                 </div>
               </div>
-              <div className="flex flex-col bg-[#f6f5f1] p-4 md:col-span-4">
+              <div className="flex flex-col bg-[#faf9f7] p-4 md:col-span-4">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-zinc-600">Order Items</h4>
                 <div className="mt-3 flex-1 space-y-1.5 overflow-y-auto">
                   {posCart.length === 0 ? (
                     <p className="py-10 text-center text-xs text-zinc-400">Select dishes to add</p>
                   ) : (
                     posCart.map((c) => (
-                      <div key={c.menuItemId} className="flex items-center justify-between rounded-lg border border-[#e4e1d9] bg-white px-3 py-2 text-xs">
+                      <div key={c.menuItemId} className="flex items-center justify-between rounded-lg border border-[#e5e3dc] bg-white px-3 py-2 text-xs">
                         <span className="truncate font-medium">{c.quantity}× {c.name}</span>
                         <span className="font-mono-num font-semibold">{formatMoney(c.price * c.quantity, sym)}</span>
                       </div>
                     ))
                   )}
                 </div>
-                <div className="mt-3 border-t border-[#e4e1d9] pt-3">
+                <div className="mt-3 border-t border-[#e5e3dc] pt-3">
                   <div className="mb-3 flex justify-between text-sm font-bold">
                     <span>Total</span>
                     <span className="font-mono-num">{formatMoney(posCart.reduce((s, c) => s + c.price * c.quantity, 0), sym)}</span>
@@ -625,7 +625,7 @@ export default function TablesPOS() {
       {/* Cash Tender Modal */}
       {cashModal.open && activeBill && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Cash payment" onClick={() => setCashModal({ open: false, received: '' })}>
-          <div className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-zinc-950">Cash Payment · {activeBill.invoice_no}</h3>
             <p className="mt-1 text-xs text-zinc-600">Due: <strong className="font-mono-num">{formatMoney(activeBill.balance_due, sym)}</strong></p>
             <label className="tf-label mt-3">Cash received ({sym})</label>
@@ -672,7 +672,7 @@ export default function TablesPOS() {
       {/* Move / Merge Table Modal */}
       {tableOpModal.open && selectedTable && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Move or merge table" onClick={() => setTableOpModal({ open: false, mode: 'move', targetId: '' })}>
-          <form onSubmit={runTableOp} className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <form onSubmit={runTableOp} className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-semibold text-zinc-950">
               {tableOpModal.mode === 'merge' ? `Merge ${selectedTable.code} into…` : `Move ${selectedTable.code} to…`}
             </h3>

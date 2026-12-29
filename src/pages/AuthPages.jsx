@@ -28,10 +28,10 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f6f5f1] p-4">
+    <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-4">
       <div className="tf-card-elevated w-full max-w-md p-8">
         <Link to="/" className="mb-6 flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#b84323] text-xs font-bold text-white">TF</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold text-white">TF</span>
           <span className="text-base font-bold tracking-tight">TableFlow</span>
         </Link>
         <h1 className="text-xl font-bold tracking-tight text-zinc-950">Sign in</h1>
@@ -68,7 +68,7 @@ export function LoginPage() {
         </button>
 
         <p className="mt-6 text-center text-xs text-zinc-500">
-          New restaurant? <Link to="/signup" className="font-semibold text-[#b84323] hover:underline">Create account</Link>
+          New restaurant? <Link to="/signup" className="font-semibold text-[#d9480f] hover:underline">Create account</Link>
         </p>
       </div>
     </div>
@@ -110,10 +110,10 @@ export function SignupPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f6f5f1] p-4">
+    <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-4">
       <div className="tf-card-elevated w-full max-w-lg p-8">
         <Link to="/" className="mb-5 flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#b84323] text-xs font-bold text-white">TF</span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold text-white">TF</span>
           <span className="text-base font-bold tracking-tight">TableFlow</span>
         </Link>
         <h1 className="text-xl font-bold tracking-tight text-zinc-950">Create restaurant account</h1>
@@ -164,7 +164,7 @@ export function SignupPage() {
                   type="button"
                   onClick={() => setForm({ ...form, plan: p.id })}
                   className={`rounded-lg border p-2.5 text-left transition ${
-                    form.plan === p.id ? 'border-[#b84323] bg-[#fbf3f0]' : 'border-[#e4e1d9] bg-white hover:bg-zinc-50'
+                    form.plan === p.id ? 'border-[#d9480f] bg-[#fff4ee]' : 'border-[#e5e3dc] bg-white hover:bg-zinc-50'
                   }`}
                 >
                   <p className="text-xs font-semibold text-zinc-900">{p.name}</p>
@@ -181,7 +181,7 @@ export function SignupPage() {
         </form>
 
         <p className="mt-5 text-center text-xs text-zinc-500">
-          Already have an account? <Link to="/login" className="font-semibold text-[#b84323] hover:underline">Sign in</Link>
+          Already have an account? <Link to="/login" className="font-semibold text-[#d9480f] hover:underline">Sign in</Link>
         </p>
       </div>
     </div>

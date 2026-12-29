@@ -62,11 +62,11 @@ export default function Landing() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f6f5f1] text-zinc-900">
-      <header className="sticky top-0 z-30 border-b border-[#e4e1d9] bg-white">
+    <div className="min-h-screen bg-[#faf9f7] text-zinc-900">
+      <header className="sticky top-0 z-30 border-b border-[#e5e3dc] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#b84323] text-xs font-bold text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold text-white">
               TF
             </div>
             <span className="text-[15px] font-bold tracking-tight text-zinc-950">TableFlow</span>
@@ -114,12 +114,12 @@ export default function Landing() {
 
           <div className="lg:col-span-5">
             <div className="tf-card-elevated overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[#e4e1d9] bg-[#122019] px-4 py-3 text-white">
+              <div className="flex items-center justify-between border-b border-[#e5e3dc] bg-[#171a1c] px-4 py-3 text-white">
                 <div>
-                  <p className="text-xs text-[#9db5a7]">Harbour Road Kitchen</p>
+                  <p className="text-xs text-[#9ca3aa]">Harbour Road Kitchen</p>
                   <p className="text-xs font-semibold">Shift overview</p>
                 </div>
-                <span className="rounded-md bg-[#22352c] px-2 py-0.5 text-xs font-medium text-[#d1ddd6]">
+                <span className="rounded-md bg-[#272c30] px-2 py-0.5 text-xs font-medium text-[#d8dce0]">
                   Sample
                 </span>
               </div>
@@ -148,7 +148,7 @@ export default function Landing() {
                   <span className="font-mono-num font-semibold text-emerald-700">₹3,443</span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 border-t border-[#e4e1d9] bg-[#faf9f6] p-3">
+              <div className="grid grid-cols-2 gap-2 border-t border-[#e5e3dc] bg-[#f5f4f0] p-3">
                 <button onClick={() => handleDemo('kitchen', '/app/kitchen')} className="tf-btn-dark py-2 text-xs">
                   Kitchen Screen
                 </button>
@@ -161,16 +161,16 @@ export default function Landing() {
         </div>
       </section>
 
-      <section id="features" className="border-t border-[#e4e1d9] bg-white py-16">
+      <section id="features" className="border-t border-[#e5e3dc] bg-white py-16">
         <div className="mx-auto max-w-6xl px-6">
           <h2 className="text-2xl font-bold tracking-tight text-zinc-950">Features</h2>
           <p className="mt-1 text-sm text-zinc-500">Built for phones, tablets, and front-counter POS screens.</p>
-          <div className="mt-8 grid overflow-hidden rounded-xl border border-[#e4e1d9] bg-[#e4e1d9] gap-px md:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid overflow-hidden rounded-xl border border-[#e5e3dc] bg-[#e5e3dc] gap-px md:grid-cols-2 lg:grid-cols-3">
             {features.map((f) => {
               const Icon = f.icon;
               return (
                 <div key={f.title} className="bg-white p-6">
-                  <Icon className="h-5 w-5 text-[#b84323]" />
+                  <Icon className="h-5 w-5 text-[#d9480f]" />
                   <h3 className="mt-3 text-sm font-semibold text-zinc-900">{f.title}</h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-zinc-600">{f.desc}</p>
                 </div>
@@ -185,11 +185,11 @@ export default function Landing() {
         <p className="mt-1 text-sm text-zinc-500">Choose the package you need. Upgrades require a licence key in Settings.</p>
         <div className="mt-8 grid gap-5 lg:grid-cols-3">
           {PLANS.map((p) => (
-            <div key={p.id} className={`flex flex-col rounded-xl bg-white p-6 ${p.recommended ? 'border-2 border-[#b84323]' : 'border border-[#e4e1d9]'}`}>
+            <div key={p.id} className={`flex flex-col rounded-xl bg-white p-6 ${p.recommended ? 'border-2 border-[#d9480f]' : 'border border-[#e5e3dc]'}`}>
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-zinc-900">{p.name}</h3>
                 {p.recommended && (
-                  <span className="rounded-md bg-[#fbf3f0] px-2 py-0.5 text-[11px] font-semibold text-[#b84323]">Recommended</span>
+                  <span className="rounded-md bg-[#fff4ee] px-2 py-0.5 text-[11px] font-semibold text-[#d9480f]">Recommended</span>
                 )}
               </div>
               <p className="mt-1 text-xs text-zinc-500">{p.shortDesc}</p>
@@ -216,7 +216,7 @@ export default function Landing() {
         <div className="tf-card mt-8 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-200 bg-[#faf9f6] text-xs font-semibold uppercase tracking-wide text-zinc-600">
+              <thead className="border-b border-zinc-200 bg-[#f5f4f0] text-xs font-semibold uppercase tracking-wide text-zinc-600">
                 <tr>
                   <th className="px-5 py-3">Feature</th>
                   {PLANS.map((p) => (
@@ -226,7 +226,7 @@ export default function Landing() {
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {COMPARISON_ROWS.map((row) => (
-                  <tr key={row.label} className="hover:bg-[#faf9f6]">
+                  <tr key={row.label} className="hover:bg-[#f5f4f0]">
                     <td className="px-5 py-3 font-medium text-zinc-800">{row.label}</td>
                     {[row.starter, row.growth, row.pro].map((yes, i) => (
                       <td key={i} className="px-5 py-3 text-center">
@@ -245,7 +245,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <footer className="border-t border-[#e4e1d9] py-6 text-center text-xs text-zinc-500">
+      <footer className="border-t border-[#e5e3dc] py-6 text-center text-xs text-zinc-500">
         TableFlow — Demo preloaded with sample menu, active orders, and 12 months of sales history.
       </footer>
     </div>

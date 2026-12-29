@@ -5,35 +5,35 @@
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Brand & surface tokens: Deep Forest + Warm Terracotta + Warm Linen */
-  --color-forest: #122019;
-  --color-forest-soft: #1a2d24;
-  --color-forest-border: #253c31;
-  --color-accent: #b84323;
-  --color-accent-hover: #96341a;
-  --color-accent-soft: #fbf3f0;
-  --color-accent-line: #eed3ca;
+  --color-forest: #171a1c;
+  --color-forest-soft: #222629;
+  --color-forest-border: #2f3439;
+  --color-accent: #d9480f;
+  --color-accent-hover: #b83c0c;
+  --color-accent-soft: #fff4ee;
+  --color-accent-line: #ffd8c4;
 
-  --color-canvas: #f6f5f1;
+  --color-canvas: #faf9f7;
   --color-surface: #ffffff;
-  --color-subtle: #efede7;
-  --color-line: #e4e1d9;
-  --color-line-strong: #cfcac0;
-  --color-ink: #141715;
-  --color-ink-2: #444d47;
-  --color-ink-3: #525c56;
+  --color-subtle: #efede8;
+  --color-line: #e5e3dc;
+  --color-line-strong: #d0cec6;
+  --color-ink: #141618;
+  --color-ink-2: #495057;
+  --color-ink-3: #5c646c;
 }
 
 :root {
-  --brand: #b84323;
-  --brand-hover: #96341a;
-  --brand-soft: #fbf3f0;
-  --ink: #122019;
-  --canvas: #f6f5f1;
+  --brand: #d9480f;
+  --brand-hover: #b83c0c;
+  --brand-soft: #fff4ee;
+  --ink: #171a1c;
+  --canvas: #faf9f7;
   --surface: #ffffff;
-  --surface-muted: #faf9f6;
-  --border: #e4e1d9;
-  --text: #141715;
-  --text-secondary: #525c56;
+  --surface-muted: #f5f4f0;
+  --border: #e5e3dc;
+  --text: #141618;
+  --text-secondary: #5c646c;
   --success: #166534;
   --success-soft: #ecfdf3;
   --warning: #92400e;
@@ -47,12 +47,12 @@
 }
 
 .theme-dark {
-  --canvas: #0c110e;
-  --surface: #122019;
-  --surface-muted: #17271f;
-  --border: #253c31;
+  --canvas: #0f1113;
+  --surface: #171a1c;
+  --surface-muted: #1e2226;
+  --border: #2f3439;
   --text: #f3f6f4;
-  --text-secondary: #a8bbb0;
+  --text-secondary: #a8b0b8;
 }
 
 @layer base {
@@ -89,34 +89,34 @@
 @layer components {
   .tf-card {
     background-color: var(--color-surface);
-    border: 1px solid #e2dfd6;
+    border: 1px solid #e4e2da;
     border-radius: 0.875rem;
     box-shadow:
-      0 1px 1px rgba(18, 32, 25, 0.03),
-      0 4px 14px -8px rgba(18, 32, 25, 0.1);
+      0 1px 1px rgba(20, 22, 24, 0.03),
+      0 4px 14px -8px rgba(20, 22, 24, 0.1);
     transition: border-color 160ms ease, box-shadow 180ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .tf-card-interactive:hover {
-    border-color: #cac4b7;
+    border-color: #cbc8c0;
     box-shadow:
-      0 2px 4px rgba(18, 32, 25, 0.05),
-      0 12px 24px -14px rgba(18, 32, 25, 0.18);
+      0 2px 4px rgba(20, 22, 24, 0.05),
+      0 12px 24px -14px rgba(20, 22, 24, 0.18);
     transform: translateY(-1px);
   }
 
   .tf-card-elevated {
     background-color: var(--color-surface);
-    border: 1px solid #dfdbd2;
+    border: 1px solid #dfddd6;
     border-radius: 1rem;
     box-shadow:
-      0 2px 4px rgba(18, 32, 25, 0.05),
-      0 18px 38px -18px rgba(18, 32, 25, 0.2);
+      0 2px 4px rgba(20, 22, 24, 0.05),
+      0 18px 38px -18px rgba(20, 22, 24, 0.2);
   }
 
   .tf-inset-box {
-    background-color: #f8f7f3;
-    border: 1px solid #e7e4dc;
+    background-color: #f5f4f0;
+    border: 1px solid #e5e3dc;
     border-radius: 0.625rem;
   }
 
@@ -127,8 +127,8 @@
     width: 2rem;
     height: 2rem;
     border-radius: 0.5rem;
-    border: 1px solid #e7e4dc;
-    background-color: #f8f7f3;
+    border: 1px solid #e5e3dc;
+    background-color: #f5f4f0;
     color: var(--color-forest);
     flex-shrink: 0;
   }
@@ -143,13 +143,13 @@
   }
 
   .tf-input::placeholder {
-    color: #969c98;
+    color: #8c949c;
   }
 
   .tf-input:focus {
     outline: none;
     border-color: var(--color-forest);
-    box-shadow: 0 0 0 3px rgba(18, 32, 25, 0.08);
+    box-shadow: 0 0 0 3px rgba(20, 22, 24, 0.08);
   }
 
   .tf-label {
@@ -210,7 +210,7 @@
   }
 
   .tf-btn-secondary:hover:not(:disabled) {
-    background-color: #faf9f6;
+    background-color: #f5f4f0;
     border-color: var(--color-line-strong);
   }
 
@@ -233,7 +233,7 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cfcac0;
+  background: #d0cec6;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {

@@ -72,16 +72,16 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
   };
 
   return (
-    <div className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={mode === 'menu' ? 'Menu QR Code' : 'Payment QR Code'} onClick={onClose}>
+    <div className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0f1113]/60 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={mode === 'menu' ? 'Menu QR Code' : 'Payment QR Code'} onClick={onClose}>
       <div
-        className="tf-animate-sheet-sm-modal safe-bottom w-full max-w-md overflow-hidden rounded-t-2xl border border-[#e4e1d9] bg-white shadow-xl sm:rounded-xl sm:pb-0"
+        className="tf-animate-sheet-sm-modal safe-bottom w-full max-w-md overflow-hidden rounded-t-2xl border border-[#e5e3dc] bg-white shadow-xl sm:rounded-xl sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between border-b border-[#efede7] px-5 py-4">
+        <div className="flex items-start justify-between border-b border-[#efede8] px-5 py-4">
           <div>
             <div className="flex items-center gap-2">
-              <QrCode className="h-4 w-4 text-[#b84323]" />
-              <h3 className="text-sm font-semibold tracking-tight text-[#141715]">
+              <QrCode className="h-4 w-4 text-[#d9480f]" />
+              <h3 className="text-sm font-semibold tracking-tight text-[#141618]">
                 {mode === 'menu'
                   ? table
                     ? `Table ${table.code} Menu QR`
@@ -105,7 +105,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
         <div className="p-5">
           {mode === 'payment' && (
             <>
-              <div className="mb-4 flex items-center justify-between rounded-lg border border-[#e5e2dc] bg-[#f7f6f3] px-4 py-3">
+              <div className="mb-4 flex items-center justify-between rounded-lg border border-[#e5e3dc] bg-[#faf9f7] px-4 py-3">
                 <div>
                   <p className="text-[11px] font-medium text-zinc-500">
                     {splitCount > 1 ? `Per guest (1/${splitCount})` : 'Amount due'}
@@ -135,7 +135,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
               </div>
 
               {restaurant?.upi_id && (
-                <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg border border-[#e5e2dc] bg-[#f1efea] p-1">
+                <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg border border-[#e5e3dc] bg-[#efede8] p-1">
                   <button
                     onClick={() => setQrTab('upi')}
                     className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition ${
@@ -157,7 +157,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
             </>
           )}
 
-          <div className="mx-auto flex max-w-[260px] flex-col items-center rounded-xl border border-[#e5e2dc] bg-white p-4 text-center">
+          <div className="mx-auto flex max-w-[260px] flex-col items-center rounded-xl border border-[#e5e3dc] bg-white p-4 text-center">
             {dataUrl ? (
               <img src={dataUrl} alt="QR Code" className="h-52 w-52" />
             ) : (

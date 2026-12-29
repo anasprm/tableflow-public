@@ -8,7 +8,7 @@ export async function generateQrDataUrl(text, options = {}) {
     margin: options.margin ?? 2,
     errorCorrectionLevel: 'M',
     color: {
-      dark: options.dark || '#122019',
+      dark: options.dark || '#171a1c',
       light: options.light || '#ffffff',
     },
   });

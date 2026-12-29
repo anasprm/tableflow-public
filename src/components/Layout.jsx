@@ -201,15 +201,15 @@ export default function Layout() {
   const pageTitle = ROUTE_TITLES[location.pathname] || 'Workspace';
 
   const renderSidebar = (isCompact = false) => (
-    <div className="flex h-full flex-col bg-[#122019] text-[#e7ece9]">
+    <div className="flex h-full flex-col bg-[#171a1c] text-[#eef0f2]">
       {/* Brand */}
-      <div className={`flex h-14 items-center border-b border-[#253c31] ${isCompact ? 'justify-center px-2' : 'justify-between px-4'}`}>
+      <div className={`flex h-14 items-center border-b border-[#2f3439] ${isCompact ? 'justify-center px-2' : 'justify-between px-4'}`}>
         <button
           onClick={() => navigate('/app')}
           title={restaurant?.name || 'TableFlow'}
           className="flex min-w-0 items-center gap-2.5 text-left"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#b84323] text-[11px] font-bold tracking-tight text-white">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#d9480f] text-[11px] font-bold tracking-tight text-white">
             {initials}
           </div>
           {!isCompact && (
@@ -217,7 +217,7 @@ export default function Layout() {
               <div className="truncate text-[13px] font-semibold tracking-tight text-white">
                 {restaurant?.name || 'TableFlow'}
               </div>
-              <div className="truncate text-[11px] text-[#8fa599]">
+              <div className="truncate text-[11px] text-[#98a0a8]">
                 {currentPlan.name}
               </div>
             </div>
@@ -227,7 +227,7 @@ export default function Layout() {
           <button
             onClick={() => setSidebarOpen(false)}
             aria-label="Close navigation"
-            className="rounded-lg p-1 text-[#8fa599] hover:bg-[#1a2d24] lg:hidden"
+            className="rounded-lg p-1 text-[#98a0a8] hover:bg-[#222629] lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
@@ -239,7 +239,7 @@ export default function Layout() {
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
             {!isCompact && (
-              <div className="mb-1.5 px-2.5 text-xs font-semibold uppercase tracking-wide text-[#9db5a7]">
+              <div className="mb-1.5 px-2.5 text-xs font-semibold uppercase tracking-wide text-[#9ca3aa]">
                 {group.label}
               </div>
             )}
@@ -257,10 +257,10 @@ export default function Layout() {
                         isCompact ? 'justify-center px-2' : 'gap-2.5 px-2.5'
                       } ${
                         isActive
-                          ? 'bg-[#1f3429] text-white'
+                          ? 'bg-[#272c30] text-white'
                           : locked
-                            ? 'text-[#9ab0a3] hover:bg-[#1a2d24]/80 hover:text-white'
-                            : 'text-[#d3e0d8] hover:bg-[#1a2d24] hover:text-white'
+                            ? 'text-[#9ab0a3] hover:bg-[#222629]/80 hover:text-white'
+                            : 'text-[#e0e3e7] hover:bg-[#222629] hover:text-white'
                       }`
                     }
                   >
@@ -269,10 +269,10 @@ export default function Layout() {
                         {isActive && (
                           <span
                             aria-hidden="true"
-                            className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#d96949]"
+                            className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#f76707]"
                           />
                         )}
-                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#e88568]' : locked ? 'text-[#9ab0a3]' : 'text-[#a5bdb0] group-hover:text-white'}`} />
+                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#ff922b]' : locked ? 'text-[#9ab0a3]' : 'text-[#a8b0b8] group-hover:text-white'}`} />
                         {!isCompact && <span className="flex-1 truncate">{label}</span>}
                         {!isCompact && locked && <Lock className="h-3.5 w-3.5 shrink-0 text-[#9ab0a3]" aria-label="Locked" />}
                       </>
@@ -287,8 +287,8 @@ export default function Layout() {
 
       {/* Live Customer Links */}
       {!isCompact && (
-        <div className="border-t border-[#253c31] px-3 py-3">
-          <div className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-[#9db5a7]">
+        <div className="border-t border-[#2f3439] px-3 py-3">
+          <div className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-[#9ca3aa]">
             Customer Views
           </div>
           <div className={hasDelivery ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-1'}>
@@ -296,7 +296,7 @@ export default function Layout() {
               href={buildMenuUrl(restaurant?.slug || '', 'T-01')}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center justify-center gap-1 rounded-lg border border-[#2a4337] bg-[#16271f] px-2 py-1.5 text-xs font-medium text-[#e0eae4] transition hover:border-[#3c5e4d] hover:text-white"
+              className="flex items-center justify-center gap-1 rounded-lg border border-[#343a40] bg-[#1f2326] px-2 py-1.5 text-xs font-medium text-[#e8ebee] transition hover:border-[#495057] hover:text-white"
             >
               QR Menu <ExternalLink className="h-3 w-3 opacity-80" />
             </a>
@@ -305,7 +305,7 @@ export default function Layout() {
                 href={buildDeliveryUrl(restaurant?.slug || '')}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-center gap-1 rounded-lg border border-[#2a4337] bg-[#16271f] px-2 py-1.5 text-xs font-medium text-[#e0eae4] transition hover:border-[#3c5e4d] hover:text-white"
+                className="flex items-center justify-center gap-1 rounded-lg border border-[#343a40] bg-[#1f2326] px-2 py-1.5 text-xs font-medium text-[#e8ebee] transition hover:border-[#495057] hover:text-white"
               >
                 Delivery <ExternalLink className="h-3 w-3 opacity-80" />
               </a>
@@ -315,19 +315,19 @@ export default function Layout() {
       )}
 
       {/* Account & Role */}
-      <div className="border-t border-[#253c31] p-2.5">
+      <div className="border-t border-[#2f3439] p-2.5">
         {!isCompact ? (
           <>
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#253c31] bg-[#16271f] px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2f3439] bg-[#1f2326] px-2.5 py-2">
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold text-white">{user?.name}</div>
-                <div className="text-xs capitalize text-[#a8bbb0]">{user?.role}</div>
+                <div className="text-xs capitalize text-[#a8b0b8]">{user?.role}</div>
               </div>
               <select
                 aria-label="Switch staff role"
                 value={user?.role || 'owner'}
                 onChange={(e) => handleRoleSelect(e.target.value)}
-                className="rounded-md border border-[#3a5c4a] bg-[#122019] px-1.5 py-1 text-xs font-medium text-white outline-none"
+                className="rounded-md border border-[#444b52] bg-[#171a1c] px-1.5 py-1 text-xs font-medium text-white outline-none"
               >
                 <option value="owner">Owner</option>
                 <option value="manager">Manager</option>
@@ -341,7 +341,7 @@ export default function Layout() {
                 logout();
                 navigate('/');
               }}
-              className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[#9fb3a8] transition hover:bg-[#1a2d24] hover:text-white"
+              className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[#a8b0b8] transition hover:bg-[#222629] hover:text-white"
             >
               <LogOut className="h-3.5 w-3.5" /> Sign out
             </button>
@@ -354,7 +354,7 @@ export default function Layout() {
             }}
             title="Sign out"
             aria-label="Sign out"
-            className="flex w-full items-center justify-center rounded-lg py-2 text-[#9fb3a8] transition hover:bg-[#1a2d24] hover:text-white"
+            className="flex w-full items-center justify-center rounded-lg py-2 text-[#a8b0b8] transition hover:bg-[#222629] hover:text-white"
           >
             <LogOut className="h-4 w-4" />
           </button>
@@ -364,7 +364,7 @@ export default function Layout() {
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f6f5f1]">
+    <div className="flex min-h-screen bg-[#faf9f7]">
       {/* Desktop Sidebar */}
       <aside
         className={`no-print sticky top-0 hidden h-screen shrink-0 transition-[width] duration-150 lg:block ${
@@ -383,20 +383,20 @@ export default function Layout() {
       )}
 
       {/* Main Column */}
-      <div className={`flex min-w-0 flex-1 flex-col ${isKitchenFull ? 'bg-[#0c110e]' : ''}`}>
+      <div className={`flex min-w-0 flex-1 flex-col ${isKitchenFull ? 'bg-[#0f1113]' : ''}`}>
         {/* Top Bar */}
         <header
           className={`no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b px-4 lg:px-6 ${
             isKitchenFull
-              ? 'border-[#223229] bg-[#101814] text-white'
-              : 'border-[#e4e1d9] bg-white text-[#141715]'
+              ? 'border-[#2a2f33] bg-[#141719] text-white'
+              : 'border-[#e5e3dc] bg-white text-[#141618]'
           }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               onClick={() => setSidebarOpen(true)}
               aria-label="Open navigation"
-              className={`rounded-lg p-1.5 lg:hidden ${isKitchenFull ? 'hover:bg-[#1a2d24]' : 'hover:bg-[#efede7]'}`}
+              className={`rounded-lg p-1.5 lg:hidden ${isKitchenFull ? 'hover:bg-[#222629]' : 'hover:bg-[#efede8]'}`}
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -405,18 +405,18 @@ export default function Layout() {
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               className={`hidden rounded-lg p-1.5 transition lg:inline-flex ${
-                isKitchenFull ? 'text-[#8fa599] hover:bg-[#1a2d24] hover:text-white' : 'text-[#6e7671] hover:bg-[#efede7] hover:text-[#141715]'
+                isKitchenFull ? 'text-[#98a0a8] hover:bg-[#222629] hover:text-white' : 'text-[#636b73] hover:bg-[#efede8] hover:text-[#141618]'
               }`}
             >
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
 
             <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
-              <span className={`hidden truncate text-xs sm:inline ${isKitchenFull ? 'text-[#8fa599]' : 'text-[#6e7671]'}`}>
+              <span className={`hidden truncate text-xs sm:inline ${isKitchenFull ? 'text-[#98a0a8]' : 'text-[#636b73]'}`}>
                 {restaurant?.name}
               </span>
-              <ChevronRight className={`hidden h-3.5 w-3.5 shrink-0 sm:inline ${isKitchenFull ? 'text-[#486355]' : 'text-[#cfcac0]'}`} />
-              <span className={`truncate font-semibold tracking-tight ${isKitchenFull ? 'text-white' : 'text-[#141715]'}`}>
+              <ChevronRight className={`hidden h-3.5 w-3.5 shrink-0 sm:inline ${isKitchenFull ? 'text-[#565e66]' : 'text-[#d0cec6]'}`} />
+              <span className={`truncate font-semibold tracking-tight ${isKitchenFull ? 'text-white' : 'text-[#141618]'}`}>
                 {pageTitle}
               </span>
             </nav>
@@ -441,8 +441,8 @@ export default function Layout() {
               aria-label="Global search"
               className={`flex h-8 items-center gap-2 rounded-lg border px-2.5 text-xs font-medium transition ${
                 isKitchenFull
-                  ? 'border-[#253c31] bg-[#16271f] text-[#d1ddd6] hover:bg-[#1f3429]'
-                  : 'border-[#e4e1d9] bg-[#faf9f6] text-[#525c56] hover:border-[#cfcac0]'
+                  ? 'border-[#2f3439] bg-[#1f2326] text-[#d8dce0] hover:bg-[#272c30]'
+                  : 'border-[#e5e3dc] bg-[#f5f4f0] text-[#5c646c] hover:border-[#d0cec6]'
               }`}
             >
               <Search className="h-3.5 w-3.5" />
@@ -455,8 +455,8 @@ export default function Layout() {
               aria-label="Keyboard shortcuts"
               className={`hidden h-8 w-8 items-center justify-center rounded-lg border transition lg:flex ${
                 isKitchenFull
-                  ? 'border-[#253c31] bg-[#16271f] text-[#d1ddd6] hover:bg-[#1f3429]'
-                  : 'border-[#e4e1d9] bg-white text-[#444d47] hover:bg-[#faf9f6]'
+                  ? 'border-[#2f3439] bg-[#1f2326] text-[#d8dce0] hover:bg-[#272c30]'
+                  : 'border-[#e5e3dc] bg-white text-[#495057] hover:bg-[#f5f4f0]'
               }`}
             >
               <Keyboard className="h-3.5 w-3.5" />
@@ -465,8 +465,8 @@ export default function Layout() {
               to="/app/settings"
               className={`hidden rounded-md border px-2 py-1 text-[11px] font-medium transition xl:inline-flex ${
                 isKitchenFull
-                  ? 'border-[#253c31] bg-[#16271f] text-[#b3c3ba] hover:text-white'
-                  : 'border-[#e4e1d9] bg-[#faf9f6] text-[#4a524d] hover:border-[#cfcac0]'
+                  ? 'border-[#2f3439] bg-[#1f2326] text-[#c7cdd2] hover:text-white'
+                  : 'border-[#e5e3dc] bg-[#f5f4f0] text-[#495057] hover:border-[#d0cec6]'
               }`}
             >
               {currentPlan.name}
@@ -478,11 +478,11 @@ export default function Layout() {
               aria-label={soundEnabled ? 'Mute order chime' : 'Enable order chime'}
               className={`flex h-8 w-8 items-center justify-center rounded-lg border transition ${
                 isKitchenFull
-                  ? 'border-[#253c31] bg-[#16271f] text-[#d1ddd6] hover:bg-[#1f3429]'
-                  : 'border-[#e4e1d9] bg-white text-[#4a524d] hover:bg-[#faf9f6]'
+                  ? 'border-[#2f3439] bg-[#1f2326] text-[#d8dce0] hover:bg-[#272c30]'
+                  : 'border-[#e5e3dc] bg-white text-[#495057] hover:bg-[#f5f4f0]'
               }`}
             >
-              {soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-[#b84323]" /> : <VolumeX className="h-3.5 w-3.5 opacity-55" />}
+              {soundEnabled ? <Volume2 className="h-3.5 w-3.5 text-[#d9480f]" /> : <VolumeX className="h-3.5 w-3.5 opacity-55" />}
             </button>
 
             <div className="relative">
@@ -492,14 +492,14 @@ export default function Layout() {
                 aria-label={`Alerts (${alerts.length} pending)`}
                 className={`relative flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
                   isKitchenFull
-                    ? 'border-[#253c31] bg-[#16271f] text-[#e7ece9] hover:bg-[#1f3429]'
-                    : 'border-[#e4e1d9] bg-white text-[#141715] hover:bg-[#faf9f6]'
+                    ? 'border-[#2f3439] bg-[#1f2326] text-[#eef0f2] hover:bg-[#272c30]'
+                    : 'border-[#e5e3dc] bg-white text-[#141618] hover:bg-[#f5f4f0]'
                 }`}
               >
                 <Bell className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Alerts</span>
                 {alerts.length > 0 && (
-                  <span className="font-mono-num flex h-5 min-w-5 items-center justify-center rounded-md bg-[#b84323] px-1 text-xs font-semibold text-white">
+                  <span className="font-mono-num flex h-5 min-w-5 items-center justify-center rounded-md bg-[#d9480f] px-1 text-xs font-semibold text-white">
                     {alerts.length}
                   </span>
                 )}
@@ -511,30 +511,30 @@ export default function Layout() {
                   <div
                     role="region"
                     aria-label="Pending alerts"
-                    className="absolute right-0 z-40 mt-2 w-80 overflow-hidden rounded-xl border border-[#e4e1d9] bg-white text-[#141715] shadow-xl"
+                    className="absolute right-0 z-40 mt-2 w-80 overflow-hidden rounded-xl border border-[#e5e3dc] bg-white text-[#141618] shadow-xl"
                   >
-                    <div className="flex items-center justify-between border-b border-[#efede7] px-4 py-2.5">
+                    <div className="flex items-center justify-between border-b border-[#efede8] px-4 py-2.5">
                       <span className="text-xs font-semibold">Pending Alerts</span>
                       {alerts.length > 0 && (
                         <button
                           onClick={resolveAll}
-                          className="flex items-center gap-1 text-[11px] font-medium text-[#b84323] hover:underline"
+                          className="flex items-center gap-1 text-[11px] font-medium text-[#d9480f] hover:underline"
                         >
                           <CheckCheck className="h-3.5 w-3.5" /> Clear all
                         </button>
                       )}
                     </div>
-                    <div className="max-h-80 divide-y divide-[#efede7] overflow-y-auto">
+                    <div className="max-h-80 divide-y divide-[#efede8] overflow-y-auto">
                       {alerts.length === 0 ? (
-                        <div className="px-4 py-8 text-center text-xs text-[#6e7671]">No pending alerts.</div>
+                        <div className="px-4 py-8 text-center text-xs text-[#636b73]">No pending alerts.</div>
                       ) : (
                         alerts.map((a) => (
-                          <div key={a.id} className="flex items-start justify-between gap-2 px-4 py-3 hover:bg-[#faf9f6]">
+                          <div key={a.id} className="flex items-start justify-between gap-2 px-4 py-3 hover:bg-[#f5f4f0]">
                             <div className="min-w-0">
                               <span
                                 className={`inline-block rounded-md border px-1.5 py-0.5 text-xs font-semibold uppercase ${
                                   a.type === 'request_bill'
-                                    ? 'border-[#eed3ca] bg-[#fbf3f0] text-[#96341a]'
+                                    ? 'border-[#ffd8c4] bg-[#fff4ee] text-[#b83c0c]'
                                     : a.type === 'call_waiter'
                                       ? 'border-amber-200 bg-amber-50 text-amber-900'
                                       : a.type === 'low_stock'
@@ -544,8 +544,8 @@ export default function Layout() {
                               >
                                 {a.type.replace(/_/g, ' ')}
                               </span>
-                              <p className="mt-1 text-xs font-medium text-[#141715]">{a.message}</p>
-                              <p className="mt-0.5 text-xs text-[#525c56]">{formatElapsed(a.created_at)}</p>
+                              <p className="mt-1 text-xs font-medium text-[#141618]">{a.message}</p>
+                              <p className="mt-0.5 text-xs text-[#5c646c]">{formatElapsed(a.created_at)}</p>
                             </div>
                             <button
                               onClick={() => resolveAlert(a.id)}
@@ -570,7 +570,7 @@ export default function Layout() {
       </div>
 
       {/* Phone Bottom Bar */}
-      <nav aria-label="Mobile quick navigation" className="no-print fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t border-[#e4e1d9] bg-white lg:hidden">
+      <nav aria-label="Mobile quick navigation" className="no-print fixed inset-x-0 bottom-0 z-30 flex h-14 items-center justify-around border-t border-[#e5e3dc] bg-white lg:hidden">
         {[
           { to: '/app', label: 'Home', icon: LayoutDashboard, end: true },
           { to: '/app/tables', label: 'Tables', icon: UtensilsCrossed },
@@ -584,7 +584,7 @@ export default function Layout() {
             end={end}
             className={({ isActive }) =>
               `flex flex-col items-center justify-center gap-0.5 px-3 py-1 text-xs font-medium ${
-                isActive ? 'text-[#b84323]' : 'text-[#525c56]'
+                isActive ? 'text-[#d9480f]' : 'text-[#5c646c]'
               }`
             }
           >
@@ -598,7 +598,7 @@ export default function Layout() {
 
       {shortcutsOpen && (
         <div className="tf-animate-fade no-print fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(false)}>
-          <div className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
               <h3 className="text-sm font-semibold text-zinc-950">Keyboard Shortcuts</h3>
               <button onClick={() => setShortcutsOpen(false)} className="rounded p-1 text-zinc-500 hover:bg-zinc-100"><X className="h-4 w-4" /></button>
@@ -625,7 +625,7 @@ export default function Layout() {
       {/* Role Switch PIN Modal */}
       {roleModal.open && (
         <div className="tf-animate-fade no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Enter staff PIN">
-          <form onSubmit={confirmRoleSwitch} className="tf-animate-modal w-full max-w-xs rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl">
+          <form onSubmit={confirmRoleSwitch} className="tf-animate-modal w-full max-w-xs rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-semibold text-zinc-950 capitalize">Switch to {roleModal.role}</h3>
             <p className="mt-1 text-xs text-zinc-600">Enter the PIN for the {roleModal.role} account to continue.</p>
             <input
@@ -656,20 +656,20 @@ export default function Layout() {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="tf-animate-bar flex w-[calc(100vw-2rem)] max-w-80 items-start justify-between gap-3 rounded-xl border border-[#253c31] bg-[#122019] px-4 py-3 text-white shadow-xl"
+            className="tf-animate-bar flex w-[calc(100vw-2rem)] max-w-80 items-start justify-between gap-3 rounded-xl border border-[#2f3439] bg-[#171a1c] px-4 py-3 text-white shadow-xl"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    t.tone === 'emerald' ? 'bg-emerald-400' : t.tone === 'amber' ? 'bg-amber-400' : 'bg-[#e88568]'
+                    t.tone === 'emerald' ? 'bg-emerald-400' : t.tone === 'amber' ? 'bg-amber-400' : 'bg-[#ff922b]'
                   }`}
                 />
                 <p className="text-xs font-semibold">{t.title}</p>
               </div>
-              <p className="mt-0.5 text-xs text-[#b3c3ba]">{t.body}</p>
+              <p className="mt-0.5 text-xs text-[#c7cdd2]">{t.body}</p>
             </div>
-            <button onClick={() => dismissToast(t.id)} aria-label="Dismiss notification" className="text-[#8fa599] hover:text-white">
+            <button onClick={() => dismissToast(t.id)} aria-label="Dismiss notification" className="text-[#98a0a8] hover:text-white">
               <X className="h-3.5 w-3.5" />
             </button>
           </div>

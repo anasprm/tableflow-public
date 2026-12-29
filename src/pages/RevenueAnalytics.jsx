@@ -31,7 +31,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney, formatMoneyCompact, formatMonthLabel, currentMonthKey, downloadCsv } from '../lib/format.js';
 import { LoadingRows } from '../components/ui.jsx';
 
-const PIE_COLORS = ['#b84323', '#122019', '#71717a', '#166534', '#b45309'];
+const PIE_COLORS = ['#d9480f', '#171a1c', '#71717a', '#166534', '#b45309'];
 
 function shiftMonth(ym, delta) {
   const [y, m] = ym.split('-').map(Number);
@@ -122,7 +122,7 @@ export default function RevenueAnalytics() {
           <p className="text-xs text-zinc-500">Monthly sales, costs, and net profit</p>
         </div>
         <div className="no-print flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-0.5 rounded-lg border border-[#e4e1d9] bg-white p-0.5">
+          <div className="flex items-center gap-0.5 rounded-lg border border-[#e5e3dc] bg-white p-0.5">
             <button onClick={() => setMonth(shiftMonth(month, -1))} className="rounded-md p-1.5 hover:bg-zinc-100"><ChevronLeft className="h-3.5 w-3.5" /></button>
             <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="px-2 text-xs font-semibold text-zinc-900 outline-none" />
             <button onClick={() => setMonth(shiftMonth(month, 1))} className="rounded-md p-1.5 hover:bg-zinc-100"><ChevronRight className="h-3.5 w-3.5" /></button>
@@ -135,7 +135,7 @@ export default function RevenueAnalytics() {
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="tf-card tf-card-interactive p-5">
-          <p className="text-xs font-semibold text-[#525c56]">Net Sales ({formatMonthLabel(month)})</p>
+          <p className="text-xs font-semibold text-[#5c646c]">Net Sales ({formatMonthLabel(month)})</p>
           <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{formatMoney(kpis.netRevenue, sym)}</p>
           <p className={`mt-2.5 inline-flex items-center gap-1 text-xs font-medium ${positiveGrowth ? 'text-emerald-700' : 'text-red-600'}`}>
             {positiveGrowth ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
@@ -144,20 +144,20 @@ export default function RevenueAnalytics() {
         </div>
 
         <div className="tf-card tf-card-interactive p-5">
-          <p className="text-xs font-semibold text-[#525c56]">Orders &amp; AOV</p>
+          <p className="text-xs font-semibold text-[#5c646c]">Orders &amp; AOV</p>
           <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{kpis.orders}</p>
-          <p className="font-mono-num mt-2.5 text-xs text-[#525c56]">
+          <p className="font-mono-num mt-2.5 text-xs text-[#5c646c]">
             AOV <span className="font-semibold text-zinc-900">{formatMoney(kpis.aov, sym)}</span> · Tips {formatMoney(kpis.tips, sym)}
           </p>
         </div>
 
         <div className="tf-card tf-card-interactive p-5">
-          <div className="flex items-center justify-between text-xs text-[#525c56]">
+          <div className="flex items-center justify-between text-xs text-[#5c646c]">
             <span className="font-semibold">Expenses</span>
             <span className="tf-icon-box"><Wallet className="h-4 w-4" /></span>
           </div>
           <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{formatMoney(kpis.expenses, sym)}</p>
-          <p className="mt-2.5 text-xs text-[#525c56]">
+          <p className="mt-2.5 text-xs text-[#5c646c]">
             Food COGS <span className="font-mono-num font-semibold text-zinc-900">{formatMoney(kpis.cogs, sym)}</span>
           </p>
         </div>
@@ -198,12 +198,12 @@ export default function RevenueAnalytics() {
           <div className="h-72 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <ComposedChart data={data.twelveMonth}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e9e6de" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8e6df" vertical={false} />
                 <XAxis dataKey="month" tickFormatter={(m) => formatMonthLabel(m).split(' ')[0]} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
                 <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={52} />
-                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
+                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="revenue" name="Revenue" fill="#b84323" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="revenue" name="Revenue" fill="#d9480f" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                 <Bar dataKey="expenses" name="Expenses" fill="#d4d4d8" maxBarSize={28} radius={[3, 3, 0, 0]} isAnimationActive={false} />
                 <Line type="monotone" dataKey="profit" name="Net Profit" stroke="#166534" strokeWidth={2} dot={{ r: 2.5 }} isAnimationActive={false} />
               </ComposedChart>
@@ -220,7 +220,7 @@ export default function RevenueAnalytics() {
                 <Pie data={data.byPayment} dataKey="amount" nameKey="method" innerRadius={48} outerRadius={78} paddingAngle={2}>
                   {data.byPayment.map((_, idx) => <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />)}
                 </Pie>
-                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
+                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v) => String(v).replace('_', ' ').toUpperCase()} />
               </PieChart>
             </ResponsiveContainer>
@@ -236,12 +236,12 @@ export default function RevenueAnalytics() {
           <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={data.daily}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e9e6de" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8e6df" vertical={false} />
                 <XAxis dataKey="day_num" tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
                 <YAxis tickFormatter={(v) => formatMoneyCompact(v, sym)} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={52} />
-                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
-                <Bar dataKey="dine_in" name="Dine-In" stackId="s" fill="#b84323" isAnimationActive={false} />
-                <Bar dataKey="delivery" name="Delivery" stackId="s" fill="#122019" isAnimationActive={false} />
+                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
+                <Bar dataKey="dine_in" name="Dine-In" stackId="s" fill="#d9480f" isAnimationActive={false} />
+                <Bar dataKey="delivery" name="Delivery" stackId="s" fill="#171a1c" isAnimationActive={false} />
                 <Bar dataKey="pickup" name="Pickup" stackId="s" fill="#a1a1aa" radius={[2, 2, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
@@ -254,11 +254,11 @@ export default function RevenueAnalytics() {
           <div className="h-64 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%" debounce={60}>
               <BarChart data={data.peakHours}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e9e6de" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e8e6df" vertical={false} />
                 <XAxis dataKey="hour" tickFormatter={(h) => `${h}:00`} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={36} />
-                <Tooltip labelFormatter={(h) => `${h}:00 – ${h}:59`} contentStyle={{ borderRadius: 8, borderColor: '#e4e1d9', fontSize: 12 }} />
-                <Bar dataKey="orders" name="Orders" fill="#122019" maxBarSize={26} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Tooltip labelFormatter={(h) => `${h}:00 – ${h}:59`} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
+                <Bar dataKey="orders" name="Orders" fill="#171a1c" maxBarSize={26} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -273,7 +273,7 @@ export default function RevenueAnalytics() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-100 bg-[#faf9f6] text-[11px] font-medium uppercase text-zinc-400">
+              <thead className="border-b border-zinc-100 bg-[#f5f4f0] text-[11px] font-medium uppercase text-zinc-400">
                 <tr>
                   <th className="px-5 py-2.5">Dish</th>
                   <th className="px-5 py-2.5 text-right">Qty</th>
@@ -283,7 +283,7 @@ export default function RevenueAnalytics() {
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {data.topItems.map((it) => (
-                  <tr key={it.name} className="hover:bg-[#faf9f6]">
+                  <tr key={it.name} className="hover:bg-[#f5f4f0]">
                     <td className="px-5 py-2.5 font-medium text-zinc-900">{it.name}</td>
                     <td className="font-mono-num px-5 py-2.5 text-right text-zinc-500">{it.qty}</td>
                     <td className="font-mono-num px-5 py-2.5 text-right font-semibold">{formatMoney(it.revenue, sym)}</td>
@@ -319,7 +319,7 @@ export default function RevenueAnalytics() {
               <p className="py-6 text-center text-xs text-zinc-400">No expenses for {formatMonthLabel(month)}.</p>
             ) : (
               data.expenses.map((ex) => (
-                <div key={ex.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] px-3 py-2 text-xs">
+                <div key={ex.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] px-3 py-2 text-xs">
                   <div className="min-w-0">
                     <span className="inline-block rounded bg-white px-1.5 py-0.5 text-xs font-semibold uppercase text-zinc-700 ring-1 ring-zinc-200">
                       {ex.category.replace('_', ' ')}
@@ -352,19 +352,19 @@ export default function RevenueAnalytics() {
             )}
           </div>
           <div className="mt-4 grid gap-3 text-xs sm:grid-cols-4">
-            <div className="rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+            <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
               <p className="text-zinc-600">Today&apos;s Bills</p>
               <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{dayPreview.billCount}</p>
             </div>
-            <div className="rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+            <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
               <p className="text-zinc-600">Total Collected</p>
               <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{formatMoney(dayPreview.totalSales, sym)}</p>
             </div>
-            <div className="rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+            <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
               <p className="text-zinc-600">Cash Sales</p>
               <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{formatMoney(dayPreview.cashSales, sym)}</p>
             </div>
-            <div className="rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+            <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
               <p className="text-zinc-600">Expected Cash</p>
               <p className="font-mono-num mt-0.5 text-base font-bold text-[#166534]">
                 {formatMoney(Number(dayForm.openingCash || 0) + Number(dayPreview.cashSales || 0) - Number(dayPreview.cashRefunds || 0) - Number(dayForm.cashPaidOut || 0), sym)}

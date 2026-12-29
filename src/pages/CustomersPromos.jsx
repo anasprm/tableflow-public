@@ -63,7 +63,7 @@ export default function CustomersPromos() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-100 bg-[#faf9f6] text-[11px] font-medium uppercase text-zinc-400">
+              <thead className="border-b border-zinc-100 bg-[#f5f4f0] text-[11px] font-medium uppercase text-zinc-400">
                 <tr>
                   <th className="px-5 py-2.5">Customer</th>
                   <th className="px-5 py-2.5">Phone</th>
@@ -74,7 +74,7 @@ export default function CustomersPromos() {
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {customers.map((c) => (
-                  <tr key={c.id} className="hover:bg-[#faf9f6]">
+                  <tr key={c.id} className="hover:bg-[#f5f4f0]">
                     <td className="px-5 py-2.5">
                       <p className="font-semibold text-zinc-900">{c.name}</p>
                       {c.address && <p className="truncate text-xs text-zinc-500">{c.address}</p>}
@@ -94,7 +94,7 @@ export default function CustomersPromos() {
           <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-900">
             <Tag className="h-4 w-4 text-zinc-500" /> Promo Codes
           </h2>
-          <form onSubmit={addPromo} className="mb-4 grid grid-cols-2 gap-2.5 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3 text-xs">
+          <form onSubmit={addPromo} className="mb-4 grid grid-cols-2 gap-2.5 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3 text-xs">
             <div className="col-span-2">
               <label className="tf-label">Promo code *</label>
               <input required placeholder="e.g. WELCOME10" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="tf-input font-mono-num px-3 py-1.5 font-semibold uppercase" />
@@ -127,10 +127,10 @@ export default function CustomersPromos() {
 
           <div className="space-y-2">
             {promos.map((p) => (
-              <div key={p.id} className="flex items-center justify-between rounded-lg border border-[#e4e1d9] px-3.5 py-2.5 text-xs">
+              <div key={p.id} className="flex items-center justify-between rounded-lg border border-[#e5e3dc] px-3.5 py-2.5 text-xs">
                 <div>
                   <span className="font-mono-num font-bold text-zinc-900">{p.code}</span>
-                  <span className="ml-2 rounded-md bg-[#fbf3f0] px-1.5 py-0.5 text-xs font-semibold text-[#96341a]">
+                  <span className="ml-2 rounded-md bg-[#fff4ee] px-1.5 py-0.5 text-xs font-semibold text-[#b83c0c]">
                     {p.type === 'percent' ? `${p.value}% OFF` : `${sym}${p.value} OFF`}
                   </span>
                   <p className="mt-0.5 text-xs text-zinc-600">Min {sym}{p.min_order} · {p.channel} · {p.usage_count} used</p>
@@ -144,7 +144,7 @@ export default function CustomersPromos() {
               </div>
             ))}
             {promos.length === 0 && (
-              <p className="rounded-lg border border-dashed border-[#cfcac0] py-6 text-center text-xs text-zinc-500">No promo codes yet.</p>
+              <p className="rounded-lg border border-dashed border-[#d0cec6] py-6 text-center text-xs text-zinc-500">No promo codes yet.</p>
             )}
           </div>
         </div>

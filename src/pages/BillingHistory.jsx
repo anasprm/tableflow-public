@@ -134,7 +134,7 @@ export default function BillingHistory() {
         </div>
         <div className="tf-card px-4 py-3">
           <p className="text-[11px] text-zinc-500">Open Balance ({stats.openCount})</p>
-          <p className="font-mono-num mt-0.5 text-lg font-bold text-[#b84323]">{formatMoney(stats.openSum, sym)}</p>
+          <p className="font-mono-num mt-0.5 text-lg font-bold text-[#d9480f]">{formatMoney(stats.openSum, sym)}</p>
         </div>
         <div className="tf-card px-4 py-3">
           <p className="text-[11px] text-zinc-500">Avg Paid Bill</p>
@@ -145,7 +145,7 @@ export default function BillingHistory() {
       <div className="tf-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-[#faf9f6] text-xs font-medium uppercase tracking-wide text-zinc-600">
+            <thead className="border-b border-zinc-200 bg-[#f5f4f0] text-xs font-medium uppercase tracking-wide text-zinc-600">
               <tr>
                 <th className="px-4 py-3">Invoice</th>
                 <th className="px-4 py-3">Date</th>
@@ -159,7 +159,7 @@ export default function BillingHistory() {
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {bills.map((b) => (
-                <tr key={b.id} className="transition hover:bg-[#faf9f6]">
+                <tr key={b.id} className="transition hover:bg-[#f5f4f0]">
                   <td className="font-mono-num whitespace-nowrap px-4 py-3 font-semibold text-zinc-900">{b.invoice_no}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-zinc-500">{formatDateTime(b.closed_at || b.opened_at)}</td>
                   <td className="px-4 py-3"><ChannelBadge channel={b.channel} /></td>
@@ -179,7 +179,7 @@ export default function BillingHistory() {
                         <button
                           onClick={() => openFullBill(b.id, 'qr')}
                           title="Generate Payment QR"
-                          className="rounded-md border border-[#eed3ca] bg-[#fbf3f0] p-1.5 text-[#b84323] hover:bg-[#f5dfd8]"
+                          className="rounded-md border border-[#ffd8c4] bg-[#fff4ee] p-1.5 text-[#d9480f] hover:bg-[#f5dfd8]"
                         >
                           <QrCode className="h-3.5 w-3.5" />
                         </button>
@@ -187,7 +187,7 @@ export default function BillingHistory() {
                       <button
                         onClick={() => openFullBill(b.id, 'receipt')}
                         title="Print Receipt"
-                        className="rounded-md border border-[#e4e1d9] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50"
+                        className="rounded-md border border-[#e5e3dc] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50"
                       >
                         <Printer className="h-3.5 w-3.5" />
                       </button>
@@ -225,7 +225,7 @@ export default function BillingHistory() {
           aria-label="Void or refund invoice"
           onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', error: '', busy: false })}
         >
-          <form onSubmit={submitVoid} onClick={(e) => e.stopPropagation()} className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-xl">
+          <form onSubmit={submitVoid} onClick={(e) => e.stopPropagation()} className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-semibold text-zinc-950">
               {voidModal.bill.status === 'paid' ? 'Refund' : 'Void'} {voidModal.bill.invoice_no}?
             </h3>

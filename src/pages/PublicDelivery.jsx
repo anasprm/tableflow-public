@@ -147,7 +147,7 @@ export default function PublicDelivery() {
 
   if (!data && !error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f6f5f1] text-sm text-zinc-500">
+      <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] text-sm text-zinc-500">
         Loading menu…
       </div>
     );
@@ -155,7 +155,7 @@ export default function PublicDelivery() {
 
   if (data?.restaurant && data.restaurant.plan !== 'pro') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f6f5f1] p-4">
+      <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-4">
         <div className="tf-card-elevated w-full max-w-md p-8 text-center">
           <h1 className="text-lg font-bold text-zinc-950">{data.restaurant.name}</h1>
           <p className="mt-2 text-sm text-zinc-500">
@@ -171,7 +171,7 @@ export default function PublicDelivery() {
 
   if (placedOrder) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f6f5f1] p-4">
+      <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-4">
         <div className="tf-card-elevated w-full max-w-md p-8 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
             <CheckCircle2 className="h-6 w-6" />
@@ -180,7 +180,7 @@ export default function PublicDelivery() {
           <p className="mt-1 text-sm text-zinc-500">
             Your {channel} order <span className="font-mono-num font-semibold text-zinc-900">{placedOrder.order.order_no}</span> has been sent to the kitchen.
           </p>
-          <div className="mt-5 space-y-2 rounded-lg border border-[#e4e1d9] bg-[#f6f5f1] p-4 text-xs">
+          <div className="mt-5 space-y-2 rounded-lg border border-[#e5e3dc] bg-[#faf9f7] p-4 text-xs">
             <div className="flex justify-between">
               <span className="text-zinc-500">Invoice</span>
               <span className="font-mono-num font-semibold text-zinc-900">{placedOrder.bill.invoice_no}</span>
@@ -228,18 +228,18 @@ export default function PublicDelivery() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#f6f5f1] pb-28 lg:pb-8">
+    <div className="min-h-screen bg-[#faf9f7] pb-28 lg:pb-8">
       {/* Storefront Header */}
-      <header className="sticky top-0 z-30 border-b border-[#e4e1d9] bg-white">
+      <header className="sticky top-0 z-30 border-b border-[#e5e3dc] bg-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#122019] text-xs font-bold text-white">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#171a1c] text-xs font-bold text-white">
                 {initials}
               </div>
               <div className="min-w-0">
-                <h1 className="truncate text-base font-bold leading-tight tracking-tight text-[#141715]">{restaurant?.name}</h1>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#525c56]">
+                <h1 className="truncate text-base font-bold leading-tight tracking-tight text-[#141618]">{restaurant?.name}</h1>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#5c646c]">
                   <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 shrink-0" /> {restaurant?.open_hours}</span>
                   {restaurant?.address && (
                     <span className="hidden items-center gap-1 sm:inline-flex"><MapPin className="h-3 w-3 shrink-0" /> {restaurant.address.split(',')[0]}</span>
@@ -251,7 +251,7 @@ export default function PublicDelivery() {
               to={`/menu/${slug}`}
               className="tf-btn-secondary inline-flex min-h-9 shrink-0 px-2.5 py-1.5 text-xs sm:hidden"
             >
-              <QrCode className="h-3.5 w-3.5 text-[#525c56]" /> Menu
+              <QrCode className="h-3.5 w-3.5 text-[#5c646c]" /> Menu
             </Link>
           </div>
 
@@ -260,9 +260,9 @@ export default function PublicDelivery() {
               to={`/menu/${slug}`}
               className="tf-btn-secondary hidden px-3 py-1.5 text-xs sm:inline-flex"
             >
-              <QrCode className="h-3.5 w-3.5 text-[#525c56]" /> Digital Menu
+              <QrCode className="h-3.5 w-3.5 text-[#5c646c]" /> Digital Menu
             </Link>
-            <div className="grid w-full grid-cols-2 rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5 sm:flex sm:w-auto">
+            <div className="grid w-full grid-cols-2 rounded-lg border border-[#e5e3dc] bg-[#efede8] p-0.5 sm:flex sm:w-auto">
               <button
                 onClick={() => setChannel('delivery')}
                 className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition sm:min-h-0 ${
@@ -320,8 +320,8 @@ export default function PublicDelivery() {
                   onClick={() => setDietFilter(val)}
                   className={`min-h-10 shrink-0 rounded-lg border px-3.5 py-2 text-xs font-medium transition sm:min-h-0 ${
                     dietFilter === val
-                      ? 'border-zinc-900 bg-[#122019] text-white'
-                      : 'border-[#e4e1d9] bg-white text-zinc-700 hover:bg-zinc-50'
+                      ? 'border-zinc-900 bg-[#171a1c] text-white'
+                      : 'border-[#e5e3dc] bg-white text-zinc-700 hover:bg-zinc-50'
                   }`}
                 >
                   {label}
@@ -331,12 +331,12 @@ export default function PublicDelivery() {
           </div>
 
           {/* Sticky Categories Bar */}
-          <div className="no-scrollbar sticky top-[106px] z-20 -mx-4 mb-4 flex gap-1.5 overflow-x-auto border-b border-[#e4e1d9] bg-[#f6f5f1] px-4 py-2.5 sm:static sm:mx-0 sm:mb-5 sm:bg-transparent sm:px-0 sm:pb-3 sm:pt-0">
+          <div className="no-scrollbar sticky top-[106px] z-20 -mx-4 mb-4 flex gap-1.5 overflow-x-auto border-b border-[#e5e3dc] bg-[#faf9f7] px-4 py-2.5 sm:static sm:mx-0 sm:mb-5 sm:bg-transparent sm:px-0 sm:pb-3 sm:pt-0">
             <button
               onClick={() => setActiveCat('all')}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 activeCat === 'all'
-                  ? 'bg-[#b84323] text-white'
+                  ? 'bg-[#d9480f] text-white'
                   : 'bg-transparent text-zinc-600 hover:bg-white hover:text-zinc-900'
               }`}
             >
@@ -350,7 +350,7 @@ export default function PublicDelivery() {
                   onClick={() => setActiveCat(c.id)}
                   className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     String(activeCat) === String(c.id)
-                      ? 'bg-[#b84323] text-white'
+                      ? 'bg-[#d9480f] text-white'
                       : 'bg-transparent text-zinc-600 hover:bg-white hover:text-zinc-900'
                   }`}
                 >
@@ -370,11 +370,11 @@ export default function PublicDelivery() {
                 return (
                   <article
                     key={it.id}
-                    className={`tf-card group flex flex-col overflow-hidden rounded-2xl border-[#ddd8cd] ${
+                    className={`tf-card group flex flex-col overflow-hidden rounded-2xl border-[#dfddd6] ${
                       it.is_available ? 'tf-card-interactive' : 'opacity-65'
                     }`}
                   >
-                    <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-[#e8e3d9]">
+                    <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-[#e9e7e1]">
                       {it.image_url ? (
                         <img
                           src={it.image_url}
@@ -391,32 +391,32 @@ export default function PublicDelivery() {
                         </div>
                       )}
                       {it.is_bestseller && it.is_available ? (
-                        <span className="absolute left-2.5 top-2.5 rounded-md bg-[#122019] px-2 py-0.5 text-xs font-semibold text-white">
+                        <span className="absolute left-2.5 top-2.5 rounded-md bg-[#171a1c] px-2 py-0.5 text-xs font-semibold text-white">
                           Popular
                         </span>
                       ) : null}
                       {!it.is_available && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-[#122019]/75 text-xs font-semibold uppercase tracking-wide text-white">
+                        <div className="absolute inset-0 flex items-center justify-center bg-[#171a1c]/75 text-xs font-semibold uppercase tracking-wide text-white">
                           Sold Out
                         </div>
                       )}
                     </div>
                     <div className="flex flex-1 flex-col p-4">
                       <div className="flex items-start justify-between gap-3">
-                        <h3 className="text-[15px] font-semibold leading-snug text-[#141715]">{it.name}</h3>
-                        <span className="font-mono-num shrink-0 text-[15px] font-bold text-[#141715]">
+                        <h3 className="text-[15px] font-semibold leading-snug text-[#141618]">{it.name}</h3>
+                        <span className="font-mono-num shrink-0 text-[15px] font-bold text-[#141618]">
                           {formatMoney(it.price, sym)}
                         </span>
                       </div>
-                      <p className="mt-1 line-clamp-2 flex-1 text-xs leading-relaxed text-[#525c56]">{it.description}</p>
-                      <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[#eeebe4] pt-3">
-                        <div className="flex items-center gap-2 text-xs text-[#525c56]">
+                      <p className="mt-1 line-clamp-2 flex-1 text-xs leading-relaxed text-[#5c646c]">{it.description}</p>
+                      <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[#eceae4] pt-3">
+                        <div className="flex items-center gap-2 text-xs text-[#5c646c]">
                           <DietaryDot dietary={it.dietary} />
                           <span>{it.prep_minutes} min</span>
                         </div>
                         {it.is_available &&
                           (inCart ? (
-                            <div className="flex items-center gap-1 rounded-lg bg-[#122019] px-1 py-0.5 text-white">
+                            <div className="flex items-center gap-1 rounded-lg bg-[#171a1c] px-1 py-0.5 text-white">
                               <button
                                 onClick={() => updateQty(it.id, -1)}
                                 aria-label={`Remove one ${it.name}`}
@@ -438,7 +438,7 @@ export default function PublicDelivery() {
                           ) : (
                             <button
                               onClick={() => addItem(it)}
-                              className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[#122019] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#b84323] sm:min-h-8 sm:px-3.5 sm:py-1"
+                              className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[#171a1c] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#d9480f] sm:min-h-8 sm:px-3.5 sm:py-1"
                             >
                               <Plus className="h-3.5 w-3.5" /> Add
                             </button>
@@ -470,13 +470,13 @@ export default function PublicDelivery() {
               cartSheetOpen ? 'tf-animate-sheet max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-b-none rounded-t-2xl safe-bottom lg:max-h-none lg:rounded-xl lg:pb-0' : ''
             }`}
           >
-            <div className="border-b border-[#e4e1d9] bg-[#faf9f6] px-5 py-3.5">
+            <div className="border-b border-[#e5e3dc] bg-[#f5f4f0] px-5 py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-zinc-900">
                   {channel === 'delivery' ? 'Delivery Order' : 'Pickup Order'}
                 </h2>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono-num rounded-md border border-[#e4e1d9] bg-white px-2 py-0.5 text-xs font-semibold text-zinc-700">
+                  <span className="font-mono-num rounded-md border border-[#e5e3dc] bg-white px-2 py-0.5 text-xs font-semibold text-zinc-700">
                     {itemCount} {itemCount === 1 ? 'item' : 'items'}
                   </span>
                   <button
@@ -501,7 +501,7 @@ export default function PublicDelivery() {
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-zinc-200">
                     <div
-                      className={`h-full rounded-full transition-all ${subtotal >= freeMin ? 'bg-emerald-600' : 'bg-[#b84323]'}`}
+                      className={`h-full rounded-full transition-all ${subtotal >= freeMin ? 'bg-emerald-600' : 'bg-[#d9480f]'}`}
                       style={{ width: `${freeProgress}%` }}
                     />
                   </div>
@@ -513,7 +513,7 @@ export default function PublicDelivery() {
               {/* Cart Items */}
               <div className="max-h-52 space-y-2 overflow-y-auto">
                 {cart.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-[#cfcac0] py-7 text-center text-xs text-zinc-400">
+                  <div className="rounded-lg border border-dashed border-[#d0cec6] py-7 text-center text-xs text-zinc-400">
                     Select dishes from the menu to start your order.
                   </div>
                 ) : (
@@ -523,7 +523,7 @@ export default function PublicDelivery() {
                         <p className="truncate font-medium text-zinc-900">{c.name}</p>
                         <p className="font-mono-num text-[11px] text-zinc-400">{formatMoney(c.price, sym)} each</p>
                       </div>
-                      <div className="flex items-center gap-1 rounded-md border border-[#e4e1d9] bg-[#f6f5f1] px-1 py-0.5">
+                      <div className="flex items-center gap-1 rounded-md border border-[#e5e3dc] bg-[#faf9f7] px-1 py-0.5">
                         <button type="button" onClick={() => updateQty(c.menuItemId, -1)} className="p-0.5 text-zinc-600 hover:text-zinc-950">
                           <Minus className="h-3 w-3" />
                         </button>
@@ -654,7 +654,7 @@ export default function PublicDelivery() {
           <button
             type="button"
             onClick={() => setCartSheetOpen(true)}
-            className="flex min-h-14 w-full items-center justify-between rounded-xl bg-[#b84323] px-5 py-3 text-white shadow-xl transition active:scale-[0.99] hover:bg-[#96341a]"
+            className="flex min-h-14 w-full items-center justify-between rounded-xl bg-[#d9480f] px-5 py-3 text-white shadow-xl transition active:scale-[0.99] hover:bg-[#b83c0c]"
           >
             <div className="flex items-center gap-3">
               <span className="font-mono-num flex h-8 w-8 items-center justify-center rounded-lg bg-white/20 text-sm font-bold">

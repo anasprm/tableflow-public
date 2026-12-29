@@ -66,17 +66,17 @@ export default function SetupWizard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f6f5f1] px-4 py-10">
+    <div className="min-h-screen bg-[#faf9f7] px-4 py-10">
       <div className="mx-auto max-w-2xl">
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#122019] text-xs font-bold text-white">TF</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#171a1c] text-xs font-bold text-white">TF</span>
             <div>
-              <h1 className="text-base font-bold tracking-tight text-[#141715]">TableFlow First-Run Setup</h1>
-              <p className="text-xs text-[#6e7671]">Offline SQLite primary storage + optional online QR URL</p>
+              <h1 className="text-base font-bold tracking-tight text-[#141618]">TableFlow First-Run Setup</h1>
+              <p className="text-xs text-[#636b73]">Offline SQLite primary storage + optional online QR URL</p>
             </div>
           </div>
-          <span className="font-mono-num rounded-md border border-[#e4e1d9] bg-white px-2.5 py-1 text-xs font-medium text-[#4a524d]">
+          <span className="font-mono-num rounded-md border border-[#e5e3dc] bg-white px-2.5 py-1 text-xs font-medium text-[#495057]">
             Step {step} of 3
           </span>
         </div>
@@ -90,10 +90,10 @@ export default function SetupWizard() {
               onClick={() => idx + 1 <= step && setStep(idx + 1)}
               className={`rounded-lg border px-3 py-2 text-left text-xs font-semibold transition ${
                 step === idx + 1
-                  ? 'border-[#122019] bg-[#122019] text-white'
+                  ? 'border-[#171a1c] bg-[#171a1c] text-white'
                   : step > idx + 1
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-[#e4e1d9] bg-white text-[#6e7671]'
+                    : 'border-[#e5e3dc] bg-white text-[#636b73]'
               }`}
             >
               {label}
@@ -110,7 +110,7 @@ export default function SetupWizard() {
 
           {step === 1 && (
             <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-[#141715]">Shop Details &amp; Owner Account</h2>
+              <h2 className="text-sm font-semibold text-[#141618]">Shop Details &amp; Owner Account</h2>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label className="tf-label">Restaurant / Shop Name *</label>
@@ -153,7 +153,7 @@ export default function SetupWizard() {
                   <input type="number" min={1} max={40} value={form.tableCount} onChange={(e) => setForm({ ...form, tableCount: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
                 </div>
               </div>
-              <div className="flex items-center justify-between border-t border-[#efede7] pt-4">
+              <div className="flex items-center justify-between border-t border-[#efede8] pt-4">
                 <button type="button" onClick={loadDemoInstead} disabled={submitting} className="tf-btn-secondary px-3 py-2 text-xs">
                   Load Sample Demo Instead
                 </button>
@@ -177,7 +177,7 @@ export default function SetupWizard() {
 
           {step === 2 && (
             <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-[#141715]">Select Shop Package</h2>
+              <h2 className="text-sm font-semibold text-[#141618]">Select Shop Package</h2>
               <div className="grid gap-3 md:grid-cols-3">
                 {PLANS.map((p) => {
                   const selected = form.plan === p.id;
@@ -187,16 +187,16 @@ export default function SetupWizard() {
                       type="button"
                       onClick={() => setForm({ ...form, plan: p.id })}
                       className={`flex flex-col rounded-xl border-2 p-4 text-left transition ${
-                        selected ? 'border-[#b84323] bg-[#fbf3f0]/50' : 'border-[#e4e1d9] bg-white hover:bg-[#faf9f6]'
+                        selected ? 'border-[#d9480f] bg-[#fff4ee]/50' : 'border-[#e5e3dc] bg-white hover:bg-[#f5f4f0]'
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold text-[#141715]">{p.name}</span>
-                        {selected && <Check className="h-4 w-4 text-[#b84323]" />}
+                        <span className="text-sm font-semibold text-[#141618]">{p.name}</span>
+                        {selected && <Check className="h-4 w-4 text-[#d9480f]" />}
                       </div>
-                      <p className="font-mono-num mt-1 text-base font-bold text-[#141715]">{p.priceLabel}/mo</p>
-                      <p className="mt-1 text-[11px] text-[#6e7671]">{p.shortDesc}</p>
-                      <ul className="mt-3 space-y-1 text-[11px] text-[#4a524d]">
+                      <p className="font-mono-num mt-1 text-base font-bold text-[#141618]">{p.priceLabel}/mo</p>
+                      <p className="mt-1 text-[11px] text-[#636b73]">{p.shortDesc}</p>
+                      <ul className="mt-3 space-y-1 text-[11px] text-[#495057]">
                         {p.highlights.map((h) => (
                           <li key={h} className="flex items-start gap-1.5">
                             <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#166534]" />
@@ -208,7 +208,7 @@ export default function SetupWizard() {
                   );
                 })}
               </div>
-              <div className="flex items-center justify-between border-t border-[#efede7] pt-4">
+              <div className="flex items-center justify-between border-t border-[#efede8] pt-4">
                 <button type="button" onClick={() => setStep(1)} className="tf-btn-secondary px-4 py-2 text-xs">Back</button>
                 <button type="button" onClick={() => setStep(3)} className="tf-btn-dark px-5 py-2 text-xs">
                   Next: Offline Storage &amp; QR <ArrowRight className="h-3.5 w-3.5" />
@@ -219,7 +219,7 @@ export default function SetupWizard() {
 
           {step === 3 && (
             <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-[#141715]">Offline Database &amp; Online QR Setup</h2>
+              <h2 className="text-sm font-semibold text-[#141618]">Offline Database &amp; Online QR Setup</h2>
 
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
                 <div className="flex items-center gap-2 font-semibold text-emerald-900">
@@ -229,17 +229,17 @@ export default function SetupWizard() {
                   All bills, invoices, orders, menu items, expenses, and backups stay on this computer. Billing and kitchen display work even with zero internet.
                 </p>
                 {storage?.dbPath && (
-                  <p className="font-mono-num mt-2 truncate rounded bg-white px-2.5 py-1.5 text-[11px] text-[#141715]">
+                  <p className="font-mono-num mt-2 truncate rounded bg-white px-2.5 py-1.5 text-[11px] text-[#141618]">
                     {storage.dbPath}
                   </p>
                 )}
               </div>
 
-              <div className="rounded-xl border border-[#e4e1d9] bg-[#faf9f6] p-4 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-[#141715]">
-                  <Globe className="h-4 w-4 text-[#b84323]" /> Public Online URL for Customer QR Scans (Optional)
+              <div className="rounded-xl border border-[#e5e3dc] bg-[#f5f4f0] p-4 text-xs">
+                <div className="flex items-center gap-2 font-semibold text-[#141618]">
+                  <Globe className="h-4 w-4 text-[#d9480f]" /> Public Online URL for Customer QR Scans (Optional)
                 </div>
-                <p className="mt-1 text-[#6e7671]">
+                <p className="mt-1 text-[#636b73]">
                   Only QR menu/order links need internet access. Enter your Cloudflare Tunnel or custom domain URL (e.g. <code>https://menu.yourshop.com</code>), or leave blank for local shop Wi-Fi testing and configure later in Settings.
                 </p>
                 <input
@@ -249,18 +249,18 @@ export default function SetupWizard() {
                   className="tf-input mt-2.5 px-3 py-2 text-sm"
                 />
                 {storage?.lanUrls?.length > 0 && (
-                  <p className="mt-2 text-[11px] text-[#6e7671]">
-                    Local LAN address for kitchen/waiter tablets: <span className="font-mono-num font-semibold text-[#141715]">{storage.lanUrls[0]}</span>
+                  <p className="mt-2 text-[11px] text-[#636b73]">
+                    Local LAN address for kitchen/waiter tablets: <span className="font-mono-num font-semibold text-[#141618]">{storage.lanUrls[0]}</span>
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 text-[11px] text-[#6e7671]">
+              <div className="flex items-center gap-2 text-[11px] text-[#636b73]">
                 <ShieldCheck className="h-4 w-4 text-[#166534]" />
                 Automatic local database backups are saved on every startup.
               </div>
 
-              <div className="flex items-center justify-between border-t border-[#efede7] pt-4">
+              <div className="flex items-center justify-between border-t border-[#efede8] pt-4">
                 <button type="button" onClick={() => setStep(2)} className="tf-btn-secondary px-4 py-2 text-xs">Back</button>
                 <button type="submit" disabled={submitting} className="tf-btn-primary px-6 py-2.5 text-sm disabled:opacity-60">
                   {submitting ? 'Setting up shop…' : 'Complete Setup & Open POS'}

@@ -138,7 +138,7 @@ export default function MenuManager() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-lg border border-[#e4e1d9] bg-[#efede7] p-0.5">
+        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-lg border border-[#e5e3dc] bg-[#efede8] p-0.5">
           <button onClick={() => setCatFilter('all')} className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium ${catFilter === 'all' ? 'bg-white text-zinc-950 shadow-xs' : 'text-zinc-500'}`}>
             All ({data.items.length})
           </button>
@@ -157,7 +157,7 @@ export default function MenuManager() {
       <div className="tf-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-[#faf9f6] text-xs font-medium uppercase tracking-wide text-zinc-600">
+            <thead className="border-b border-zinc-200 bg-[#f5f4f0] text-xs font-medium uppercase tracking-wide text-zinc-600">
               <tr>
                 <th className="px-4 py-3">Dish</th>
                 <th className="px-4 py-3">Category</th>
@@ -173,13 +173,13 @@ export default function MenuManager() {
                 const cat = data.categories.find((c) => c.id === it.category_id);
                 const margin = it.price > 0 ? Math.round(((it.price - (it.cost_price || 0)) / it.price) * 100) : 0;
                 return (
-                  <tr key={it.id} className="hover:bg-[#faf9f6]">
+                  <tr key={it.id} className="hover:bg-[#f5f4f0]">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         {it.image_url ? (
-                          <img src={it.image_url} alt={it.name} className="h-10 w-10 rounded-lg bg-[#efede7] object-cover" />
+                          <img src={it.image_url} alt={it.name} className="h-10 w-10 rounded-lg bg-[#efede8] object-cover" />
                         ) : (
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#e4e1d9] bg-[#f8f7f3] text-xs font-semibold text-zinc-500">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] text-xs font-semibold text-zinc-500">
                             {it.name.slice(0, 2).toUpperCase()}
                           </div>
                         )}
@@ -220,7 +220,7 @@ export default function MenuManager() {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex gap-1">
-                        <button onClick={() => openEdit(it)} className="rounded-md border border-[#e4e1d9] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50"><Edit3 className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => openEdit(it)} className="rounded-md border border-[#e5e3dc] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50"><Edit3 className="h-3.5 w-3.5" /></button>
                         <button onClick={() => deleteItem(it.id)} className="rounded-md border border-transparent p-1.5 text-zinc-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
                       </div>
                     </td>
@@ -305,10 +305,10 @@ export default function MenuManager() {
                 <input value={form.image_url} onChange={(e) => setForm({ ...form, image_url: e.target.value })} placeholder="https://…" className="tf-input px-3 py-2 text-sm" />
               </div>
               <label className="flex items-center gap-2 font-medium text-zinc-700">
-                <input type="checkbox" checked={form.is_bestseller} onChange={(e) => setForm({ ...form, is_bestseller: e.target.checked })} className="accent-[#b84323]" /> Popular Tag
+                <input type="checkbox" checked={form.is_bestseller} onChange={(e) => setForm({ ...form, is_bestseller: e.target.checked })} className="accent-[#d9480f]" /> Popular Tag
               </label>
               <label className="flex items-center gap-2 font-medium text-zinc-700">
-                <input type="checkbox" checked={form.is_spicy} onChange={(e) => setForm({ ...form, is_spicy: e.target.checked })} className="accent-[#b84323]" /> Spicy Tag
+                <input type="checkbox" checked={form.is_spicy} onChange={(e) => setForm({ ...form, is_spicy: e.target.checked })} className="accent-[#d9480f]" /> Spicy Tag
               </label>
 
               <div className="col-span-2 border-t border-zinc-100 pt-3">
@@ -317,7 +317,7 @@ export default function MenuManager() {
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, modifiers: [...(form.modifiers || []), { name: '', price: 0 }] })}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#e4e1d9] bg-[#faf9f6] px-2 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-100"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#e5e3dc] bg-[#f5f4f0] px-2 py-1 text-xs font-medium text-zinc-800 hover:bg-zinc-100"
                   >
                     <Plus className="h-3 w-3" /> Add Option
                   </button>

@@ -68,16 +68,16 @@ export default function FloorPlanCanvas({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      className="relative h-[520px] w-full overflow-auto rounded-xl border border-[#cfcac0] bg-[#faf9f6]"
+      className="relative h-[520px] w-full overflow-auto rounded-xl border border-[#d0cec6] bg-[#f5f4f0]"
       style={{
         backgroundImage: editMode
           ? 'radial-gradient(#c7c2b6 1px, transparent 1px)'
-          : 'radial-gradient(#e4e1d9 1px, transparent 1px)',
+          : 'radial-gradient(#e5e3dc 1px, transparent 1px)',
         backgroundSize: '20px 20px',
       }}
     >
       {editMode && (
-        <div className="pointer-events-none absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-[#eed3ca] bg-[#fbf3f0] px-2.5 py-1 text-xs font-medium text-[#96341a]">
+        <div className="pointer-events-none absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-[#ffd8c4] bg-[#fff4ee] px-2.5 py-1 text-xs font-medium text-[#b83c0c]">
           <Move className="h-3.5 w-3.5" /> Drag tables to arrange (saves on drop)
         </div>
       )}
@@ -87,7 +87,7 @@ export default function FloorPlanCanvas({
         const selected = t.id === selectedTableId;
         const statusStyle =
           t.status === 'billing'
-            ? 'border-[#b84323] bg-[#fbf3f0]'
+            ? 'border-[#d9480f] bg-[#fff4ee]'
             : t.status === 'occupied'
               ? 'border-amber-500 bg-amber-50'
               : t.status === 'reserved'
@@ -111,7 +111,7 @@ export default function FloorPlanCanvas({
             }}
             className={`absolute select-none rounded-xl border-2 p-2.5 shadow-sm transition-shadow ${statusStyle} ${
               editMode ? 'cursor-grab active:cursor-grabbing active:shadow-lg' : 'cursor-pointer hover:shadow-md'
-            } ${selected ? 'ring-2 ring-[#b84323] ring-offset-2' : ''}`}
+            } ${selected ? 'ring-2 ring-[#d9480f] ring-offset-2' : ''}`}
           >
             <div className="flex items-center justify-between gap-1">
               <span className="font-mono-num text-sm font-bold text-zinc-950">{t.code}</span>
@@ -122,7 +122,7 @@ export default function FloorPlanCanvas({
             <p className="mt-0.5 truncate text-xs text-zinc-700">{t.name}</p>
             <div className="mt-1.5 flex items-center justify-between text-xs font-semibold">
               {t.activeBill ? (
-                <span className="font-mono-num text-[#b84323]">{formatMoney(t.activeBill.total_amount, currencySymbol)}</span>
+                <span className="font-mono-num text-[#d9480f]">{formatMoney(t.activeBill.total_amount, currencySymbol)}</span>
               ) : (
                 <span className="inline-flex items-center gap-0.5 text-emerald-700">
                   <Check className="h-3 w-3" /> Free

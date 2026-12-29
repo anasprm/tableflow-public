@@ -75,7 +75,7 @@ export default function PublicPay() {
 
   if (error && !bill) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f6f3] p-6 text-center">
+      <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-6 text-center">
         <div>
           <p className="font-semibold text-zinc-900">Bill not found</p>
           <p className="mt-1 text-sm text-zinc-500">{error}</p>
@@ -84,20 +84,20 @@ export default function PublicPay() {
     );
   }
   if (!bill) {
-    return <div className="flex min-h-screen items-center justify-center bg-[#f7f6f3] text-sm text-zinc-500">Loading bill…</div>;
+    return <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] text-sm text-zinc-500">Loading bill…</div>;
   }
 
   const initials = (restaurant?.name || 'TF').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#f7f6f3] px-4 py-10">
+    <div className="min-h-screen bg-[#faf9f7] px-4 py-10">
       <div className="tf-card-elevated mx-auto max-w-md overflow-hidden">
-        <div className="bg-[#122019] px-6 py-5 text-center text-white">
-          <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-[#b84323] text-xs font-bold">
+        <div className="bg-[#171a1c] px-6 py-5 text-center text-white">
+          <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold">
             {initials}
           </div>
           <h1 className="mt-2.5 text-lg font-bold tracking-tight">{restaurant?.name}</h1>
-          <p className="font-mono-num mt-0.5 text-xs text-[#b3c3ba]">
+          <p className="font-mono-num mt-0.5 text-xs text-[#c7cdd2]">
             {bill.invoice_no} {bill.table?.code ? `· Table ${bill.table.code}` : ''}
           </p>
         </div>
@@ -143,7 +143,7 @@ export default function PublicPay() {
                   <div className="flex justify-between text-zinc-500"><span>Delivery</span><span className="font-mono-num">{formatMoney(bill.delivery_fee, sym)}</span></div>
                 )}
                 {tip > 0 && (
-                  <div className="flex justify-between text-[#b8321b]"><span>Tip</span><span className="font-mono-num">+{formatMoney(tip, sym)}</span></div>
+                  <div className="flex justify-between text-[#d9480f]"><span>Tip</span><span className="font-mono-num">+{formatMoney(tip, sym)}</span></div>
                 )}
                 <div className="flex justify-between border-t border-zinc-200 pt-2.5 text-base font-bold text-zinc-950">
                   <span>Total Due</span><span className="font-mono-num">{formatMoney(finalDue, sym)}</span>
@@ -158,7 +158,7 @@ export default function PublicPay() {
                       key={amt}
                       onClick={() => setTip(amt)}
                       className={`font-mono-num rounded-lg border py-1.5 text-xs font-semibold transition ${
-                        tip === amt ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-[#e5e2dc] bg-white text-zinc-700 hover:bg-zinc-50'
+                        tip === amt ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-[#e5e3dc] bg-white text-zinc-700 hover:bg-zinc-50'
                       }`}
                     >
                       {amt === 0 ? 'None' : `+${sym}${amt}`}
@@ -168,12 +168,12 @@ export default function PublicPay() {
               </div>
 
               {upiUri && qrUrl && (
-                <div className="mt-5 rounded-xl border border-[#e5e2dc] bg-[#f7f6f3] p-4 text-center">
+                <div className="mt-5 rounded-xl border border-[#e5e3dc] bg-[#faf9f7] p-4 text-center">
                   <img src={qrUrl} alt="UPI QR" className="mx-auto h-44 w-44 rounded-lg bg-white p-1.5" />
                   <p className="mt-2 font-mono-num text-[11px] text-zinc-500">{restaurant.upi_id}</p>
                   <a
                     href={upiUri}
-                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#f4cfc8] bg-[#fdf3f1] px-3 py-1.5 text-xs font-semibold text-[#b8321b] hover:bg-[#fae6e2]"
+                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#f4cfc8] bg-[#fdf3f1] px-3 py-1.5 text-xs font-semibold text-[#d9480f] hover:bg-[#fae6e2]"
                   >
                     <Smartphone className="h-3.5 w-3.5" /> Open UPI App <ExternalLink className="h-3 w-3" />
                   </a>
