@@ -1,4 +1,4 @@
-import { db, initSchema, recalculateBill, round2 } from './db.js';
+import { db, initSchema, generateQrToken, recalculateBill, round2 } from './db.js';
 import { hashPassword } from './auth.js';
 
 function pad(n) {
@@ -85,11 +85,11 @@ export function seedIfEmpty() {
   ];
   const tableIds = {};
   const insertTable = db.prepare(`
-    INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity, status)
-    VALUES (?, ?, ?, ?, ?, 'available')
+    INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity, status, qr_token)
+    VALUES (?, ?, ?, ?, ?, 'available', ?)
   `);
   for (const [code, name, zone, cap] of tableData) {
-    const res = insertTable.run(rid, code, name, zone, cap);
+    const res = insertTable.run(rid, code, name, zone, cap, generateQrToken());
     tableIds[code] = Number(res.lastInsertRowid);
   }
 

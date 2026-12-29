@@ -11,7 +11,7 @@ process.env.BACKUP_DIR = path.join(tmpDir, 'backups');
 process.env.JWT_SECRET = 'test-secret-key-for-automated-tests-only-123456';
 process.env.ALLOW_PLAN_SWITCH = '0';
 
-const { db, initSchema, recalculateBill, generateInvoiceNo, generateOrderNo } = await import('../server/db.js');
+const { db, initSchema, recalculateBill, generateInvoiceNo, generateOrderNo, currentFinancialYear, logAudit, generateQrToken } = await import('../server/db.js');
 const { hashPin, verifyPin, verifyLicenceKey } = await import('../server/auth.js');
 const { hasPlanFeature } = await import('../server/plans.js');
 const { seedIfEmpty } = await import('../server/seed.js');
@@ -93,6 +93,51 @@ test('plan feature matrix enforces starter/growth/pro boundaries', () => {
 
 test('licence key verification rejects invalid keys', () => {
   assert.equal(verifyLicenceKey(1, 'pro', 'TF-PRO-0000-0000-0000'), false);
+});
+
+test('financial year invoice numbering uses April-March FY format', () => {
+  const fyNov = currentFinancialYear(new Date('2026-11-10T10:00:00Z'));
+  const fyFeb = currentFinancialYear(new Date('2027-02-10T10:00:00Z'));
+  assert.equal(fyNov, '2627');
+  assert.equal(fyFeb, '2627');
+  const fyApr = currentFinancialYear(new Date('2027-04-01T10:00:00Z'));
+  assert.equal(fyApr, '2728');
+});
+
+test('round_off rounds bill total to nearest rupee and stores exact diff', () => {
+  const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();
+  db.prepare('UPDATE restaurants SET tax_rate = 5, round_off_enabled = 1 WHERE id = ?').run(r.id);
+  const bRes = db.prepare("INSERT INTO bills (restaurant_id, invoice_no, channel, status) VALUES (?, 'INV-RND-0001', 'dine_in', 'open')").run(r.id);
+  const billId = Number(bRes.lastInsertRowid);
+  const item = db.prepare('SELECT id, name FROM menu_items LIMIT 1').get();
+  // 333 + 5% (16.65) = 349.65 -> rounds to 350 (+0.35 round_off)
+  db.prepare("INSERT INTO order_items (order_id, bill_id, restaurant_id, menu_item_id, name, unit_price, quantity, item_status) VALUES (1, ?, ?, ?, ?, 333, 1, 'preparing')").run(billId, r.id, item.id, item.name);
+  const b = recalculateBill(billId);
+  assert.equal(b.tax_amount, 16.65);
+  assert.equal(b.total_amount, 350);
+  assert.equal(b.round_off, 0.35);
+});
+
+test('atomic stock decrement prevents selling the last portion twice', () => {
+  const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();
+  const cat = db.prepare('SELECT id FROM menu_categories LIMIT 1').get();
+  const itemRes = db.prepare("INSERT INTO menu_items (restaurant_id, category_id, name, price, stock_count, is_available) VALUES (?, ?, 'Last Portion Test', 199, 1, 1)").run(r.id, cat.id);
+  const itemId = Number(itemRes.lastInsertRowid);
+  const first = db.prepare('UPDATE menu_items SET stock_count = stock_count - 1 WHERE id = ? AND stock_count >= 1').run(itemId);
+  const second = db.prepare('UPDATE menu_items SET stock_count = stock_count - 1 WHERE id = ? AND stock_count >= 1').run(itemId);
+  assert.equal(first.changes, 1);
+  assert.equal(second.changes, 0);
+});
+
+test('dining tables have unique qr_token and audit log persists entries', () => {
+  const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();
+  const t = db.prepare('SELECT qr_token FROM dining_tables LIMIT 1').get();
+  assert.ok(t.qr_token && t.qr_token.length >= 16);
+  const t2 = generateQrToken();
+  assert.notEqual(t.qr_token, t2);
+  logAudit(r.id, { actorName: 'Owner', actorRole: 'owner', action: 'test_event', entity: 'system', details: { ok: true } });
+  const row = db.prepare("SELECT * FROM audit_logs WHERE restaurant_id = ? AND action = 'test_event'").get(r.id);
+  assert.ok(row);
 });
 
 test.after(() => {

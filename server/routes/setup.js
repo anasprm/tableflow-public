@@ -1,5 +1,5 @@
 import express from 'express';
-import { db } from '../db.js';
+import { db, generateQrToken } from '../db.js';
 import { hashPassword, hashPin, signToken, sanitizeUser } from '../auth.js';
 import { getStorageInfo } from '../sync.js';
 import { seedIfEmpty } from '../seed.js';
@@ -84,10 +84,10 @@ router.post('/initialize', (req, res) => {
 
   // Create initial tables
   const tablesToCreate = Math.max(1, Math.min(40, Math.floor(Number(tableCount) || 6)));
-  const insertTable = db.prepare('INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity) VALUES (?, ?, ?, ?, ?)');
+  const insertTable = db.prepare('INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity, qr_token) VALUES (?, ?, ?, ?, ?, ?)');
   for (let i = 1; i <= tablesToCreate; i++) {
     const code = `T-${String(i).padStart(2, '0')}`;
-    insertTable.run(rid, code, `Table ${i}`, i <= Math.ceil(tablesToCreate * 0.7) ? 'Main Hall' : 'Outdoor', i <= 2 ? 2 : 4);
+    insertTable.run(rid, code, `Table ${i}`, i <= Math.ceil(tablesToCreate * 0.7) ? 'Main Hall' : 'Outdoor', i <= 2 ? 2 : 4, generateQrToken());
   }
 
   // Clean starter categories so the shop can immediately add dishes
