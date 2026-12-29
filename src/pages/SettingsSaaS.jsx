@@ -6,8 +6,9 @@ import { PLANS, planHasFeature } from '../lib/plans.js';
 import { setPublicQrBaseUrl } from '../lib/qr.js';
 
 export default function SettingsSaaS() {
-  const { updateRestaurant } = useAuth();
+  const { restaurant, updateRestaurant } = useAuth();
   const [form, setForm] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const [staff, setStaff] = useState([]);
   const [savedMsg, setSavedMsg] = useState('');
   const [storage, setStorage] = useState(null);
@@ -70,15 +71,22 @@ export default function SettingsSaaS() {
   };
 
   const load = async () => {
-    const [res, st] = await Promise.all([apiFetch('/api/admin/settings'), apiFetch('/api/admin/storage')]);
-    setForm(res.restaurant);
-    setStaff(res.staff || []);
-    setStorage(st);
-    setPublicQrBaseUrl(res.restaurant?.public_qr_url || '');
+    setLoadError('');
+    try {
+      const [res, st] = await Promise.all([apiFetch('/api/admin/settings'), apiFetch('/api/admin/storage')]);
+      setForm(res.restaurant);
+      setPlanForm((pf) => ({ ...pf, plan: res.restaurant?.plan || 'starter' }));
+      setStaff(res.staff || []);
+      setStorage(st);
+      setPublicQrBaseUrl(res.restaurant?.public_qr_url || '');
+    } catch (err) {
+      setLoadError(err.message || 'Unable to load settings.');
+    }
   };
 
   useEffect(() => {
     load();
+    loadPrinters();
   }, []);
 
   const saveSettings = async (e) => {
@@ -124,11 +132,14 @@ export default function SettingsSaaS() {
 
   const flushSync = async () => {
     setSyncing(true);
+    setSettingsError('');
     try {
       const result = await apiFetch('/api/admin/sync/flush', { method: 'POST' });
       setSavedMsg(`QR sync complete (${result.synced} item${result.synced === 1 ? '' : 's'} synced, mode: ${result.mode}).`);
       setTimeout(() => setSavedMsg(''), 3500);
       load();
+    } catch (err) {
+      setSettingsError(err.message);
     } finally {
       setSyncing(false);
     }
@@ -136,9 +147,16 @@ export default function SettingsSaaS() {
 
   const addStaff = async (e) => {
     e.preventDefault();
-    await apiFetch('/api/admin/staff', { method: 'POST', body: newStaff });
-    setNewStaff({ name: '', email: '', role: 'waiter', pin: '1234' });
-    load();
+    setSettingsError('');
+    try {
+      await apiFetch('/api/admin/staff', { method: 'POST', body: newStaff });
+      setNewStaff({ name: '', email: '', role: 'waiter', pin: '1234' });
+      setSavedMsg('Staff member added.');
+      setTimeout(() => setSavedMsg(''), 3000);
+      load();
+    } catch (err) {
+      setSettingsError(err.message);
+    }
   };
 
   const removeStaff = async (id) => {
@@ -146,10 +164,20 @@ export default function SettingsSaaS() {
       await apiFetch(`/api/admin/staff/${id}`, { method: 'DELETE' });
       load();
     } catch (err) {
-      alert(err.message);
+      setSettingsError(err.message);
     }
   };
 
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-2xl p-6">
+        <div className="tf-card border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">
+          <p className="font-semibold">Settings unavailable</p>
+          <p className="mt-1 text-xs">{loadError}</p>
+        </div>
+      </div>
+    );
+  }
   if (!form) return <div className="p-8 text-sm text-zinc-500">Loading settings…</div>;
 
   return (
@@ -255,7 +283,7 @@ export default function SettingsSaaS() {
       <div className="tf-card p-5">
         <div className="mb-3">
           <h2 className="text-sm font-semibold text-zinc-900">Package &amp; Licence</h2>
-          <p className="text-xs text-zinc-600">Upgrades require a verified TableFlow licence key for your shop ID #{restaurant?.id}.</p>
+          <p className="text-xs text-zinc-600">Upgrades require a verified TableFlow licence key for your shop ID #{form?.id || restaurant?.id}.</p>
         </div>
         <div className="grid gap-3 md:grid-cols-3">
           {PLANS.map((p) => {
