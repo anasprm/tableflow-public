@@ -8,6 +8,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
   const [dataUrl, setDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [splitCount, setSplitCount] = useState(1);
+  const [utrRef, setUtrRef] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -34,7 +35,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
 
   const targetValue =
     mode === 'menu'
-      ? buildMenuUrl(restaurant?.slug || '', table?.code || null)
+      ? buildMenuUrl(restaurant?.slug || '', table?.code || null, table?.qr_token || null)
       : qrTab === 'upi' && upiString
         ? upiString
         : buildPayUrl(bill?.id);
@@ -210,12 +211,27 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
           </div>
 
           {mode === 'payment' && onMarkPaid && bill && bill.status !== 'paid' && (
-            <button
-              onClick={() => onMarkPaid(amountToCharge, qrTab === 'upi' ? 'upi_qr' : 'online')}
-              className="mt-3 w-full rounded-lg bg-[#166534] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#14532d]"
-            >
-              Mark Paid ({formatMoney(amountToCharge, restaurant?.currency_symbol)})
-            </button>
+            <div className="mt-3 space-y-2">
+              {qrTab === 'upi' && (
+                <>
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                    <strong>Awaiting confirmation:</strong> Verify payment in your UPI / bank app before confirming receipt.
+                  </p>
+                  <input
+                    value={utrRef}
+                    onChange={(e) => setUtrRef(e.target.value)}
+                    placeholder="UTR / transaction ref (optional)"
+                    className="tf-input font-mono-num px-3 py-1.5 text-xs"
+                  />
+                </>
+              )}
+              <button
+                onClick={() => onMarkPaid(amountToCharge, qrTab === 'upi' ? 'upi_qr' : 'online', utrRef.trim())}
+                className="w-full rounded-lg bg-[#166534] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#14532d]"
+              >
+                Confirm {formatMoney(amountToCharge, restaurant?.currency_symbol)} received ({qrTab === 'upi' ? 'UPI' : 'Online'})
+              </button>
+            </div>
           )}
         </div>
       </div>

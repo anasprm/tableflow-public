@@ -36,6 +36,9 @@ export default function TablesPOS() {
   const [posOpen, setPosOpen] = useState(false);
   const [posCat, setPosCat] = useState('all');
   const [posCart, setPosCart] = useState([]);
+  const [sending, setSending] = useState(false);
+  const [cashModal, setCashModal] = useState({ open: false, received: '' });
+  const [tableOpModal, setTableOpModal] = useState({ open: false, mode: 'move', targetId: '' });
   const [qrModal, setQrModal] = useState({ open: false, mode: 'payment', table: null, bill: null });
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [addTableOpen, setAddTableOpen] = useState(false);
@@ -85,20 +88,58 @@ export default function TablesPOS() {
   };
 
   const sendPosOrder = async () => {
-    if (!selectedTable || posCart.length === 0) return;
-    await apiFetch('/api/admin/orders', {
-      method: 'POST',
-      body: {
-        tableId: selectedTable.id,
-        channel: 'dine_in',
-        items: posCart.map((c) => ({ menuItemId: c.menuItemId, quantity: c.quantity })),
-        customerName: activeBill?.customer_name || `Table ${selectedTable.code} Guest`,
-      },
+    if (!selectedTable || posCart.length === 0 || sending) return;
+    setSending(true);
+    try {
+      const clientRequestId = `${selectedTable.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      await apiFetch('/api/admin/orders', {
+        method: 'POST',
+        body: {
+          tableId: selectedTable.id,
+          channel: 'dine_in',
+          clientRequestId,
+          items: posCart.map((c) => ({ menuItemId: c.menuItemId, quantity: c.quantity })),
+          customerName: activeBill?.customer_name || `Table ${selectedTable.code} Guest`,
+        },
+      });
+      setPosCart([]);
+      setPosOpen(false);
+      await loadData();
+      toast(`Order sent to kitchen & added to Table ${selectedTable.code}`);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const toggleServiceCharge = async () => {
+    if (!activeBill) return;
+    const next = activeBill.apply_service_charge ? 0 : 1;
+    await apiFetch(`/api/admin/bills/${activeBill.id}`, {
+      method: 'PATCH',
+      body: { apply_service_charge: next },
     });
-    setPosCart([]);
-    setPosOpen(false);
-    await loadData();
-    toast(`Order sent to kitchen & added to Table ${selectedTable.code}`);
+    loadData();
+    toast(next ? 'Service charge added (guest consent)' : 'Service charge removed');
+  };
+
+  const runTableOp = async (e) => {
+    e.preventDefault();
+    if (!selectedTable || !tableOpModal.targetId) return;
+    try {
+      const endpoint = tableOpModal.mode === 'merge' ? 'merge' : 'move';
+      await apiFetch(`/api/admin/tables/${selectedTable.id}/${endpoint}`, {
+        method: 'POST',
+        body: { targetTableId: Number(tableOpModal.targetId) },
+      });
+      setTableOpModal({ open: false, mode: 'move', targetId: '' });
+      setSelectedTableId(Number(tableOpModal.targetId));
+      loadData();
+      toast(tableOpModal.mode === 'merge' ? 'Tables merged' : 'Table moved');
+    } catch (err) {
+      toast(err.message);
+    }
   };
 
   const applyDiscount = async () => {
@@ -137,10 +178,11 @@ export default function TablesPOS() {
     toast('Item voided');
   };
 
-  const settleBill = async (amount, method) => {
+  const settleBill = async (amount, method, utrRef = '') => {
     if (!activeBill) return;
-    await apiFetch(`/api/admin/bills/${activeBill.id}/pay`, { method: 'POST', body: { amount, method } });
+    await apiFetch(`/api/admin/bills/${activeBill.id}/pay`, { method: 'POST', body: { amount, method, utrRef } });
     setQrModal({ open: false, mode: 'payment', table: null, bill: null });
+    setCashModal({ open: false, received: '' });
     await loadData();
     toast(`Payment recorded (${method.toUpperCase()})`);
   };
@@ -350,16 +392,32 @@ export default function TablesPOS() {
                   </div>
 
                   <div className="mt-4 space-y-1 border-t border-dashed border-zinc-200 pt-3 text-xs">
-                    <div className="flex justify-between text-zinc-500"><span>Subtotal</span><span className="font-mono-num">{formatMoney(activeBill.subtotal, sym)}</span></div>
+                    <div className="flex justify-between text-zinc-600"><span>Subtotal</span><span className="font-mono-num">{formatMoney(activeBill.subtotal, sym)}</span></div>
                     {Number(activeBill.discount_amount) > 0 && (
                       <div className="flex justify-between text-emerald-700"><span>Discount</span><span className="font-mono-num">-{formatMoney(activeBill.discount_amount, sym)}</span></div>
                     )}
-                    <div className="flex justify-between text-zinc-500"><span>{restaurant?.tax_label} ({restaurant?.tax_rate}%)</span><span className="font-mono-num">{formatMoney(activeBill.tax_amount, sym)}</span></div>
-                    {Number(activeBill.service_charge) > 0 && (
-                      <div className="flex justify-between text-zinc-500"><span>Service</span><span className="font-mono-num">{formatMoney(activeBill.service_charge, sym)}</span></div>
+                    {restaurant?.split_tax ? (
+                      <>
+                        <div className="flex justify-between text-zinc-600"><span>CGST ({Number(restaurant.tax_rate || 0) / 2}%)</span><span className="font-mono-num">{formatMoney(Number(activeBill.tax_amount) / 2, sym)}</span></div>
+                        <div className="flex justify-between text-zinc-600"><span>SGST ({Number(restaurant.tax_rate || 0) / 2}%)</span><span className="font-mono-num">{formatMoney(Number(activeBill.tax_amount) / 2, sym)}</span></div>
+                      </>
+                    ) : (
+                      <div className="flex justify-between text-zinc-600"><span>{restaurant?.tax_label} ({restaurant?.tax_rate}%)</span><span className="font-mono-num">{formatMoney(activeBill.tax_amount, sym)}</span></div>
+                    )}
+                    {Number(restaurant?.service_charge_rate || 0) > 0 && (
+                      <label className="flex cursor-pointer items-center justify-between text-zinc-600">
+                        <span className="flex items-center gap-1.5">
+                          <input type="checkbox" checked={!!activeBill.apply_service_charge} onChange={toggleServiceCharge} className="accent-[#b84323]" />
+                          Service charge ({restaurant.service_charge_rate}%, opt-in)
+                        </span>
+                        <span className="font-mono-num">{formatMoney(activeBill.service_charge || 0, sym)}</span>
+                      </label>
                     )}
                     {Number(activeBill.tip_amount) > 0 && (
-                      <div className="flex justify-between text-zinc-500"><span>Tip</span><span className="font-mono-num">{formatMoney(activeBill.tip_amount, sym)}</span></div>
+                      <div className="flex justify-between text-zinc-600"><span>Tip</span><span className="font-mono-num">{formatMoney(activeBill.tip_amount, sym)}</span></div>
+                    )}
+                    {Math.abs(Number(activeBill.round_off || 0)) > 0.001 && (
+                      <div className="flex justify-between text-zinc-500"><span>Round-off</span><span className="font-mono-num">{Number(activeBill.round_off) >= 0 ? '+' : ''}{formatMoney(activeBill.round_off, sym)}</span></div>
                     )}
                     <div className="flex justify-between border-t border-zinc-200 pt-2 text-base font-bold text-zinc-950">
                       <span>Balance Due</span>
@@ -375,17 +433,25 @@ export default function TablesPOS() {
                   </button>
 
                   <div className="mt-2.5 grid grid-cols-4 gap-1.5">
-                    <button onClick={() => settleBill(activeBill.balance_due, 'cash')} className="tf-btn-secondary flex-col gap-0.5 py-2 text-[10px]">
+                    <button onClick={() => setCashModal({ open: true, received: String(activeBill.balance_due) })} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
                       <Banknote className="h-3.5 w-3.5" /> Cash
                     </button>
-                    <button onClick={() => settleBill(activeBill.balance_due, 'card')} className="tf-btn-secondary flex-col gap-0.5 py-2 text-[10px]">
+                    <button onClick={() => settleBill(activeBill.balance_due, 'card')} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
                       <CreditCard className="h-3.5 w-3.5" /> Card
                     </button>
-                    <button onClick={() => settleBill(activeBill.balance_due, 'upi_qr')} className="tf-btn-secondary flex-col gap-0.5 py-2 text-[10px]">
+                    <button onClick={() => settleBill(activeBill.balance_due, 'upi_qr')} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
                       <Smartphone className="h-3.5 w-3.5" /> UPI
                     </button>
-                    <button onClick={() => setReceiptOpen(true)} className="tf-btn-secondary flex-col gap-0.5 py-2 text-[10px]">
+                    <button onClick={() => setReceiptOpen(true)} className="tf-btn-secondary flex-col gap-0.5 py-2 text-xs">
                       <Printer className="h-3.5 w-3.5" /> Receipt
+                    </button>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    <button onClick={() => setTableOpModal({ open: true, mode: 'move', targetId: '' })} className="tf-btn-secondary py-1.5 text-xs">
+                      Move Table
+                    </button>
+                    <button onClick={() => setTableOpModal({ open: true, mode: 'merge', targetId: '' })} className="tf-btn-secondary py-1.5 text-xs">
+                      Merge Table
                     </button>
                   </div>
                 </>
@@ -453,8 +519,8 @@ export default function TablesPOS() {
                     <span>Total</span>
                     <span className="font-mono-num">{formatMoney(posCart.reduce((s, c) => s + c.price * c.quantity, 0), sym)}</span>
                   </div>
-                  <button onClick={sendPosOrder} disabled={posCart.length === 0} className="tf-btn-primary w-full py-2.5 text-xs disabled:opacity-45">
-                    Send to Kitchen &amp; Bill
+                  <button onClick={sendPosOrder} disabled={posCart.length === 0 || sending} className="tf-btn-primary w-full py-2.5 text-xs disabled:opacity-45">
+                    {sending ? 'Sending…' : 'Send to Kitchen & Bill'}
                   </button>
                 </div>
               </div>
@@ -475,6 +541,91 @@ export default function TablesPOS() {
               <input type="number" min={1} max={20} placeholder="Capacity" value={newTable.capacity} onChange={(e) => setNewTable({ ...newTable, capacity: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
             </div>
             <button type="submit" className="tf-btn-dark mt-4 w-full py-2 text-xs">Create Table</button>
+          </form>
+        </div>
+      )}
+
+      {/* Cash Tender Modal */}
+      {cashModal.open && activeBill && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Cash payment" onClick={() => setCashModal({ open: false, received: '' })}>
+          <div className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-semibold text-zinc-950">Cash Payment · {activeBill.invoice_no}</h3>
+            <p className="mt-1 text-xs text-zinc-600">Due: <strong className="font-mono-num">{formatMoney(activeBill.balance_due, sym)}</strong></p>
+            <label className="tf-label mt-3">Cash received ({sym})</label>
+            <input
+              type="number"
+              autoFocus
+              value={cashModal.received}
+              onChange={(e) => setCashModal((c) => ({ ...c, received: e.target.value }))}
+              className="tf-input font-mono-num px-3 py-2 text-base font-semibold"
+            />
+            <div className="mt-2 grid grid-cols-4 gap-1.5">
+              {[activeBill.balance_due, 100, 500, 2000].map((amt, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setCashModal((c) => ({ ...c, received: String(amt) }))}
+                  className="tf-btn-secondary py-1.5 text-xs"
+                >
+                  {i === 0 ? 'Exact' : `${sym}${amt}`}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+              Change to return:{' '}
+              <strong className="font-mono-num">
+                {formatMoney(Math.max(0, Number(cashModal.received || 0) - Number(activeBill.balance_due)), sym)}
+              </strong>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setCashModal({ open: false, received: '' })} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+              <button
+                type="button"
+                disabled={Number(cashModal.received || 0) < Number(activeBill.balance_due)}
+                onClick={() => settleBill(activeBill.balance_due, 'cash')}
+                className="flex-1 rounded-lg bg-[#166534] py-2 text-xs font-semibold text-white hover:bg-[#14532d] disabled:opacity-45"
+              >
+                Confirm Cash
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Move / Merge Table Modal */}
+      {tableOpModal.open && selectedTable && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Move or merge table" onClick={() => setTableOpModal({ open: false, mode: 'move', targetId: '' })}>
+          <form onSubmit={runTableOp} className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-semibold text-zinc-950">
+              {tableOpModal.mode === 'merge' ? `Merge ${selectedTable.code} into…` : `Move ${selectedTable.code} to…`}
+            </h3>
+            <p className="mt-1 text-xs text-zinc-600">
+              {tableOpModal.mode === 'merge'
+                ? 'Orders and payments will move to the target table bill.'
+                : 'Active bill and orders will transfer to an open table.'}
+            </p>
+            <select
+              required
+              value={tableOpModal.targetId}
+              onChange={(e) => setTableOpModal((m) => ({ ...m, targetId: e.target.value }))}
+              className="tf-input mt-3 px-3 py-2 text-sm"
+            >
+              <option value="">Select target table</option>
+              {tables
+                .filter((t) =>
+                  t.id !== selectedTable.id &&
+                  (tableOpModal.mode === 'merge' ? Boolean(t.activeBill) : !t.activeBill)
+                )
+                .map((t) => (
+                  <option key={t.id} value={t.id}>{t.code} · {t.name} ({t.zone})</option>
+                ))}
+            </select>
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setTableOpModal({ open: false, mode: 'move', targetId: '' })} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+              <button type="submit" className="tf-btn-primary flex-1 py-2 text-xs">
+                {tableOpModal.mode === 'merge' ? 'Merge Bills' : 'Move Table'}
+              </button>
+            </div>
           </form>
         </div>
       )}
