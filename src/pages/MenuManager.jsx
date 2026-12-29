@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Edit3, X, ExternalLink } from 'lucide-react';
-import { apiFetch } from '../lib/api.js';
+import { Plus, Trash2, Edit3, X, ExternalLink, Download } from 'lucide-react';
+import { apiFetch, getToken } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney } from '../lib/format.js';
 import { DietaryDot } from '../components/Badges.jsx';
@@ -17,10 +17,12 @@ export default function MenuManager() {
   const [editing, setEditing] = useState(null);
   const [newCatName, setNewCatName] = useState('');
   const [form, setForm] = useState({
-    category_id: '', name: '', description: '', price: '', cost_price: '',
+    category_id: '', name: '', name_ml: '', short_code: '', station: 'main', allergens: '',
+    description: '', price: '', cost_price: '',
     dietary: 'veg', is_spicy: false, is_bestseller: false, prep_minutes: 12, stock_count: '', image_url: '',
     modifiers: [],
   });
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
     const res = await apiFetch('/api/admin/menu');
@@ -34,7 +36,8 @@ export default function MenuManager() {
   const openNew = () => {
     setEditing(null);
     setForm({
-      category_id: data.categories[0]?.id || '', name: '', description: '', price: '', cost_price: '',
+      category_id: data.categories[0]?.id || '', name: '', name_ml: '', short_code: '', station: 'main', allergens: '',
+      description: '', price: '', cost_price: '',
       dietary: 'veg', is_spicy: false, is_bestseller: false, prep_minutes: 12, stock_count: '', image_url: '',
       modifiers: [],
     });
@@ -44,7 +47,9 @@ export default function MenuManager() {
   const openEdit = (it) => {
     setEditing(it);
     setForm({
-      category_id: it.category_id, name: it.name, description: it.description, price: it.price, cost_price: it.cost_price,
+      category_id: it.category_id, name: it.name, name_ml: it.name_ml || '', short_code: it.short_code || '',
+      station: it.station || 'main', allergens: it.allergens || '',
+      description: it.description, price: it.price, cost_price: it.cost_price,
       dietary: it.dietary, is_spicy: !!it.is_spicy, is_bestseller: !!it.is_bestseller, prep_minutes: it.prep_minutes,
       stock_count: it.stock_count ?? '', image_url: it.image_url || '',
       modifiers: Array.isArray(it.modifiers) ? it.modifiers.map((m) => ({ name: m.name || '', price: m.price ?? 0 })) : [],
@@ -89,16 +94,42 @@ export default function MenuManager() {
     load();
   };
 
-  const visible = data.items.filter((i) => catFilter === 'all' || String(i.category_id) === String(catFilter));
+  const exportCsv = async () => {
+    const res = await fetch('/api/admin/menu/export', { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tableflow-menu.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const visible = data.items.filter((i) => {
+    const matchCat = catFilter === 'all' || String(i.category_id) === String(catFilter);
+    const q = search.trim().toLowerCase();
+    const matchQ = !q || i.name.toLowerCase().includes(q) || (i.short_code || '').toLowerCase().includes(q) || (i.name_ml || '').toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">Menu</h1>
-          <p className="text-xs text-zinc-500">Categories, prices, margins, stock, and availability</p>
+          <p className="text-xs text-zinc-600">Categories, prices, Malayalam names, stations, add-ons, and stock</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name or code…"
+            className="tf-input w-48 px-3 py-2 text-xs"
+          />
+          <button onClick={exportCsv} className="tf-btn-secondary px-3 py-2 text-xs">
+            <Download className="h-3.5 w-3.5" /> CSV
+          </button>
           <a href={buildMenuUrl(restaurant?.slug || '')} target="_blank" rel="noreferrer" className="tf-btn-secondary px-3 py-2 text-xs">
             Preview Menu <ExternalLink className="h-3.5 w-3.5" />
           </a>
@@ -203,9 +234,30 @@ export default function MenuManager() {
               <button type="button" onClick={() => setModalOpen(false)}><X className="h-4 w-4 text-zinc-400" /></button>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
-              <div className="col-span-2">
-                <label className="mb-1 block font-medium text-zinc-600">Name *</label>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-700">Name (English) *</label>
                 <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-700">Malayalam Name</label>
+                <input value={form.name_ml || ''} onChange={(e) => setForm({ ...form, name_ml: e.target.value })} placeholder="മലയാളം പേര്" className="tf-input px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-700">Short Code</label>
+                <input value={form.short_code || ''} onChange={(e) => setForm({ ...form, short_code: e.target.value })} placeholder="e.g. CB01" className="tf-input font-mono-num px-3 py-2 text-sm uppercase" />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-zinc-700">Kitchen Station</label>
+                <select value={form.station || 'main'} onChange={(e) => setForm({ ...form, station: e.target.value })} className="tf-input px-3 py-2 text-sm">
+                  <option value="main">Main Kitchen</option>
+                  <option value="tandoor">Tandoor / Grill</option>
+                  <option value="drinks">Drinks / Bar</option>
+                  <option value="dessert">Dessert</option>
+                </select>
+              </div>
+              <div className="col-span-2">
+                <label className="mb-1 block font-medium text-zinc-700">Allergens (optional)</label>
+                <input value={form.allergens || ''} onChange={(e) => setForm({ ...form, allergens: e.target.value })} placeholder="e.g. Nuts, Dairy, Gluten" className="tf-input px-3 py-2 text-sm" />
               </div>
               <div className="col-span-2">
                 <label className="mb-1 block font-medium text-zinc-600">Description</label>

@@ -14,6 +14,9 @@ export default function SettingsSaaS() {
   const [syncing, setSyncing] = useState(false);
   const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'waiter', pin: '1234' });
   const [planForm, setPlanForm] = useState({ plan: 'starter', licenceKey: '', error: '', busy: false });
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [upiPassword, setUpiPassword] = useState('');
+  const [settingsError, setSettingsError] = useState('');
 
   const load = async () => {
     const [res, st] = await Promise.all([apiFetch('/api/admin/settings'), apiFetch('/api/admin/storage')]);
@@ -28,14 +31,28 @@ export default function SettingsSaaS() {
   }, []);
 
   const saveSettings = async (e) => {
-    e.preventDefault();
-    const res = await apiFetch('/api/admin/settings', { method: 'PATCH', body: form });
-    setForm(res.restaurant);
-    updateRestaurant(res.restaurant);
-    setPublicQrBaseUrl(res.restaurant?.public_qr_url || '');
-    setSavedMsg('Settings saved.');
-    setTimeout(() => setSavedMsg(''), 3000);
-    load();
+    e?.preventDefault?.();
+    setSettingsError('');
+    try {
+      const payload = upiPassword ? { ...form, currentPassword: upiPassword } : form;
+      const res = await apiFetch('/api/admin/settings', { method: 'PATCH', body: payload });
+      setForm(res.restaurant);
+      updateRestaurant(res.restaurant);
+      setUpiPassword('');
+      setPublicQrBaseUrl(res.restaurant?.public_qr_url || '');
+      setSavedMsg('Settings saved.');
+      setTimeout(() => setSavedMsg(''), 3000);
+      load();
+    } catch (err) {
+      setSettingsError(err.message);
+    }
+  };
+
+  const loadAuditLogs = async () => {
+    try {
+      const res = await apiFetch('/api/admin/audit-logs');
+      setAuditLogs(res.logs || []);
+    } catch {}
   };
 
   const downloadBackup = async () => {
@@ -156,7 +173,28 @@ export default function SettingsSaaS() {
               <input type="checkbox" checked={!!form.split_tax} onChange={(e) => setForm({ ...form, split_tax: e.target.checked ? 1 : 0 })} className="accent-[#b84323]" />
               Split GST into CGST + SGST on printed receipts
             </label>
+            <label className="flex items-center gap-2 self-end pb-2 font-medium text-zinc-700 sm:col-span-2">
+              <input type="checkbox" checked={Number(form.round_off_enabled ?? 1) === 1} onChange={(e) => setForm({ ...form, round_off_enabled: e.target.checked ? 1 : 0 })} className="accent-[#b84323]" />
+              Round bill totals to nearest {form.currency_symbol || '₹'}1 (shown as Round-off line)
+            </label>
+            <div>
+              <label className="mb-1 block font-medium text-zinc-700">GSTIN (optional)</label>
+              <input value={form.gstin || ''} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} placeholder="32ABCDE1234F1Z5" className="tf-input font-mono-num px-3 py-2 text-sm uppercase" />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-zinc-700">GST Registration</label>
+              <select value={form.gst_type || 'regular'} onChange={(e) => setForm({ ...form, gst_type: e.target.value })} className="tf-input px-3 py-2 text-sm">
+                <option value="regular">Regular GST</option>
+                <option value="composition">Composition Scheme</option>
+                <option value="unregistered">Unregistered</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block font-medium text-zinc-700">Owner password (required only when changing UPI ID)</label>
+              <input type="password" value={upiPassword} onChange={(e) => setUpiPassword(e.target.value)} placeholder="Leave blank if UPI ID unchanged" className="tf-input px-3 py-2 text-sm" />
+            </div>
           </div>
+          {settingsError && <p className="mt-3 text-xs font-medium text-red-700">{settingsError}</p>}
           <button type="submit" className="tf-btn-primary mt-5 px-4 py-2 text-xs">
             <Save className="h-3.5 w-3.5" /> Save Settings
           </button>
@@ -356,6 +394,34 @@ export default function SettingsSaaS() {
           ))}
         </div>
         </>
+        )}
+      </div>
+
+      {/* Audit Log */}
+      <div className="tf-card p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900">Audit Log</h2>
+            <p className="text-xs text-zinc-600">Tracks voids, payments, table moves, settings, and day closes.</p>
+          </div>
+          <button type="button" onClick={loadAuditLogs} className="tf-btn-secondary px-3 py-1.5 text-xs">
+            Load Logs
+          </button>
+        </div>
+        {auditLogs.length === 0 ? (
+          <p className="text-xs text-zinc-500">Click &ldquo;Load Logs&rdquo; to inspect recent security &amp; billing events.</p>
+        ) : (
+          <div className="max-h-60 divide-y divide-zinc-100 overflow-y-auto text-xs">
+            {auditLogs.map((l) => (
+              <div key={l.id} className="flex items-start justify-between gap-3 py-2">
+                <div>
+                  <span className="font-semibold text-zinc-900">{l.action.replace(/_/g, ' ')}</span>
+                  <span className="ml-2 text-zinc-600">by {l.actor_name}{l.approver_name && l.approver_name !== l.actor_name ? ` (approved by ${l.approver_name})` : ''}</span>
+                </div>
+                <span className="shrink-0 font-mono text-xs text-zinc-500">{l.created_at}</span>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>

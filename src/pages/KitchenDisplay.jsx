@@ -21,6 +21,7 @@ export default function KitchenDisplay() {
   const [orders, setOrders] = useState([]);
   const [channelFilter, setChannelFilter] = useState('all');
   const [scope, setScope] = useState('kitchen');
+  const [undoInfo, setUndoInfo] = useState(null);
   const [, setTick] = useState(0);
 
   const load = useCallback(async () => {
@@ -43,9 +44,35 @@ export default function KitchenDisplay() {
   }, [load, subscribe]);
 
   const updateOrderStatus = async (orderId, kitchen_status) => {
+    const prev = orders.find((o) => o.id === orderId);
     await apiFetch(`/api/admin/orders/${orderId}/status`, { method: 'PATCH', body: { kitchen_status } });
+    if (prev && prev.kitchen_status !== kitchen_status) {
+      setUndoInfo({ orderId, orderNo: prev.order_no, prevStatus: prev.kitchen_status, nextStatus: kitchen_status });
+      setTimeout(() => {
+        setUndoInfo((curr) => (curr && curr.orderId === orderId && curr.nextStatus === kitchen_status ? null : curr));
+      }, 10000);
+    }
     load();
   };
+
+  const undoLastMove = async () => {
+    if (!undoInfo) return;
+    await apiFetch(`/api/admin/orders/${undoInfo.orderId}/status`, { method: 'PATCH', body: { kitchen_status: undoInfo.prevStatus } });
+    setUndoInfo(null);
+    load();
+  };
+
+  const allDayTotals = scope === 'kitchen'
+    ? Object.values(
+        orders.reduce((acc, o) => {
+          (o.items || []).filter((i) => i.item_status !== 'voided' && i.item_status !== 'ready').forEach((it) => {
+            acc[it.name] = acc[it.name] || { name: it.name, qty: 0 };
+            acc[it.name].qty += Number(it.quantity || 1);
+          });
+          return acc;
+        }, {})
+      ).sort((a, b) => b.qty - a.qty).slice(0, 8)
+    : [];
 
   const toggleItemReady = async (item) => {
     const next = item.item_status === 'ready' ? 'preparing' : 'ready';
@@ -107,6 +134,26 @@ export default function KitchenDisplay() {
           </div>
         </div>
       </div>
+
+      {undoInfo && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-950/50 px-4 py-2.5 text-xs text-amber-100">
+          <span>Moved <strong>{undoInfo.orderNo}</strong> to <strong className="capitalize">{undoInfo.nextStatus}</strong>.</span>
+          <button onClick={undoLastMove} className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-3 py-1 font-semibold text-zinc-950 hover:bg-amber-300">
+            <RotateCcw className="h-3.5 w-3.5" /> Undo
+          </button>
+        </div>
+      )}
+
+      {allDayTotals.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#223229] bg-[#122019] px-3.5 py-2.5 text-xs">
+          <span className="font-semibold uppercase tracking-wide text-[#9db5a7]">All-day prep:</span>
+          {allDayTotals.map((t) => (
+            <span key={t.name} className="inline-flex items-center gap-1.5 rounded-md border border-[#2b4235] bg-[#182920] px-2.5 py-1 text-zinc-100">
+              <strong className="font-mono-num text-[#e88568]">{t.qty}×</strong> {t.name}
+            </span>
+          ))}
+        </div>
+      )}
 
       {orders.length === 0 ? (
         <div className="flex h-72 flex-col items-center justify-center rounded-xl border border-dashed border-[#223229] text-center">

@@ -45,6 +45,9 @@ export default function RevenueAnalytics() {
 
   const [month, setMonth] = useState(currentMonthKey());
   const [data, setData] = useState(null);
+  const [dayPreview, setDayPreview] = useState(null);
+  const [dayForm, setDayForm] = useState({ openingCash: '0', cashPaidOut: '0', countedCash: '', notes: '' });
+  const [dayMsg, setDayMsg] = useState('');
   const [expForm, setExpForm] = useState({
     expense_date: `${currentMonthKey()}-01`,
     category: 'ingredients',
@@ -54,10 +57,34 @@ export default function RevenueAnalytics() {
 
   const load = useCallback(async () => {
     try {
-      const res = await apiFetch(`/api/admin/analytics/revenue?month=${month}`);
+      const [res, dc] = await Promise.all([
+        apiFetch(`/api/admin/analytics/revenue?month=${month}`),
+        apiFetch('/api/admin/day-close/preview').catch(() => null),
+      ]);
       setData(res);
+      if (dc) setDayPreview(dc);
     } catch {}
   }, [month]);
+
+  const submitDayClose = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiFetch('/api/admin/day-close', {
+        method: 'POST',
+        body: {
+          openingCash: Number(dayForm.openingCash || 0),
+          cashPaidOut: Number(dayForm.cashPaidOut || 0),
+          countedCash: Number(dayForm.countedCash || 0),
+          notes: dayForm.notes,
+        },
+      });
+      setDayMsg(`Day closed (${res.dayClose.business_date}). Variance: ${formatMoney(res.dayClose.variance, sym)}`);
+      setDayForm({ openingCash: '0', cashPaidOut: '0', countedCash: '', notes: '' });
+      load();
+    } catch (err) {
+      setDayMsg(err.message);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -308,6 +335,51 @@ export default function RevenueAnalytics() {
           </div>
         </div>
       </div>
+
+      {/* Day Close / Z-Report */}
+      {dayPreview && (
+        <div className="tf-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900">Day Close / Z-Report ({dayPreview.businessDate})</h2>
+              <p className="text-xs text-zinc-600">Reconcile drawer cash before closing today&apos;s shift.</p>
+            </div>
+            {dayPreview.openBillCount > 0 && (
+              <span className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
+                {dayPreview.openBillCount} open bill(s) still unpaid
+              </span>
+            )}
+          </div>
+          <div className="mt-4 grid gap-3 text-xs sm:grid-cols-4">
+            <div className="rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+              <p className="text-zinc-600">Today&apos;s Bills</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{dayPreview.billCount}</p>
+            </div>
+            <div className="rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+              <p className="text-zinc-600">Total Collected</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{formatMoney(dayPreview.totalSales, sym)}</p>
+            </div>
+            <div className="rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+              <p className="text-zinc-600">Cash Sales</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-zinc-950">{formatMoney(dayPreview.cashSales, sym)}</p>
+            </div>
+            <div className="rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3">
+              <p className="text-zinc-600">Expected Cash</p>
+              <p className="font-mono-num mt-0.5 text-base font-bold text-[#166534]">
+                {formatMoney(Number(dayForm.openingCash || 0) + Number(dayPreview.cashSales || 0) - Number(dayPreview.cashRefunds || 0) - Number(dayForm.cashPaidOut || 0), sym)}
+              </p>
+            </div>
+          </div>
+          <form onSubmit={submitDayClose} className="no-print mt-4 grid gap-2 sm:grid-cols-5">
+            <input type="number" placeholder="Opening cash" value={dayForm.openingCash} onChange={(e) => setDayForm({ ...dayForm, openingCash: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+            <input type="number" placeholder="Cash paid out" value={dayForm.cashPaidOut} onChange={(e) => setDayForm({ ...dayForm, cashPaidOut: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+            <input required type="number" placeholder="Counted cash *" value={dayForm.countedCash} onChange={(e) => setDayForm({ ...dayForm, countedCash: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+            <input placeholder="Note (optional)" value={dayForm.notes} onChange={(e) => setDayForm({ ...dayForm, notes: e.target.value })} className="tf-input px-3 py-2 text-xs" />
+            <button type="submit" className="tf-btn-dark px-3 py-2 text-xs">Close Day</button>
+          </form>
+          {dayMsg && <p className="mt-2 text-xs font-medium text-emerald-800">{dayMsg}</p>}
+        </div>
+      )}
     </div>
   );
 }

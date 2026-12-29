@@ -6,7 +6,7 @@ import { generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, downloadDataUrl, isL
 import { planHasFeature } from '../lib/plans.js';
 import { Link } from 'react-router-dom';
 
-function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', restaurant }) {
+function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', restaurant, onRegenerate, malayalamNote }) {
   const [dataUrl, setDataUrl] = useState('');
 
   useEffect(() => {
@@ -15,26 +15,33 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#b84323', res
 
   return (
     <div className="print-break-inside-avoid tf-card flex flex-col items-center p-5 text-center">
-      <p className="text-xs font-semibold text-zinc-500">{restaurant?.name}</p>
-      <span className="mt-1.5 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: accent }}>
+      <p className="text-xs font-semibold text-zinc-600">{restaurant?.name}</p>
+      <span className="mt-1.5 rounded-md px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: accent }}>
         {badge}
       </span>
       <h3 className="font-mono-num mt-2 text-base font-bold text-zinc-950">{title}</h3>
-      <p className="text-[11px] text-zinc-500">{subtitle}</p>
+      <p className="text-xs text-zinc-600">{subtitle}</p>
       <div className="my-3 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-2.5">
-        {dataUrl ? <img src={dataUrl} alt={title} className="h-36 w-36" /> : <div className="flex h-36 w-36 items-center justify-center text-xs text-zinc-400">QR…</div>}
+        {dataUrl ? <img src={dataUrl} alt={title} className="h-36 w-36" /> : <div className="flex h-36 w-36 items-center justify-center text-xs text-zinc-500">QR…</div>}
       </div>
-      <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-400">Scan to open</p>
+      <p className="text-xs font-medium text-zinc-700">Scan to open</p>
+      {malayalamNote && <p className="mt-0.5 text-xs text-zinc-600">{malayalamNote}</p>}
+      <p className="mt-1 max-w-full truncate font-mono text-xs text-zinc-500" title={url}>{url}</p>
       <div className="no-print mt-3 flex w-full gap-1.5">
-        <button onClick={() => dataUrl && downloadDataUrl(dataUrl, filename)} className="tf-btn-secondary flex-1 py-1.5 text-[11px]">
+        <button onClick={() => dataUrl && downloadDataUrl(dataUrl, filename)} className="tf-btn-secondary flex-1 py-1.5 text-xs">
           <Download className="h-3 w-3" /> PNG
         </button>
         {url.startsWith('http') && (
-          <a href={url} target="_blank" rel="noreferrer" className="tf-btn-dark flex-1 py-1.5 text-[11px]">
+          <a href={url} target="_blank" rel="noreferrer" className="tf-btn-dark flex-1 py-1.5 text-xs">
             <ExternalLink className="h-3 w-3" /> Open
           </a>
         )}
       </div>
+      {onRegenerate && (
+        <button onClick={onRegenerate} className="no-print mt-2 text-xs font-medium text-[#b84323] hover:underline">
+          Regenerate QR token
+        </button>
+      )}
     </div>
   );
 }
@@ -120,7 +127,21 @@ export default function QRStudio() {
         {hasTableQr ? (
           <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
             {tables.map((t) => (
-              <QrCard key={t.id} restaurant={restaurant} badge={t.zone} title={`Table ${t.code}`} subtitle={t.name} url={buildMenuUrl(slug, t.code)} filename={`${slug}-table-${t.code}-qr.png`} accent="#122019" />
+              <QrCard
+                key={t.id}
+                restaurant={restaurant}
+                badge={t.zone}
+                title={`Table ${t.code}`}
+                subtitle={t.name}
+                malayalamNote="മെനു കാണാനും ഓർഡർ ചെയ്യാനും സ്കാൻ ചെയ്യുക"
+                url={buildMenuUrl(slug, t.code, t.qr_token)}
+                filename={`${slug}-table-${t.code}-qr.png`}
+                accent="#122019"
+                onRegenerate={async () => {
+                  const res = await apiFetch(`/api/admin/tables/${t.id}/regenerate-qr`, { method: 'POST' });
+                  setTables((prev) => prev.map((x) => (x.id === t.id ? res.table : x)));
+                }}
+              />
             ))}
           </div>
         ) : (
