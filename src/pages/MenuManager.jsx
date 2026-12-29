@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Edit3, X, ExternalLink, Download } from 'lucide-react';
+import { Plus, Trash2, Edit3, X, ExternalLink, Download, Check } from 'lucide-react';
 import { apiFetch, getToken } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney } from '../lib/format.js';
@@ -23,6 +23,18 @@ export default function MenuManager() {
     modifiers: [],
   });
   const [search, setSearch] = useState('');
+  const [inlinePrice, setInlinePrice] = useState({ id: null, value: '' });
+
+  const saveInlinePrice = async (item) => {
+    const num = Number(inlinePrice.value);
+    if (!Number.isFinite(num) || num < 0) {
+      setInlinePrice({ id: null, value: '' });
+      return;
+    }
+    await apiFetch(`/api/admin/menu/items/${item.id}`, { method: 'PATCH', body: { price: num } });
+    setInlinePrice({ id: null, value: '' });
+    load();
+  };
 
   const load = useCallback(async () => {
     const res = await apiFetch('/api/admin/menu');
@@ -223,7 +235,38 @@ export default function MenuManager() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-zinc-600">{cat?.name}</td>
-                    <td className="font-mono-num px-4 py-3 text-right font-semibold text-zinc-950">{formatMoney(it.price, sym)}</td>
+                    <td className="font-mono-num px-4 py-3 text-right font-semibold text-zinc-950">
+                      {inlinePrice.id === it.id ? (
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            autoFocus
+                            aria-label={`New price for ${it.name}`}
+                            value={inlinePrice.value}
+                            onChange={(e) => setInlinePrice({ id: it.id, value: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') saveInlinePrice(it);
+                              if (e.key === 'Escape') setInlinePrice({ id: null, value: '' });
+                            }}
+                            className="tf-input w-20 px-2 py-1 text-right text-xs"
+                          />
+                          <button type="button" onClick={() => saveInlinePrice(it)} aria-label="Save price" className="rounded bg-emerald-600 p-1 text-white hover:bg-emerald-700">
+                            <Check className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setInlinePrice({ id: it.id, value: String(it.price) })}
+                          title="Click to edit price inline"
+                          className="rounded px-1.5 py-0.5 hover:bg-[#efede8]"
+                        >
+                          {formatMoney(it.price, sym)}
+                        </button>
+                      )}
+                    </td>
                     {hasInventory && (
                       <td className="font-mono-num px-4 py-3 text-right text-zinc-500">
                         {formatMoney(it.cost_price, sym)} <span className="ml-1 font-semibold text-emerald-700">{margin}%</span>

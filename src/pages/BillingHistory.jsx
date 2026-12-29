@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, QrCode, Printer, Ban, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, QrCode, Printer, Ban, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useRealtime } from '../context/RealtimeContext.jsx';
@@ -27,6 +27,7 @@ export default function BillingHistory() {
   const [q, setQ] = useState('');
   const [qrBill, setQrBill] = useState(null);
   const [receiptBill, setReceiptBill] = useState(null);
+  const [detailBill, setDetailBill] = useState(null);
   const [voidModal, setVoidModal] = useState({ open: false, bill: null, reason: '', managerPin: '', error: '', busy: false });
   const [actionMsg, setActionMsg] = useState('');
 
@@ -75,6 +76,7 @@ export default function BillingHistory() {
   const openFullBill = async (id, target) => {
     const res = await apiFetch(`/api/admin/bills/${id}`);
     if (target === 'qr') setQrBill(res.bill);
+    else if (target === 'detail') setDetailBill(res.bill);
     else setReceiptBill(res.bill);
   };
 
@@ -197,7 +199,7 @@ export default function BillingHistory() {
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {bills.map((b) => (
-                <tr key={b.id} onClick={() => openFullBill(b.id, 'receipt')} className="cursor-pointer transition hover:bg-[#f5f4f0]">
+                <tr key={b.id} onClick={() => openFullBill(b.id, 'detail')} className="cursor-pointer transition hover:bg-[#f5f4f0]">
                   <td className="font-mono-num whitespace-nowrap px-4 py-3 font-semibold text-zinc-900">{b.invoice_no}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-zinc-500">{formatDateTime(b.closed_at || b.opened_at)}</td>
                   <td className="px-4 py-3"><ChannelBadge channel={b.channel} /></td>
@@ -323,6 +325,78 @@ export default function BillingHistory() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Bill Detail Slide-Over Drawer (Section 4.9) */}
+      {detailBill && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setDetailBill(null)}>
+          <div onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-md flex-col border-l border-[#e5e3dc] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-mono-num text-sm font-bold text-zinc-950">{detailBill.invoice_no}</h3>
+                  <StatusPill status={detailBill.status} />
+                </div>
+                <p className="mt-0.5 text-xs text-zinc-600">{formatDateTime(detailBill.closed_at || detailBill.opened_at)} · {detailBill.customer_name}</p>
+              </div>
+              <button onClick={() => setDetailBill(null)} aria-label="Close"><X className="h-4 w-4 text-zinc-500" /></button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 text-xs">
+              {detailBill.void_reason && (
+                <div className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-red-900">
+                  <p className="font-semibold">{detailBill.status === 'refunded' ? 'Refund' : 'Void'} reason</p>
+                  <p className="mt-0.5">{detailBill.void_reason}{detailBill.closed_by ? ` — by ${detailBill.closed_by}` : ''}</p>
+                </div>
+              )}
+              <div className="divide-y divide-zinc-100 rounded-lg border border-[#e5e3dc]">
+                {(detailBill.items || []).map((it) => (
+                  <div key={it.id} className={`flex items-center justify-between px-3 py-2 ${it.item_status === 'voided' ? 'line-through opacity-50' : ''}`}>
+                    <span>{it.quantity}× {it.name}</span>
+                    <span className="font-mono-num font-semibold">{formatMoney(Number(it.unit_price) * Number(it.quantity), sym)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 space-y-1 border-t border-dashed border-zinc-200 pt-3">
+                <div className="flex justify-between text-zinc-600"><span>Subtotal</span><span className="font-mono-num">{formatMoney(detailBill.subtotal, sym)}</span></div>
+                {Number(detailBill.discount_amount) > 0 && <div className="flex justify-between text-emerald-700"><span>Discount</span><span className="font-mono-num">-{formatMoney(detailBill.discount_amount, sym)}</span></div>}
+                <div className="flex justify-between text-zinc-600"><span>GST / Tax</span><span className="font-mono-num">{formatMoney(detailBill.tax_amount, sym)}</span></div>
+                {Number(detailBill.service_charge) > 0 && <div className="flex justify-between text-zinc-600"><span>Service charge</span><span className="font-mono-num">{formatMoney(detailBill.service_charge, sym)}</span></div>}
+                {Number(detailBill.delivery_fee) > 0 && <div className="flex justify-between text-zinc-600"><span>Delivery fee</span><span className="font-mono-num">{formatMoney(detailBill.delivery_fee, sym)}</span></div>}
+                {Math.abs(Number(detailBill.round_off || 0)) > 0.001 && <div className="flex justify-between text-zinc-600"><span>Round-off</span><span className="font-mono-num">{formatMoney(detailBill.round_off, sym)}</span></div>}
+                <div className="flex justify-between border-t border-zinc-200 pt-2 text-sm font-bold text-zinc-950"><span>Total</span><span className="font-mono-num">{formatMoney(detailBill.total_amount, sym)}</span></div>
+                {Number(detailBill.balance_due) > 0 && <div className="flex justify-between font-semibold text-[#d9480f]"><span>Balance Due</span><span className="font-mono-num">{formatMoney(detailBill.balance_due, sym)}</span></div>}
+              </div>
+              {(detailBill.payments || []).length > 0 && (
+                <div className="mt-4">
+                  <p className="mb-1.5 font-semibold text-zinc-800">Payments</p>
+                  <div className="space-y-1">
+                    {detailBill.payments.map((p) => (
+                      <div key={p.id} className="flex justify-between rounded bg-[#f5f4f0] px-2.5 py-1.5">
+                        <span className="uppercase">{String(p.method).replace('_', ' ')}{p.utr_ref ? ` · ${p.utr_ref}` : ''}</span>
+                        <span className="font-mono-num font-semibold">{formatMoney(p.amount, sym)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex gap-2 border-t border-zinc-200 p-4">
+              {detailBill.status !== 'paid' && detailBill.status !== 'voided' && detailBill.status !== 'refunded' && (
+                <button type="button" onClick={() => { setQrBill(detailBill); setDetailBill(null); }} className="tf-btn-primary flex-1 py-2 text-xs">
+                  <QrCode className="h-3.5 w-3.5" /> Payment QR
+                </button>
+              )}
+              <button type="button" onClick={() => { setReceiptBill(detailBill); setDetailBill(null); }} className="tf-btn-secondary flex-1 py-2 text-xs">
+                <Printer className="h-3.5 w-3.5" /> Print Receipt
+              </button>
+              {detailBill.status !== 'voided' && detailBill.status !== 'refunded' && (
+                <button type="button" onClick={() => { setVoidModal({ open: true, bill: detailBill, reason: '', managerPin: '', error: '', busy: false }); setDetailBill(null); }} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
+                  {detailBill.status === 'paid' ? 'Refund' : 'Void'}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

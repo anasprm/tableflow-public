@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Move, Users, Check } from 'lucide-react';
-import { formatMoney } from '../lib/format.js';
+import { formatMoney, formatElapsed } from '../lib/format.js';
 
 const SNAP = 20;
 const snap = (v) => Math.max(0, Math.round(v / SNAP) * SNAP);
@@ -76,11 +76,19 @@ export default function FloorPlanCanvas({
         backgroundSize: '20px 20px',
       }}
     >
-      {editMode && (
-        <div className="pointer-events-none absolute right-3 top-3 z-20 inline-flex items-center gap-1.5 rounded-md border border-[#ffd8c4] bg-[#fff4ee] px-2.5 py-1 text-xs font-medium text-[#b83c0c]">
-          <Move className="h-3.5 w-3.5" /> Drag tables to arrange (saves on drop)
+      <div className="pointer-events-none sticky left-0 top-0 z-10 flex flex-wrap items-center justify-between gap-2 px-3 pt-2.5">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#e5e3dc] bg-white/95 px-2.5 py-1 text-xs font-medium text-zinc-700 shadow-xs">
+          <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> Available</span>
+          <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Occupied</span>
+          <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-[#d9480f]" /> Billing</span>
+          <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-blue-500" /> Reserved</span>
         </div>
-      )}
+        {editMode && (
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-[#ffd8c4] bg-[#fff4ee] px-2.5 py-1 text-xs font-medium text-[#b83c0c]">
+            <Move className="h-3.5 w-3.5" /> Drag tables to arrange (saves on drop)
+          </div>
+        )}
+      </div>
 
       {tables.map((t, idx) => {
         const pos = getPos(t, idx);
@@ -122,7 +130,12 @@ export default function FloorPlanCanvas({
             <p className="mt-0.5 truncate text-xs text-zinc-700">{t.name}</p>
             <div className="mt-1.5 flex items-center justify-between text-xs font-semibold">
               {t.activeBill ? (
-                <span className="font-mono-num text-[#d9480f]">{formatMoney(t.activeBill.total_amount, currencySymbol)}</span>
+                <>
+                  <span className="font-mono-num text-[#d9480f]">{formatMoney(t.activeBill.total_amount, currencySymbol)}</span>
+                  {t.seated_at && <span className="font-mono-num font-normal text-zinc-600">{formatElapsed(t.seated_at)}</span>}
+                </>
+              ) : t.status === 'reserved' ? (
+                <span className="text-blue-700">{t.reserved_at || 'Reserved'}</span>
               ) : (
                 <span className="inline-flex items-center gap-0.5 text-emerald-700">
                   <Check className="h-3 w-3" /> Free

@@ -32,6 +32,7 @@ export default function PublicDelivery() {
   const [appliedPromo, setAppliedPromo] = useState(null);
   const [promoMsg, setPromoMsg] = useState('');
   const [form, setForm] = useState({ name: '', phone: '', address: '', instructions: '' });
+  const [paymentPref, setPaymentPref] = useState('pay_now');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -193,7 +194,7 @@ export default function PublicDelivery() {
           customerAddress: channel === 'delivery' ? cleanAddr : '',
           deliveryInstructions: form.instructions.trim(),
           promoCode: appliedPromo?.code || '',
-          paymentPreference: 'pay_now',
+          paymentPreference: paymentPref,
           items: cart.map((c) => ({ menuItemId: c.menuItemId, name: c.name, quantity: c.quantity })),
         },
       });
@@ -715,6 +716,24 @@ export default function PublicDelivery() {
                   <span>Total</span>
                   <span className="font-mono-num">{formatMoney(grandTotal, sym)}</span>
                 </div>
+              </div>
+
+              {/* Payment choice (Section 4.14) */}
+              <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setPaymentPref('pay_now')}
+                  className={`rounded-lg border px-2.5 py-2 text-left font-medium transition ${paymentPref === 'pay_now' ? 'border-[#d9480f] bg-[#fff4ee] text-[#b83c0c]' : 'border-[#e5e3dc] bg-white text-zinc-700'}`}
+                >
+                  Pay via UPI QR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentPref('pay_later')}
+                  className={`rounded-lg border px-2.5 py-2 text-left font-medium transition ${paymentPref === 'pay_later' ? 'border-[#d9480f] bg-[#fff4ee] text-[#b83c0c]' : 'border-[#e5e3dc] bg-white text-zinc-700'}`}
+                >
+                  Cash on {channel === 'delivery' ? 'Delivery' : 'Pickup'}
+                </button>
               </div>
 
               {error && <p className="mt-2 text-xs font-medium text-red-600">{error}</p>}
