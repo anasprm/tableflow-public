@@ -232,72 +232,73 @@ export default function PublicMenu() {
     : 0;
 
   return (
-    <div className="min-h-screen bg-[#f6f5f1] pb-28">
+    <div className="min-h-screen bg-[#f2efe9] pb-28">
       {/* Restaurant Hero Header */}
-      <header className="bg-[#122019] text-white">
-        <div className="mx-auto max-w-5xl px-4 pb-6 pt-6 sm:px-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#b84323] text-sm font-bold tracking-tight text-white">
+      <header className="border-b border-[#1f3429] bg-[#122019] text-white">
+        <div className="mx-auto max-w-6xl px-4 pb-6 pt-7 sm:px-6 sm:pt-9">
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+            <div className="flex items-start gap-4">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#c9593b] bg-[#b84323] text-base font-bold tracking-tight text-white">
                 {initials}
               </div>
               <div>
-                <h1 className="text-xl font-bold leading-tight tracking-tight sm:text-2xl">{restaurant.name}</h1>
-                <p className="mt-0.5 text-xs text-[#b3c3ba]">{restaurant.tagline || restaurant.cuisine}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#8fa599]">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="h-3 w-3" /> {restaurant.open_hours}
+                <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{restaurant.name}</h1>
+                <p className="mt-1 text-sm text-[#c8d6ce]">{restaurant.tagline || restaurant.cuisine}</p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[#9cb3a6]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5" /> {restaurant.open_hours}
                   </span>
                   {restaurant.address && (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3 w-3" /> {restaurant.address.split(',').slice(0, 2).join(',')}
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5" /> {restaurant.address.split(',').slice(0, 2).join(',')}
                     </span>
                   )}
                   {restaurant.phone && (
-                    <span className="hidden items-center gap-1 sm:inline-flex">
-                      <Phone className="h-3 w-3" /> {restaurant.phone}
+                    <span className="hidden items-center gap-1.5 sm:inline-flex">
+                      <Phone className="h-3.5 w-3.5" /> {restaurant.phone}
                     </span>
                   )}
                 </div>
               </div>
             </div>
 
-            {table ? (
-              <div className="shrink-0 rounded-xl border border-[#2f4b3d] bg-[#1a2d24] px-4 py-2 text-center">
-                <p className="text-xs font-medium uppercase tracking-wide text-[#9db5a7]">Ordering for</p>
-                <p className="font-mono-num text-base font-bold text-white">Table {table.code}</p>
-                {table.name && <p className="text-xs text-[#d1ddd6]">{table.name}</p>}
-              </div>
-            ) : canDelivery ? (
-              <Link
-                to={`/order/${slug}`}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#2f4b3d] bg-[#1a2d24] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[#243d31]"
-              >
-                <Bike className="h-3.5 w-3.5" /> Order Delivery / Pickup
-              </Link>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {table ? (
+                <div className="rounded-xl border border-[#2f4b3d] bg-[#1a2d24] px-4 py-2 text-left sm:text-right">
+                  <p className="text-xs font-medium text-[#9db5a7]">Ordering for</p>
+                  <p className="font-mono-num text-base font-bold text-white">Table {table.code}{table.name ? ` · ${table.name}` : ''}</p>
+                </div>
+              ) : canDelivery ? (
+                <Link
+                  to={`/order/${slug}`}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl bg-[#b84323] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#96341a]"
+                >
+                  <Bike className="h-4 w-4" /> Order Delivery / Pickup
+                </Link>
+              ) : null}
+            </div>
           </div>
 
-          {/* Context & Action Bar */}
-          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#253c31] pt-4">
+          {/* Context & Action Strip */}
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#22382d] pt-4">
             {table && canTableOrder ? (
               <>
                 <button
                   onClick={() => handleTableAction('call_waiter')}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#2f4b3d] bg-[#1a2d24] px-3 py-1.5 text-xs font-medium text-[#e7ece9] transition hover:bg-[#243d31]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#2f4b3d] bg-[#1a2d24] px-3.5 py-1.5 text-xs font-medium text-[#edf2ef] transition hover:bg-[#243d31]"
                 >
                   <Bell className="h-3.5 w-3.5 text-amber-400" /> Call Waiter
                 </button>
                 <button
                   onClick={() => handleTableAction('request_bill')}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#2f4b3d] bg-[#1a2d24] px-3 py-1.5 text-xs font-medium text-[#e7ece9] transition hover:bg-[#243d31]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#2f4b3d] bg-[#1a2d24] px-3.5 py-1.5 text-xs font-medium text-[#edf2ef] transition hover:bg-[#243d31]"
                 >
                   <ReceiptText className="h-3.5 w-3.5 text-emerald-400" /> Request Bill
                 </button>
                 {activeBill && (
                   <button
                     onClick={() => setBillDrawerOpen(true)}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#b84323] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#96341a]"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#b84323] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#96341a]"
                   >
                     <ChefHat className="h-3.5 w-3.5" /> My Table Bill · <span className="font-mono-num">{formatMoney(activeBill.total_amount, sym)}</span>
                   </button>
@@ -306,20 +307,20 @@ export default function PublicMenu() {
             ) : table && !canTableOrder ? (
               <>
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#253c31] bg-[#16271f] px-3 py-1.5 text-xs text-[#d1ddd6]">
-                  <QrCode className="h-3.5 w-3.5 text-[#8fa599]" /> Digital menu · Order with staff
+                  <QrCode className="h-3.5 w-3.5 text-[#9db5a7]" /> Digital menu · Order with staff
                 </span>
                 {activeBill && (
                   <button
                     onClick={() => setBillDrawerOpen(true)}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#b84323] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#96341a]"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[#b84323] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#96341a]"
                   >
                     <ReceiptText className="h-3.5 w-3.5" /> View Bill · <span className="font-mono-num">{formatMoney(activeBill.total_amount, sym)}</span>
                   </button>
                 )}
               </>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#253c31] bg-[#16271f] px-3 py-1.5 text-xs text-[#d1ddd6]">
-                <QrCode className="h-3.5 w-3.5 text-[#8fa599]" />
+              <span className="inline-flex items-center gap-1.5 text-xs text-[#c8d6ce]">
+                <QrCode className="h-3.5 w-3.5 text-[#9db5a7]" />
                 {canTableOrder ? 'Browse mode · Scan a table QR code to place a dine-in order' : 'Digital menu · Order with staff'}
               </span>
             )}
@@ -327,12 +328,12 @@ export default function PublicMenu() {
         </div>
       </header>
 
-      {/* Sticky Search, Dietary & Category Navigation */}
-      <div className="sticky top-0 z-20 border-b border-[#e4e1d9] bg-white">
-        <div className="mx-auto max-w-5xl px-4 py-3 sm:px-6">
+      {/* Sticky Search, Dietary & Underline Category Tabs */}
+      <div className="sticky top-0 z-20 border-b border-[#dad4c7] bg-white">
+        <div className="mx-auto max-w-6xl px-4 pt-3 sm:px-6">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6e7671]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#525c56]" />
               <input
                 aria-label="Search menu items"
                 value={search}
@@ -351,7 +352,7 @@ export default function PublicMenu() {
                 </button>
               )}
             </div>
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
               {[
                 ['all', 'All'],
                 ['veg', 'Veg'],
@@ -366,7 +367,7 @@ export default function PublicMenu() {
                   className={`min-h-9 shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                     dietFilter === val
                       ? 'border-[#122019] bg-[#122019] text-white'
-                      : 'border-[#e4e1d9] bg-white text-[#4a524d] hover:bg-[#faf9f6]'
+                      : 'border-[#dedad0] bg-[#faf9f6] text-[#444d47] hover:border-[#c8c2b4]'
                   }`}
                 >
                   {label}
@@ -375,11 +376,13 @@ export default function PublicMenu() {
             </div>
           </div>
 
-          <div className="no-scrollbar mt-2.5 flex gap-1.5 overflow-x-auto">
+          <nav aria-label="Menu categories" className="no-scrollbar mt-3 flex gap-5 overflow-x-auto">
             <button
               onClick={() => setActiveCat('all')}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeCat === 'all' ? 'bg-[#b84323] text-white' : 'bg-[#efede7] text-[#4a524d] hover:text-[#141715]'
+              className={`shrink-0 border-b-2 pb-2.5 text-xs font-semibold transition ${
+                activeCat === 'all'
+                  ? 'border-[#b84323] text-[#141715]'
+                  : 'border-transparent text-[#525c56] hover:text-[#141715]'
               }`}
             >
               All ({data.items.length})
@@ -390,117 +393,138 @@ export default function PublicMenu() {
                 <button
                   key={cat.id}
                   onClick={() => setActiveCat(cat.id)}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`shrink-0 border-b-2 pb-2.5 text-xs font-semibold transition ${
                     String(activeCat) === String(cat.id)
-                      ? 'bg-[#b84323] text-white'
-                      : 'bg-[#efede7] text-[#4a524d] hover:text-[#141715]'
+                      ? 'border-[#b84323] text-[#141715]'
+                      : 'border-transparent text-[#525c56] hover:text-[#141715]'
                   }`}
                 >
-                  {cat.name} <span className="opacity-70">({count})</span>
+                  {cat.name} <span className="font-normal opacity-70">({count})</span>
                 </button>
               );
             })}
-          </div>
+          </nav>
         </div>
       </div>
 
-      {/* Menu Grid */}
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      {/* Grouped Editorial Photo Card Grid */}
+      <main className="mx-auto max-w-6xl space-y-10 px-4 py-7 sm:px-6 sm:py-9">
         {filteredItems.length === 0 ? (
-          <div className="tf-card p-12 text-center">
-            <p className="text-sm font-semibold text-[#141715]">No dishes match your filter</p>
+          <div className="tf-card p-14 text-center">
+            <p className="text-base font-semibold text-[#141715]">No dishes match your filter</p>
+            <p className="mt-1 text-xs text-[#525c56]">Try clearing your search or switching category.</p>
             <button
               onClick={() => { setSearch(''); setDietFilter('all'); setActiveCat('all'); }}
-              className="tf-btn-secondary mt-3 px-3.5 py-1.5 text-xs"
+              className="tf-btn-secondary mt-4 px-4 py-2 text-xs"
             >
               Clear filters
             </button>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {filteredItems.map((item) => {
-              const inCartQty = cart.filter((c) => c.menuItemId === item.id).reduce((s, c) => s + c.quantity, 0);
-              return (
-                <article
-                  key={item.id}
-                  onClick={() => item.is_available && canTableOrder && openCustomize(item)}
-                  className={`tf-card group flex gap-4 p-3.5 sm:p-4 ${
-                    item.is_available
-                      ? canTableOrder
-                        ? 'tf-card-interactive cursor-pointer'
-                        : 'hover:border-[#d5d0c5]'
-                      : 'opacity-60'
-                  }`}
-                >
-                  <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl bg-[#efede7] ring-1 ring-black/6 sm:h-[120px] sm:w-[120px]">
-                    {item.image_url ? (
-                      <img
-                        src={item.image_url}
-                        alt={item.name}
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]"
-                        loading="lazy"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-[#969c98]">
-                        <Utensils className="h-6 w-6" />
-                      </div>
-                    )}
-                    {item.is_bestseller && item.is_available ? (
-                      <span className="absolute left-1.5 top-1.5 rounded-md bg-[#122019] px-1.5 py-0.5 text-xs font-semibold tracking-tight text-white shadow-sm">
-                        Popular
-                      </span>
-                    ) : null}
-                    {!item.is_available && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-[#122019]/75 text-xs font-semibold uppercase tracking-wide text-white">
-                        Sold Out
-                      </div>
-                    )}
-                  </div>
+          categories
+            .map((cat) => ({
+              cat,
+              items: filteredItems.filter((i) => String(i.category_id) === String(cat.id)),
+            }))
+            .filter((g) => g.items.length > 0)
+            .map(({ cat, items }) => (
+              <section key={cat.id}>
+                <div className="mb-4 flex items-baseline justify-between border-b border-[#dad4c7] pb-2">
+                  <h2 className="text-lg font-bold tracking-tight text-[#141715] sm:text-xl">{cat.name}</h2>
+                  <span className="font-mono-num text-xs font-medium text-[#525c56]">
+                    {items.length} {items.length === 1 ? 'dish' : 'dishes'}
+                  </span>
+                </div>
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {items.map((item) => {
+                    const inCartQty = cart.filter((c) => c.menuItemId === item.id).reduce((s, c) => s + c.quantity, 0);
+                    return (
+                      <article
+                        key={item.id}
+                        onClick={() => item.is_available && canTableOrder && openCustomize(item)}
+                        className={`tf-card group flex flex-col overflow-hidden rounded-2xl border-[#ddd8cd] ${
+                          item.is_available
+                            ? canTableOrder
+                              ? 'tf-card-interactive cursor-pointer'
+                              : 'hover:border-[#c9c2b4]'
+                            : 'opacity-65'
+                        }`}
+                      >
+                        <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-[#e8e3d9]">
+                          {item.image_url ? (
+                            <img
+                              src={item.image_url}
+                              alt={item.name}
+                              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                              loading="lazy"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-[#969c98]">
+                              <Utensils className="h-8 w-8" />
+                            </div>
+                          )}
+                          <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
+                            {item.is_bestseller && item.is_available ? (
+                              <span className="rounded-md bg-[#122019] px-2 py-0.5 text-xs font-semibold text-white">
+                                Popular
+                              </span>
+                            ) : null}
+                            {item.is_spicy && item.is_available ? (
+                              <span className="inline-flex items-center gap-0.5 rounded-md bg-[#b84323] px-2 py-0.5 text-xs font-semibold text-white">
+                                <Flame className="h-3 w-3" /> Spicy
+                              </span>
+                            ) : null}
+                          </div>
+                          {!item.is_available && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-[#122019]/75 text-xs font-semibold uppercase tracking-wide text-white">
+                              Sold Out
+                            </div>
+                          )}
+                        </div>
 
-                  <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <DietaryDot dietary={item.dietary} />
-                        <span className="inline-flex items-center gap-1 text-xs text-[#525c56]">
-                          <Clock className="h-3 w-3" /> {item.prep_minutes}m
-                        </span>
-                        {item.is_spicy ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-md border border-red-200 bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-800">
-                            <Flame className="h-3 w-3" /> Spicy
-                          </span>
-                        ) : null}
-                      </div>
-                      <h3 className="mt-1.5 truncate text-[15px] font-semibold leading-snug text-[#141715]">{item.name}</h3>
-                      {item.name_ml && <p className="truncate text-xs text-[#525c56]">{item.name_ml}</p>}
-                      <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#6e7671]">{item.description}</p>
-                    </div>
+                        <div className="flex flex-1 flex-col p-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <h3 className="text-[15px] font-semibold leading-snug text-[#141715]">{item.name}</h3>
+                              {item.name_ml && <p className="mt-0.5 truncate text-xs text-[#525c56]">{item.name_ml}</p>}
+                            </div>
+                            <span className="font-mono-num shrink-0 text-[15px] font-bold text-[#141715]">
+                              {formatMoney(item.price, sym)}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-[#525c56]">{item.description}</p>
 
-                    <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <span className="font-mono-num text-[15px] font-semibold text-[#141715]">
-                        {formatMoney(item.price, sym)}
-                      </span>
-                      {item.is_available && canTableOrder && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if ((item.modifiers || []).length > 0) openCustomize(item);
-                            else addToCart(item, [], '', 1);
-                          }}
-                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#eed3ca] bg-[#fbf3f0] px-3.5 py-1.5 text-xs font-semibold text-[#96341a] transition hover:bg-[#b84323] hover:text-white"
-                        >
-                          <Plus className="h-3.5 w-3.5" /> {inCartQty > 0 ? `Add (${inCartQty})` : 'Add'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                          <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[#eeebe4] pt-3">
+                            <div className="flex items-center gap-2 text-xs text-[#525c56]">
+                              <DietaryDot dietary={item.dietary} />
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="h-3 w-3" /> {item.prep_minutes} min
+                              </span>
+                            </div>
+                            {item.is_available && canTableOrder && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if ((item.modifiers || []).length > 0) openCustomize(item);
+                                  else addToCart(item, [], '', 1);
+                                }}
+                                className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[#122019] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#b84323]"
+                              >
+                                <Plus className="h-3.5 w-3.5" /> {inCartQty > 0 ? `Add (${inCartQty})` : 'Add'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ))
         )}
       </main>
 

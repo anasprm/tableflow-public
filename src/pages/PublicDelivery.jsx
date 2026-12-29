@@ -360,26 +360,26 @@ export default function PublicDelivery() {
             })}
           </div>
 
-          {/* Dish Grid */}
+          {/* Dish Grid — Editorial Photo Cards */}
           {visibleItems.length === 0 ? (
-            <div className="tf-card p-12 text-center text-sm text-zinc-500">No dishes match your filter.</div>
+            <div className="tf-card p-12 text-center text-sm text-zinc-600">No dishes match your filter.</div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-5 sm:grid-cols-2">
               {visibleItems.map((it) => {
                 const inCart = cart.find((c) => c.menuItemId === it.id);
                 return (
-                  <div
+                  <article
                     key={it.id}
-                    className={`tf-card group flex gap-3.5 p-3.5 ${
-                      it.is_available ? 'tf-card-interactive' : 'opacity-60'
+                    className={`tf-card group flex flex-col overflow-hidden rounded-2xl border-[#ddd8cd] ${
+                      it.is_available ? 'tf-card-interactive' : 'opacity-65'
                     }`}
                   >
-                    <div className="relative h-26 w-26 shrink-0 overflow-hidden rounded-xl bg-[#efede7] ring-1 ring-black/6">
+                    <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-[#e8e3d9]">
                       {it.image_url ? (
                         <img
                           src={it.image_url}
                           alt={it.name}
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                           loading="lazy"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
@@ -387,11 +387,11 @@ export default function PublicDelivery() {
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-zinc-400">
-                          <Utensils className="h-5 w-5" />
+                          <Utensils className="h-8 w-8" />
                         </div>
                       )}
                       {it.is_bestseller && it.is_available ? (
-                        <span className="absolute left-1.5 top-1.5 rounded-md bg-[#122019]/90 px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-sm">
+                        <span className="absolute left-2.5 top-2.5 rounded-md bg-[#122019] px-2 py-0.5 text-xs font-semibold text-white">
                           Popular
                         </span>
                       ) : null}
@@ -401,19 +401,19 @@ export default function PublicDelivery() {
                         </div>
                       )}
                     </div>
-                    <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <DietaryDot dietary={it.dietary} />
-                          <span className="text-xs text-[#525c56]">{it.prep_minutes} min</span>
-                        </div>
-                        <h3 className="mt-1 truncate text-[15px] font-semibold leading-snug text-[#141715]">{it.name}</h3>
-                        <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-[#525c56]">{it.description}</p>
-                      </div>
-                      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#efede7] pt-2">
-                        <span className="font-mono-num text-sm font-semibold text-zinc-950">
+                    <div className="flex flex-1 flex-col p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <h3 className="text-[15px] font-semibold leading-snug text-[#141715]">{it.name}</h3>
+                        <span className="font-mono-num shrink-0 text-[15px] font-bold text-[#141715]">
                           {formatMoney(it.price, sym)}
                         </span>
+                      </div>
+                      <p className="mt-1 line-clamp-2 flex-1 text-xs leading-relaxed text-[#525c56]">{it.description}</p>
+                      <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-[#eeebe4] pt-3">
+                        <div className="flex items-center gap-2 text-xs text-[#525c56]">
+                          <DietaryDot dietary={it.dietary} />
+                          <span>{it.prep_minutes} min</span>
+                        </div>
                         {it.is_available &&
                           (inCart ? (
                             <div className="flex items-center gap-1 rounded-lg bg-[#122019] px-1 py-0.5 text-white">
@@ -438,14 +438,14 @@ export default function PublicDelivery() {
                           ) : (
                             <button
                               onClick={() => addItem(it)}
-                              className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-[#eed3ca] bg-[#fbf3f0] px-4 py-1.5 text-xs font-semibold text-[#96341a] transition hover:bg-[#b84323] hover:text-white sm:min-h-8 sm:px-3 sm:py-1"
+                              className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[#122019] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#b84323] sm:min-h-8 sm:px-3.5 sm:py-1"
                             >
                               <Plus className="h-3.5 w-3.5" /> Add
                             </button>
                           ))}
                       </div>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>

@@ -89,9 +89,10 @@ app.use('/api/admin', adminRoutes);
 // Serve built frontend in production
 const distDir = path.join(__dirname, '..', 'dist');
 if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir, { dotfiles: 'allow' }));
+  app.use(express.static(distDir, { dotfiles: 'allow', index: false }));
   app.use((req, res, next) => {
     if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+    res.setHeader('Cache-Control', 'no-store');
     res.sendFile(path.join(distDir, 'index.html'), { dotfiles: 'allow' });
   });
 }
