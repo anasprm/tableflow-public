@@ -597,8 +597,8 @@ export default function Layout() {
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} currencySymbol={restaurant?.currency_symbol || '₹'} />
 
       {shortcutsOpen && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(false)}>
-          <div className="w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="tf-animate-fade no-print fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(false)}>
+          <div className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
               <h3 className="text-sm font-semibold text-zinc-950">Keyboard Shortcuts</h3>
               <button onClick={() => setShortcutsOpen(false)} className="rounded p-1 text-zinc-500 hover:bg-zinc-100"><X className="h-4 w-4" /></button>
@@ -624,8 +624,8 @@ export default function Layout() {
 
       {/* Role Switch PIN Modal */}
       {roleModal.open && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Enter staff PIN">
-          <form onSubmit={confirmRoleSwitch} className="w-full max-w-xs rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl">
+        <div className="tf-animate-fade no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Enter staff PIN">
+          <form onSubmit={confirmRoleSwitch} className="tf-animate-modal w-full max-w-xs rounded-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl">
             <h3 className="text-sm font-semibold text-zinc-950 capitalize">Switch to {roleModal.role}</h3>
             <p className="mt-1 text-xs text-zinc-600">Enter the PIN for the {roleModal.role} account to continue.</p>
             <input
@@ -652,11 +652,11 @@ export default function Layout() {
       )}
 
       {/* Live Toast Stack */}
-      <div aria-live="polite" className="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+      <div aria-live="polite" className="no-print fixed bottom-16 right-4 z-50 flex flex-col gap-2 lg:bottom-4">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="flex w-80 items-start justify-between gap-3 rounded-xl border border-[#253c31] bg-[#122019] px-4 py-3 text-white shadow-xl"
+            className="tf-animate-bar flex w-[calc(100vw-2rem)] max-w-80 items-start justify-between gap-3 rounded-xl border border-[#253c31] bg-[#122019] px-4 py-3 text-white shadow-xl"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2">

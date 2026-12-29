@@ -157,7 +157,18 @@ export default function SetupWizard() {
                 <button type="button" onClick={loadDemoInstead} disabled={submitting} className="tf-btn-secondary px-3 py-2 text-xs">
                   Load Sample Demo Instead
                 </button>
-                <button type="button" onClick={() => setStep(2)} className="tf-btn-dark px-5 py-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!form.restaurantName.trim() || !form.ownerName.trim() || !form.email.trim() || !form.password || form.password.length < 6) {
+                      setError('Enter shop name, owner name, email, and a password of at least 6 characters.');
+                      return;
+                    }
+                    setError('');
+                    setStep(2);
+                  }}
+                  className="tf-btn-dark px-5 py-2 text-xs"
+                >
                   Next: Choose Package <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>

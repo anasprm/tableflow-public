@@ -37,7 +37,8 @@ export default function CustomersPromos() {
     load();
   };
 
-  const deletePromo = async (id) => {
+  const deletePromo = async (id, code) => {
+    if (!window.confirm(`Delete promo code ${code}?`)) return;
     await apiFetch(`/api/admin/promos/${id}`, { method: 'DELETE' });
     load();
   };
@@ -93,19 +94,34 @@ export default function CustomersPromos() {
           <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-900">
             <Tag className="h-4 w-4 text-zinc-500" /> Promo Codes
           </h2>
-          <form onSubmit={addPromo} className="mb-4 grid grid-cols-2 gap-2 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3 text-xs">
-            <input required placeholder="CODE" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="tf-input col-span-2 px-3 py-1.5 font-mono-num font-semibold uppercase" />
-            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="tf-input px-2 py-1.5">
-              <option value="percent">% Off</option>
-              <option value="flat">Flat {sym}</option>
-            </select>
-            <input required type="number" placeholder="Value" value={form.value} onChange={(e) => setForm({ ...form, value: Number(e.target.value) })} className="tf-input px-3 py-1.5" />
-            <input type="number" placeholder="Min order" value={form.min_order} onChange={(e) => setForm({ ...form, min_order: Number(e.target.value) })} className="tf-input px-3 py-1.5" />
-            <select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} className="tf-input px-2 py-1.5">
-              <option value="all">All Channels</option>
-              <option value="delivery">Delivery Only</option>
-              <option value="dine_in">Dine-In Only</option>
-            </select>
+          <form onSubmit={addPromo} className="mb-4 grid grid-cols-2 gap-2.5 rounded-lg border border-[#e4e1d9] bg-[#faf9f6] p-3 text-xs">
+            <div className="col-span-2">
+              <label className="tf-label">Promo code *</label>
+              <input required placeholder="e.g. WELCOME10" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className="tf-input font-mono-num px-3 py-1.5 font-semibold uppercase" />
+            </div>
+            <div>
+              <label className="tf-label">Discount type</label>
+              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="tf-input px-2 py-1.5">
+                <option value="percent">% Off</option>
+                <option value="flat">Flat {sym}</option>
+              </select>
+            </div>
+            <div>
+              <label className="tf-label">Value ({form.type === 'percent' ? '%' : sym}) *</label>
+              <input required type="number" min={1} value={form.value} onChange={(e) => setForm({ ...form, value: Number(e.target.value) })} className="tf-input px-3 py-1.5" />
+            </div>
+            <div>
+              <label className="tf-label">Min order ({sym})</label>
+              <input type="number" min={0} value={form.min_order} onChange={(e) => setForm({ ...form, min_order: Number(e.target.value) })} className="tf-input px-3 py-1.5" />
+            </div>
+            <div>
+              <label className="tf-label">Channel</label>
+              <select value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })} className="tf-input px-2 py-1.5">
+                <option value="all">All Channels</option>
+                <option value="delivery">Delivery Only</option>
+                <option value="dine_in">Dine-In Only</option>
+              </select>
+            </div>
             <button type="submit" className="tf-btn-dark col-span-2 py-2"><Plus className="h-3.5 w-3.5" /> Create Promo</button>
           </form>
 
@@ -123,10 +139,13 @@ export default function CustomersPromos() {
                   <button onClick={() => togglePromo(p)} className={`rounded-md border px-2 py-1 text-[10px] font-semibold ${p.active ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-zinc-200 bg-zinc-50 text-zinc-500'}`}>
                     {p.active ? 'Active' : 'Paused'}
                   </button>
-                  <button onClick={() => deletePromo(p.id)} className="text-zinc-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button onClick={() => deletePromo(p.id, p.code)} aria-label={`Delete ${p.code}`} className="text-zinc-500 hover:text-red-700"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
             ))}
+            {promos.length === 0 && (
+              <p className="rounded-lg border border-dashed border-[#cfcac0] py-6 text-center text-xs text-zinc-500">No promo codes yet.</p>
+            )}
           </div>
         </div>
       </div>

@@ -174,21 +174,38 @@ export default function TablesPOS() {
   };
 
   const voidItem = async (itemId) => {
-    await apiFetch(`/api/admin/order-items/${itemId}`, {
-      method: 'PATCH',
-      body: { item_status: 'voided', void_reason: 'Removed by staff' },
-    });
-    loadData();
-    toast('Item voided');
+    try {
+      await apiFetch(`/api/admin/order-items/${itemId}`, {
+        method: 'PATCH',
+        body: { item_status: 'voided', void_reason: 'Removed by staff' },
+      });
+      loadData();
+      toast('Item voided');
+    } catch (err) {
+      toast(err.message);
+    }
   };
 
   const settleBill = async (amount, method, utrRef = '') => {
     if (!activeBill) return;
-    await apiFetch(`/api/admin/bills/${activeBill.id}/pay`, { method: 'POST', body: { amount, method, utrRef } });
-    setQrModal({ open: false, mode: 'payment', table: null, bill: null });
-    setCashModal({ open: false, received: '' });
-    await loadData();
-    toast(`Payment recorded (${method.toUpperCase()})`);
+    try {
+      await apiFetch(`/api/admin/bills/${activeBill.id}/pay`, { method: 'POST', body: { amount, method, utrRef } });
+      setQrModal({ open: false, mode: 'payment', table: null, bill: null });
+      setCashModal({ open: false, received: '' });
+      await loadData();
+      toast(`Payment recorded (${method.toUpperCase()})`);
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+
+  const selectTable = (id) => {
+    setSelectedTableId(id);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => {
+        document.getElementById('pos-bill-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
   };
 
   const createTable = async (e) => {
@@ -285,7 +302,7 @@ export default function TablesPOS() {
             <FloorPlanCanvas
               tables={visibleTables}
               selectedTableId={selectedTableId}
-              onSelect={setSelectedTableId}
+              onSelect={selectTable}
               editMode={editLayout}
               onSavePosition={saveTablePosition}
               currencySymbol={sym}
@@ -305,7 +322,7 @@ export default function TablesPOS() {
               return (
                 <button
                   key={t.id}
-                  onClick={() => setSelectedTableId(t.id)}
+                  onClick={() => selectTable(t.id)}
                   className={`flex flex-col rounded-xl border border-l-[3px] bg-white p-4 text-left transition ${accentBar} ${
                     selected ? 'border-[#b84323] ring-1 ring-[#b84323]/30' : 'border-[#e4e1d9] hover:border-[#cfcac0]'
                   }`}
@@ -350,7 +367,7 @@ export default function TablesPOS() {
           )}
         </div>
 
-        <div className="lg:col-span-5">
+        <div id="pos-bill-panel" className="scroll-mt-16 lg:col-span-5">
           {selectedTable ? (
             <div className="tf-card-elevated sticky top-[4.5rem] p-5">
               <div className="flex items-start justify-between border-b border-zinc-100 pb-4">

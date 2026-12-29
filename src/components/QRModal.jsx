@@ -72,9 +72,9 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e1712]/60 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label={mode === 'menu' ? 'Menu QR Code' : 'Payment QR Code'} onClick={onClose}>
+    <div className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={mode === 'menu' ? 'Menu QR Code' : 'Payment QR Code'} onClick={onClose}>
       <div
-        className="w-full max-w-md overflow-hidden rounded-xl border border-[#e4e1d9] bg-white shadow-2xl"
+        className="tf-animate-sheet-sm-modal safe-bottom w-full max-w-md overflow-hidden rounded-t-2xl border border-[#e4e1d9] bg-white shadow-2xl sm:rounded-xl sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between border-b border-[#efede7] px-5 py-4">

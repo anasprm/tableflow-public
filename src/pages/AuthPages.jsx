@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { PLANS } from '../lib/plans.js';
 
@@ -11,6 +11,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('demo1234');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPw, setShowPw] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -41,11 +42,21 @@ export function LoginPage() {
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-700">Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="tf-input px-3 py-2 text-sm" />
+            <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-sm" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-700">Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required className="tf-input px-3 py-2 text-sm" />
+            <div className="relative">
+              <input type={showPw ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="tf-input min-h-11 px-3 py-2 pr-10 text-base sm:min-h-0 sm:text-sm" />
+              <button
+                type="button"
+                onClick={() => setShowPw((v) => !v)}
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-zinc-500 hover:bg-zinc-100"
+              >
+                {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
           <button type="submit" disabled={loading} className="tf-btn-dark w-full py-2.5 text-sm">
             {loading ? 'Signing in…' : 'Sign in'} <ArrowRight className="h-4 w-4" />
@@ -82,6 +93,7 @@ export function SignupPage() {
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPw, setShowPw] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

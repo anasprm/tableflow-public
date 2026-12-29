@@ -41,6 +41,21 @@ export default function PublicDelivery() {
     apiFetch(`/api/public/${slug}/menu`).then(setData).catch((e) => setError(e.message));
   }, [slug]);
 
+  // Lock background scroll & support Escape when mobile cart sheet is open
+  useEffect(() => {
+    if (!cartSheetOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') setCartSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [cartSheetOpen]);
+
   const restaurant = data?.restaurant;
   const sym = restaurant?.currency_symbol || '₹';
   const subtotal = cart.reduce((s, c) => s + Number(c.price) * c.quantity, 0);
@@ -55,6 +70,7 @@ export default function PublicDelivery() {
 
   const discountAmt = useMemo(() => {
     if (!appliedPromo) return 0;
+    if (appliedPromo.min_order && subtotal < Number(appliedPromo.min_order)) return 0;
     let d = appliedPromo.type === 'percent' ? (subtotal * appliedPromo.value) / 100 : appliedPromo.value;
     if (appliedPromo.max_discount) d = Math.min(d, appliedPromo.max_discount);
     return Math.min(subtotal, Math.round(d * 100) / 100);
@@ -279,8 +295,18 @@ export default function PublicDelivery() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search dishes…"
-                className="tf-input min-h-11 py-2 pl-9 pr-3 text-base sm:min-h-0 sm:text-sm"
+                className="tf-input min-h-11 py-2 pl-9 pr-9 text-base sm:min-h-0 sm:text-sm"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
             <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
               {[
@@ -304,8 +330,8 @@ export default function PublicDelivery() {
             </div>
           </div>
 
-          {/* Categories */}
-          <div className="no-scrollbar mb-5 flex gap-1.5 overflow-x-auto border-b border-[#e4e1d9] pb-3">
+          {/* Sticky Categories Bar */}
+          <div className="no-scrollbar sticky top-[106px] z-20 -mx-4 mb-4 flex gap-1.5 overflow-x-auto border-b border-[#e4e1d9] bg-[#f6f5f1]/95 px-4 py-2.5 backdrop-blur-md sm:static sm:mx-0 sm:mb-5 sm:bg-transparent sm:px-0 sm:pb-3 sm:pt-0 sm:backdrop-blur-none">
             <button
               onClick={() => setActiveCat('all')}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
@@ -430,7 +456,7 @@ export default function PublicDelivery() {
         <div
           className={
             cartSheetOpen
-              ? 'fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] lg:static lg:z-auto lg:col-span-4 lg:block lg:bg-transparent lg:backdrop-blur-none'
+              ? 'tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[1px] lg:static lg:z-auto lg:col-span-4 lg:block lg:bg-transparent lg:backdrop-blur-none'
               : 'hidden lg:col-span-4 lg:block'
           }
           onClick={() => cartSheetOpen && setCartSheetOpen(false)}
@@ -441,7 +467,7 @@ export default function PublicDelivery() {
             }}
             onClick={(e) => e.stopPropagation()}
             className={`tf-card-elevated overflow-hidden lg:sticky lg:top-20 ${
-              cartSheetOpen ? 'max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-b-none rounded-t-2xl safe-bottom lg:max-h-none lg:rounded-xl lg:pb-0' : ''
+              cartSheetOpen ? 'tf-animate-sheet max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-b-none rounded-t-2xl safe-bottom lg:max-h-none lg:rounded-xl lg:pb-0' : ''
             }`}
           >
             <div className="border-b border-[#e4e1d9] bg-[#faf9f6] px-5 py-3.5">
@@ -624,7 +650,7 @@ export default function PublicDelivery() {
 
       {/* Floating Mobile Cart Bar */}
       {itemCount > 0 && !cartSheetOpen && (
-        <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
+        <div className="tf-animate-bar fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
           <button
             type="button"
             onClick={() => setCartSheetOpen(true)}

@@ -75,6 +75,26 @@ export default function PublicMenu() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Escape closes drawers & lock background scroll when any sheet is open
+  useEffect(() => {
+    const anyOpen = Boolean(selectedItem || cartOpen || billDrawerOpen);
+    if (!anyOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setSelectedItem(null);
+        setCartOpen(false);
+        setBillDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [selectedItem, cartOpen, billDrawerOpen]);
+
   const showToast = (msg) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(''), 3800);
@@ -318,8 +338,18 @@ export default function PublicMenu() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search dishes, ingredients, drinks…"
-                className="tf-input min-h-11 py-2 pl-9 pr-3 text-base sm:min-h-0 sm:text-sm"
+                className="tf-input min-h-11 py-2 pl-9 pr-9 text-base sm:min-h-0 sm:text-sm"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-[#525c56] hover:bg-[#efede7]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
             <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
               {[
@@ -443,6 +473,7 @@ export default function PublicMenu() {
                         ) : null}
                       </div>
                       <h3 className="mt-1.5 truncate text-[15px] font-semibold text-[#141715]">{item.name}</h3>
+                      {item.name_ml && <p className="truncate text-xs text-[#525c56]">{item.name_ml}</p>}
                       <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#6e7671]">{item.description}</p>
                     </div>
 
@@ -480,7 +511,7 @@ export default function PublicMenu() {
 
       {/* Floating Cart Bar */}
       {canTableOrder && cartCount > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="tf-animate-bar fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             onClick={() => setCartOpen(true)}
             className="flex min-h-14 w-full max-w-lg items-center justify-between rounded-xl bg-[#b84323] px-5 py-3 text-white shadow-2xl transition active:scale-[0.99] hover:bg-[#96341a]"
@@ -504,13 +535,13 @@ export default function PublicMenu() {
       {/* Item Detail / Customization Modal */}
       {selectedItem && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={selectedItem.name}
           onClick={() => setSelectedItem(null)}
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-xl border border-[#e4e1d9] bg-white shadow-2xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white shadow-2xl sm:rounded-xl sm:pb-0" onClick={(e) => e.stopPropagation()}>
             {selectedItem.image_url && (
               <div className="relative h-48 w-full bg-[#efede7]">
                 <img src={selectedItem.image_url} alt={selectedItem.name} className="h-full w-full object-cover" />
@@ -623,13 +654,13 @@ export default function PublicMenu() {
       {/* Cart Drawer */}
       {cartOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Your order cart"
           onClick={() => setCartOpen(false)}
         >
-          <div className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white p-5 shadow-2xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#efede7] pb-3">
               <div>
                 <h3 className="text-base font-semibold text-[#141715]">Your Order</h3>
@@ -653,9 +684,9 @@ export default function PublicMenu() {
                       <p className="font-mono-num mt-1 text-xs font-semibold text-[#141715]">{formatMoney(unit * c.quantity, sym)}</p>
                     </div>
                     <div className="flex items-center gap-1 rounded-md border border-[#e4e1d9] bg-white p-0.5">
-                      <button aria-label="Decrease" onClick={() => updateCartQty(c.key, -1)} className="rounded p-1 hover:bg-[#efede7]"><Minus className="h-3 w-3" /></button>
-                      <span className="font-mono-num w-5 text-center text-xs font-semibold">{c.quantity}</span>
-                      <button aria-label="Increase" onClick={() => updateCartQty(c.key, 1)} className="rounded p-1 hover:bg-[#efede7]"><Plus className="h-3 w-3" /></button>
+                      <button aria-label="Decrease" onClick={() => updateCartQty(c.key, -1)} className="flex min-h-9 min-w-9 items-center justify-center rounded hover:bg-[#efede7]"><Minus className="h-3.5 w-3.5" /></button>
+                      <span className="font-mono-num w-6 text-center text-xs font-semibold">{c.quantity}</span>
+                      <button aria-label="Increase" onClick={() => updateCartQty(c.key, 1)} className="flex min-h-9 min-w-9 items-center justify-center rounded hover:bg-[#efede7]"><Plus className="h-3.5 w-3.5" /></button>
                     </div>
                   </div>
                 );
@@ -669,7 +700,7 @@ export default function PublicMenu() {
                   value={guestName}
                   onChange={(e) => setGuestName(e.target.value)}
                   placeholder="For the table bill"
-                  className="tf-input px-3 py-2 text-xs"
+                  className="tf-input min-h-11 px-3 py-2 text-base sm:min-h-0 sm:text-xs"
                 />
               </div>
             )}
@@ -700,13 +731,13 @@ export default function PublicMenu() {
       {/* Active Table Bill Drawer */}
       {billDrawerOpen && activeBill && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0e1712]/60 backdrop-blur-[2px] sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Active table bill"
           onClick={() => setBillDrawerOpen(false)}
         >
-          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-xl border border-[#e4e1d9] bg-white p-5 shadow-2xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e4e1d9] bg-white p-5 shadow-2xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between border-b border-[#efede7] pb-3">
               <div>
                 <h3 className="text-base font-semibold text-[#141715]">Table {table?.code} Bill</h3>
