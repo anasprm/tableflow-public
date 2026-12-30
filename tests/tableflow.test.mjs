@@ -133,6 +133,20 @@ test('licence key verification rejects invalid keys', () => {
   assert.equal(expSub.state, 'expired');
 });
 
+test('subscription days-left uses calendar dates and first/last day inclusively', () => {
+  const first = getSubscriptionStatus(
+    { billing_cycle: 'annual', licence_started_at: '2026-12-29', licence_expires_at: '2027-12-29' },
+    new Date('2026-12-29T18:00:00Z')
+  );
+  assert.equal(first.daysLeft, 365);
+  const last = getSubscriptionStatus(
+    { billing_cycle: 'annual', licence_expires_at: '2027-12-29' },
+    new Date('2027-12-29T23:59:59Z')
+  );
+  assert.equal(last.daysLeft, 0);
+  assert.equal(last.state, 'expiring_soon');
+});
+
 test('financial year invoice numbering uses April-March FY format', () => {
   const fyNov = currentFinancialYear(new Date('2026-11-10T10:00:00Z'));
   const fyFeb = currentFinancialYear(new Date('2027-02-10T10:00:00Z'));

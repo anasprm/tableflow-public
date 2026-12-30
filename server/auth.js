@@ -237,7 +237,21 @@ export function verifyAnnualLicenceKey(restaurantId, plan, key) {
   if (!key || !['starter', 'growth', 'pro'].includes(plan)) {
     return { valid: false, expiresAt: null, expiryYear: null };
   }
-  const cleanKey = String(key).trim().toUpperCase();
+  const rawKey = String(key).trim();
+  const cleanKey = rawKey.toUpperCase();
+  const signedMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
+  if (signedMatch && process.env.LICENCE_PUBLIC_KEY) {
+    const expiryYear = Number(signedMatch[2]);
+    const payload = `tableflow:${restaurantId}:${plan}:${expiryYear}`;
+    try {
+      const signature = Buffer.from(signedMatch[3], 'base64url');
+      const valid = crypto.verify(null, Buffer.from(payload), process.env.LICENCE_PUBLIC_KEY, signature);
+      if (valid) {
+        const expiresAt = `${expiryYear}-12-31`;
+        return { valid: true, expiresAt, expiryYear };
+      }
+    } catch {}
+  }
   const annualMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([0-9A-F]{4})-([0-9A-F]{4})-([0-9A-F]{4})$/.exec(cleanKey);
   if (annualMatch) {
     const expiryYear = Number(annualMatch[2]);
@@ -276,15 +290,21 @@ export function verifyLicenceKey(restaurantId, plan, key) {
   return verifyAnnualLicenceKey(restaurantId, plan, key).valid;
 }
 
-export function getSubscriptionStatus(restaurant) {
+export function getSubscriptionStatus(restaurant, now = new Date()) {
   const startsAt = restaurant?.licence_started_at || '';
   const expiresAt = restaurant?.licence_expires_at || '';
   const billingCycle = restaurant?.billing_cycle || 'annual';
   if (!expiresAt) {
     return { state: 'active', billingCycle, startsAt, expiresAt: '', daysLeft: 365 };
   }
-  const expMs = new Date(`${expiresAt.slice(0, 10)}T23:59:59Z`).getTime();
-  const daysLeft = Math.ceil((expMs - Date.now()) / (24 * 60 * 60 * 1000));
-  const state = daysLeft < 0 ? 'expired' : daysLeft <= 30 ? 'expiring_soon' : 'active';
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const expUtc = Date.UTC(
+    Number(expiresAt.slice(0, 4)),
+    Number(expiresAt.slice(5, 7)) - 1,
+    Number(expiresAt.slice(8, 10))
+  );
+  const rawDaysLeft = Math.ceil((expUtc - todayUtc) / (24 * 60 * 60 * 1000));
+  const daysLeft = Math.max(0, rawDaysLeft);
+  const state = rawDaysLeft < 0 ? 'expired' : daysLeft <= 30 ? 'expiring_soon' : 'active';
   return { state, billingCycle, startsAt, expiresAt: expiresAt.slice(0, 10), daysLeft };
 }
