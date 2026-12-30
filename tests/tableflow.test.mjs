@@ -326,6 +326,15 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const ownerH = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' };
     const waiterH = { Authorization: `Bearer ${waiterToken}`, 'Content-Type': 'application/json' };
 
+    // B10: Paid bills without payment rows still appear in Payment Methods.
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    db.prepare(`
+      INSERT INTO bills (restaurant_id, invoice_no, channel, status, payment_method, total_amount, opened_at, closed_at)
+      VALUES (?, 'INV-PAYMENT-FALLBACK', 'dine_in', 'paid', 'cash', 100, datetime('now'), datetime('now'))
+    `).run(r.id);
+    const paymentRes = await fetch(`${baseUrl}/api/admin/analytics/revenue?month=${currentMonth}`, { headers: ownerH }).then((x) => x.json());
+    assert.ok((paymentRes.byPayment || []).some((p) => p.method === 'cash' && Number(p.amount) >= 100));
+
     // C3: SQL totals match entire DB (>150 bills)
     const totalBillsDb = db.prepare('SELECT COUNT(*) as c FROM bills WHERE restaurant_id = ?').get(r.id).c;
     assert.ok(totalBillsDb > 150, `Expected >150 bills, got ${totalBillsDb}`);

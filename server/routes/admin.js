@@ -1260,14 +1260,25 @@ router.get('/analytics/revenue', requireRole('owner', 'manager'), requirePlanFea
 
   const byPayment = db
     .prepare(`
-      SELECT method, COUNT(*) as count, ROUND(SUM(amount), 2) as amount
-      FROM bill_payments bp
-      JOIN bills b ON b.id = bp.bill_id
-      WHERE bp.restaurant_id = ? AND b.status = 'paid'
-        AND COALESCE(b.closed_at, b.opened_at) >= ? AND COALESCE(b.closed_at, b.opened_at) < ?
+      SELECT method, SUM(count) as count, ROUND(SUM(amount), 2) as amount
+      FROM (
+        SELECT bp.method as method, COUNT(*) as count, SUM(bp.amount) as amount
+        FROM bill_payments bp
+        JOIN bills b ON b.id = bp.bill_id
+        WHERE bp.restaurant_id = ? AND b.status = 'paid'
+          AND COALESCE(b.closed_at, b.opened_at) >= ? AND COALESCE(b.closed_at, b.opened_at) < ?
+        GROUP BY bp.method
+        UNION ALL
+        SELECT COALESCE(NULLIF(b.payment_method, ''), 'unpaid') as method, COUNT(*) as count, SUM(b.total_amount) as amount
+        FROM bills b
+        WHERE b.restaurant_id = ? AND b.status = 'paid'
+          AND COALESCE(b.closed_at, b.opened_at) >= ? AND COALESCE(b.closed_at, b.opened_at) < ?
+          AND NOT EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.id)
+        GROUP BY method
+      )
       GROUP BY method
     `)
-    .all(rid, mBounds.startSql, mBounds.endSql);
+    .all(rid, mBounds.startSql, mBounds.endSql, rid, mBounds.startSql, mBounds.endSql);
 
   const monthBills = db
     .prepare(`

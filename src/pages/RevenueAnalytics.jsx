@@ -217,15 +217,21 @@ export default function RevenueAnalytics() {
           <h2 className="text-sm font-semibold text-zinc-900">Payment Methods</h2>
           <p className="mb-2 text-xs text-zinc-500">Share by tender type</p>
           <div className="h-64 w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%" debounce={60}>
-              <PieChart>
-                <Pie data={data.byPayment} dataKey="amount" nameKey="method" innerRadius={48} outerRadius={78} paddingAngle={2}>
-                  {data.byPayment.map((_, idx) => <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />)}
-                </Pie>
-                <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
-                <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v) => String(v).replace('_', ' ').toUpperCase()} />
-              </PieChart>
-            </ResponsiveContainer>
+            {data.byPayment.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-center text-xs text-zinc-500">
+                No payment-method data for this month.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%" debounce={60}>
+                <PieChart>
+                  <Pie data={data.byPayment} dataKey="amount" nameKey="method" innerRadius={48} outerRadius={78} paddingAngle={2}>
+                    {data.byPayment.map((_, idx) => <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip formatter={(val) => formatMoney(val, sym)} contentStyle={{ borderRadius: 8, borderColor: '#e5e3dc', fontSize: 12 }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v) => String(v).replace('_', ' ').toUpperCase()} />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
       </div>
