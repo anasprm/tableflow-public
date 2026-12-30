@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 
-// Run all tests against an isolated temporary SQLite DB
+// Run all tests against an explicit DB_PATH when supplied; otherwise isolate.
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tableflow-test-'));
-process.env.DB_PATH = path.join(tmpDir, 'test.sqlite');
-process.env.BACKUP_DIR = path.join(tmpDir, 'backups');
+process.env.DB_PATH ||= path.join(tmpDir, 'test.sqlite');
+process.env.BACKUP_DIR ||= path.join(tmpDir, 'backups');
 process.env.JWT_SECRET = 'test-secret-key-for-automated-tests-only-123456';
 process.env.ALLOW_PLAN_SWITCH = '0';
 
@@ -90,6 +90,13 @@ test('generateInvoiceNo and generateOrderNo increment monotonically', () => {
 
   const ord1 = generateOrderNo(r.id);
   assert.match(ord1, /^KOT-\d+$/);
+});
+
+test('rapid order-number reservation never reuses a number', () => {
+  const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();
+  const numbers = Array.from({ length: 50 }, () => generateOrderNo(r.id));
+  assert.equal(new Set(numbers).size, 50);
+  assert.ok(numbers.every((n) => /^KOT-\d+$/.test(n)));
 });
 
 test('PIN hashing and verification work securely', () => {

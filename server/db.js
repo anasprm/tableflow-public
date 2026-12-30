@@ -205,6 +205,12 @@ export function initSchema() {
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS order_number_sequences (
+      restaurant_id INTEGER PRIMARY KEY,
+      next_no INTEGER NOT NULL DEFAULT 101,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS expenses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       restaurant_id INTEGER NOT NULL,
@@ -432,6 +438,24 @@ export function initSchema() {
     `);
   } catch {}
 
+  // Existing duplicate order numbers must remain untouched. A partial unique
+  // index protects every other number while allowing old duplicates to coexist.
+  try {
+    const duplicateNos = db
+      .prepare(`
+        SELECT order_no FROM orders
+        GROUP BY restaurant_id, order_no HAVING COUNT(*) > 1
+      `)
+      .all()
+      .map((r) => String(r.order_no));
+    const excluded = duplicateNos.length
+      ? ` WHERE order_no NOT IN (${duplicateNos.map((n) => `'${n.replaceAll("'", "''")}'`).join(',')})`
+      : '';
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_restaurant_order_no ON orders(restaurant_id, order_no)${excluded};`);
+  } catch (err) {
+    console.error('Order-number unique index migration failed:', err.message);
+  }
+
   // Performance indexes for billing/orders/customers pagination
   try {
     db.exec(`
@@ -547,11 +571,29 @@ export function generateInvoiceNo(restaurantId) {
 }
 
 export function generateOrderNo(restaurantId) {
-  const row = db
-    .prepare("SELECT MAX(CAST(substr(order_no, 5) AS INTEGER)) as max_seq FROM orders WHERE restaurant_id = ? AND order_no LIKE 'KOT-%'")
-    .get(restaurantId);
-  const nextSeq = Math.max(100, Number(row?.max_seq) || 100) + 1;
-  return `KOT-${nextSeq}`;
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const seq = db.prepare('SELECT next_no FROM order_number_sequences WHERE restaurant_id = ?').get(restaurantId);
+    const maxRow = db
+      .prepare("SELECT MAX(CAST(substr(order_no, 5) AS INTEGER)) as max_seq FROM orders WHERE restaurant_id = ? AND order_no LIKE 'KOT-%'")
+      .get(restaurantId);
+    const current = Math.max(
+      100,
+      Number(seq?.next_no) || 100,
+      Number(maxRow?.max_seq) || 100
+    );
+    const nextSeq = current + 1;
+    db.prepare(`
+      INSERT INTO order_number_sequences (restaurant_id, next_no)
+      VALUES (?, ?)
+      ON CONFLICT(restaurant_id) DO UPDATE SET next_no = excluded.next_no
+    `).run(restaurantId, nextSeq);
+    db.exec('COMMIT;');
+    return `KOT-${nextSeq}`;
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
 }
 
 export function recalculateBill(billId) {

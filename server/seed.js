@@ -344,7 +344,7 @@ export function seedIfEmpty() {
 
       const ym = `${String(year).slice(-2)}${pad(month + 1)}`;
       const invNo = `INV-${ym}-${String(invoiceSeq++).padStart(4, '0')}`;
-      const ordNo = `KOT-${((orderSeq++) % 900) + 101}`;
+      const ordNo = `KOT-${orderSeq++}`;
 
       const billRes = insertBill.run(
         rid,
@@ -447,7 +447,7 @@ export function seedIfEmpty() {
   function createLiveScenario({ tableCode, channel, source, status, billRequested, guests, customerName, phone, address, instructions, deliveryStatus, kitchenStatus, minutesAgo, dishList, notes = '' }) {
     const tId = tableCode ? tableIds[tableCode] : null;
     const invNo = `INV-${ymNow}-${String(invoiceSeq++).padStart(4, '0')}`;
-    const ordNo = `KOT-${((orderSeq++) % 900) + 101}`;
+    const ordNo = `KOT-${orderSeq++}`;
     const openedAt = minsAgo(minutesAgo);
 
     const bRes = db.prepare(`
