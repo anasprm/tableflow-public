@@ -161,7 +161,9 @@ router.get('/dashboard', (req, res) => {
 
   const recentOrders = db
     .prepare(`
-      SELECT o.*, t.code as table_code, b.invoice_no, b.total_amount, b.status as bill_status
+      SELECT o.*, t.code as table_code, b.invoice_no, b.total_amount, b.status as bill_status,
+             COALESCE((SELECT SUM(oi.unit_price*oi.quantity) FROM order_items oi
+                       WHERE oi.order_id=o.id AND oi.item_status!='voided'),0) as ticket_amount
       FROM orders o
       LEFT JOIN dining_tables t ON t.id = o.table_id
       LEFT JOIN bills b ON b.id = o.bill_id
@@ -694,6 +696,13 @@ router.patch('/orders/:id/status', (req, res) => {
 
   if (nextKitchen === 'cancelled' || nextDelivery === 'cancelled') {
     logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'order_cancelled', entity: 'order', entityId: order.id, details: { orderNo: order.order_no, reason: cancel_reason || '' } });
+  }
+
+  if (nextKitchen === 'served' || nextDelivery === 'delivered') {
+    db.prepare(`
+      UPDATE alerts SET resolved=1
+      WHERE restaurant_id=? AND order_id=? AND type IN ('new_qr_order','new_delivery') AND resolved=0
+    `).run(rid, order.id);
   }
 
   // Sync non-voided item statuses

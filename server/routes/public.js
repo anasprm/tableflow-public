@@ -507,10 +507,11 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
     channel === 'dine_in'
       ? `New QR order ${orderNo} from Table ${table.code} (${validatedItems.reduce((s, v) => s + v.qty, 0)} items)`
       : `New ${channel} order ${orderNo} from ${cleanName} (${restaurant.currency_symbol}${updatedBill.total_amount})`;
-  db.prepare('INSERT INTO alerts (restaurant_id, table_id, bill_id, type, message) VALUES (?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO alerts (restaurant_id, table_id, bill_id, order_id, type, message) VALUES (?, ?, ?, ?, ?, ?)').run(
     restaurant.id,
     table?.id || null,
     billId,
+    orderId,
     alertType,
     alertMsg
   );

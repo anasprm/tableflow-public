@@ -390,6 +390,7 @@ export function initSchema() {
     "ALTER TABLE promos ADD COLUMN ends_at TEXT DEFAULT '';",
     "ALTER TABLE promos ADD COLUMN usage_limit INTEGER DEFAULT NULL;",
     "ALTER TABLE dining_tables ADD COLUMN qr_token TEXT DEFAULT '';",
+    "ALTER TABLE alerts ADD COLUMN order_id INTEGER;",
     "ALTER TABLE dining_tables ADD COLUMN reserved_for TEXT DEFAULT '';",
     "ALTER TABLE dining_tables ADD COLUMN reserved_phone TEXT DEFAULT '';",
     "ALTER TABLE dining_tables ADD COLUMN reserved_at TEXT DEFAULT '';",

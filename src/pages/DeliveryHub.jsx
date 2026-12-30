@@ -13,7 +13,7 @@ const STAGES = [
   { key: 'preparing', label: 'Preparing', next: 'ready', nextLabel: 'Mark Ready' },
   { key: 'ready', label: 'Ready', next: 'out_for_delivery', nextLabel: 'Dispatch' },
   { key: 'out_for_delivery', label: 'Out for Delivery', next: 'delivered', nextLabel: 'Delivered' },
-  { key: 'delivered', label: 'Completed', next: null, nextLabel: '' },
+  { key: 'delivered', label: 'Awaiting payment / Completed', next: null, nextLabel: '' },
 ];
 
 export default function DeliveryHub() {

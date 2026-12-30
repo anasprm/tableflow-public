@@ -112,6 +112,11 @@ export default function Dashboard() {
                 <ArrowRight className="h-3.5 w-3.5 shrink-0 text-red-700" />
               </Link>
             ))}
+            {(data.staleOrders || []).length > 4 && (
+              <Link to="/app/kitchen" className="flex items-center justify-center rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs font-semibold text-amber-900 hover:border-amber-400">
+                View all stale tickets ({data.staleOrders.length})
+              </Link>
+            )}
             {(data.staleOrders || []).slice(0, 4).map((o) => (
               <div
                 key={`so-${o.id}`}
@@ -362,7 +367,7 @@ export default function Dashboard() {
                   </td>
                   <td className="px-5 py-3"><StatusPill status={o.kitchen_status} /></td>
                   <td className="px-5 py-3"><StatusPill status={o.bill_status} /></td>
-                  <td className="font-mono-num px-5 py-3 text-right font-semibold text-zinc-900">{formatMoney(o.total_amount, sym)}</td>
+                  <td className="font-mono-num px-5 py-3 text-right font-semibold text-zinc-900">{formatMoney(o.ticket_amount ?? o.total_amount, sym)}</td>
                 </tr>
               ))}
             </tbody>

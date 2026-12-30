@@ -368,6 +368,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     // H2: Dashboard always returns 7 dates in dailyTrend
     const dashRes = await fetch(`${baseUrl}/api/admin/dashboard`, { headers: ownerH }).then((x) => x.json());
     assert.equal(dashRes.dailyTrend.length, 7);
+    assert.ok(dashRes.recentOrders.every((o) => Number.isFinite(Number(o.ticket_amount))));
 
     // C7: Waiter cannot read revenue, settings, audit logs, or delete staff
     const revWaiter = await fetch(`${baseUrl}/api/admin/analytics/revenue`, { headers: waiterH });
