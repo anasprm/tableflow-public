@@ -488,8 +488,8 @@ export default function SettingsSaaS() {
             </button>
           </div>
         </div>
-        <div className="grid gap-3 text-xs sm:grid-cols-2">
-          <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
+        <div className="grid min-w-0 gap-3 text-xs sm:grid-cols-2">
+          <div className="min-w-0 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
             <p className="text-xs font-medium text-[#636b73]">Local SQLite Database</p>
             <p className="font-mono-num mt-1 truncate font-medium text-[#141618]">{storage?.dbPath}</p>
             <p className="font-mono-num mt-1 text-xs text-[#636b73]">
@@ -499,21 +499,21 @@ export default function SettingsSaaS() {
               Last backup: {storage?.lastBackupAt ? new Date(storage.lastBackupAt).toLocaleString('en-IN') : 'None yet'}
             </p>
           </div>
-          <div className="rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
+          <div className="min-w-0 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
             <p className="text-xs font-medium text-[#636b73]">Shop Wi-Fi URL (for kitchen/waiter tablets)</p>
             <p className="font-mono-num mt-1 font-semibold text-[#141618]">{storage?.lanUrls?.[0] || storage?.localUrl}</p>
             <p className="mt-1 text-xs text-[#636b73]">Works offline across local Wi-Fi</p>
           </div>
-          <div className="sm:col-span-2">
+          <div className="min-w-0 sm:col-span-2">
             <label className="tf-label flex items-center gap-1.5">
               <Globe className="h-3.5 w-3.5 text-[#d9480f]" /> Public Online QR Base URL (optional)
             </label>
-            <div className="flex gap-2">
+            <div className="flex min-w-0 gap-2">
               <input
                 value={form.public_qr_url || ''}
                 onChange={(e) => setForm({ ...form, public_qr_url: e.target.value })}
                 placeholder="https://menu.yourshop.com (leave blank to use current host)"
-                className="tf-input px-3 py-2 text-sm"
+                className="tf-input min-w-0 px-3 py-2 text-sm"
               />
               <button type="button" onClick={saveSettings} className="tf-btn-primary shrink-0 px-4 py-2 text-xs">
                 Apply URL
@@ -523,31 +523,31 @@ export default function SettingsSaaS() {
               Every QR code in QR Codes &amp; Payment QR links will use this online address when set.
             </p>
           </div>
-          <div className="sm:col-span-2">
+          <div className="min-w-0 sm:col-span-2">
             <label className="tf-label">External Backup Folder (optional absolute path)</label>
-            <div className="flex gap-2">
+            <div className="flex min-w-0 gap-2">
               <input
                 value={form.backup_dir || ''}
                 onChange={(e) => setForm({ ...form, backup_dir: e.target.value })}
                 placeholder="e.g. D:\\TableFlowBackups or /mnt/backup"
-                className="tf-input font-mono-num px-3 py-2 text-xs"
+                className="tf-input min-w-0 font-mono-num px-3 py-2 text-xs"
               />
               <button type="button" onClick={saveSettings} className="tf-btn-secondary shrink-0 px-4 py-2 text-xs">
                 Save Folder
               </button>
             </div>
             <p className="mt-1 text-xs text-[#5c646c]">
-              Active folder: <code className="rounded bg-[#efede8] px-1">{storage?.backupDir}</code>
+              Active folder: <code className="break-all rounded bg-[#efede8] px-1">{storage?.backupDir}</code>
             </p>
           </div>
-          <div className="sm:col-span-2">
+          <div className="min-w-0 sm:col-span-2">
             <label className="tf-label">Optional Cloud Sync Webhook (HTTPS)</label>
-            <div className="flex gap-2">
+            <div className="flex min-w-0 gap-2">
               <input
                 value={form.cloud_sync_endpoint || ''}
                 onChange={(e) => setForm({ ...form, cloud_sync_endpoint: e.target.value })}
                 placeholder="https://relay.yourshop.com/tableflow-sync"
-                className="tf-input px-3 py-2 text-sm"
+                className="tf-input min-w-0 px-3 py-2 text-sm"
               />
               <button type="button" onClick={saveSettings} className="tf-btn-secondary shrink-0 px-4 py-2 text-xs">
                 Save Relay

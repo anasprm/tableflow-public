@@ -14,7 +14,7 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', res
   }, [url]);
 
   return (
-    <div className="print-break-inside-avoid tf-card tf-card-interactive relative flex flex-col items-center overflow-hidden p-5 text-center">
+    <div className="print-break-inside-avoid tf-card tf-card-interactive relative flex min-w-0 w-full flex-col items-center overflow-hidden p-5 text-center">
       <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5" style={{ backgroundColor: accent }} />
       <p className="mt-1 text-xs font-semibold text-zinc-700">{restaurant?.name}</p>
       <span className="mt-1.5 rounded-md px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-white" style={{ backgroundColor: accent }}>
@@ -27,7 +27,7 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', res
       </div>
       <p className="text-xs font-medium text-zinc-700">Scan to open</p>
       {malayalamNote && <p className="mt-0.5 text-xs text-zinc-600">{malayalamNote}</p>}
-      <p className="mt-1 max-w-full truncate font-mono text-xs text-zinc-500" title={url}>{url}</p>
+      <p className="mt-1 w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs text-zinc-500" title={url}>{url}</p>
       <div className="no-print mt-3 flex w-full gap-1.5">
         <button
           onClick={() => !disableDownload && dataUrl && downloadDataUrl(dataUrl, filename)}
@@ -203,7 +203,7 @@ export default function QRStudio() {
                     const checked = Boolean(selectedPrintIds[t.id]);
                     const hideOnPrint = anySelected && !checked;
                     return (
-                      <div key={t.id} className={`relative ${hideOnPrint ? 'print:hidden' : ''}`}>
+                      <div key={t.id} className={`relative min-w-0 ${hideOnPrint ? 'print:hidden' : ''}`}>
                         <label className="no-print absolute right-3 top-3 z-10 flex cursor-pointer items-center gap-1 rounded-md border border-[#e5e3dc] bg-white/95 px-1.5 py-1 text-xs font-medium text-zinc-700">
                           <input
                             type="checkbox"
