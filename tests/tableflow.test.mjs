@@ -335,6 +335,20 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const ownerH = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' };
     const waiterH = { Authorization: `Bearer ${waiterToken}`, 'Content-Type': 'application/json' };
 
+    // B8: Reviewed stale close requires a reason and closes without delete.
+    const openBill = db.prepare("SELECT id FROM bills WHERE restaurant_id=? AND status IN ('open','pending_payment') LIMIT 1").get(r.id);
+    const staleRes = db.prepare(`
+      INSERT INTO orders (restaurant_id,order_no,bill_id,channel,kitchen_status,delivery_status,created_at)
+      VALUES (?, 'KOT-STALE-TEST', ?, 'dine_in', 'preparing', NULL, datetime('now','-5 hours'))
+    `).run(r.id, openBill.id);
+    const staleClose = await fetch(`${baseUrl}/api/admin/orders/${Number(staleRes.lastInsertRowid)}/stale-close`, {
+      method: 'POST', headers: ownerH, body: JSON.stringify({ reason: 'Ticket abandoned after testing' }),
+    });
+    assert.equal(staleClose.status, 200);
+    const staleStatus = db.prepare('SELECT kitchen_status,cancel_reason FROM orders WHERE id=?').get(Number(staleRes.lastInsertRowid));
+    assert.equal(staleStatus.kitchen_status, 'stale_closed');
+    assert.equal(staleStatus.cancel_reason, 'Ticket abandoned after testing');
+
     // B10: Paid bills without payment rows still appear in Payment Methods.
     const currentMonth = new Date().toISOString().slice(0, 7);
     db.prepare(`

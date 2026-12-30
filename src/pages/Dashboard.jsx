@@ -50,6 +50,16 @@ export default function Dashboard() {
   const hasRevenue = planHasFeature(restaurant?.plan, 'revenue');
   const hasDelivery = planHasFeature(restaurant?.plan, 'delivery');
   const hasInventory = planHasFeature(restaurant?.plan, 'inventory');
+  const closeStale = async (o) => {
+    const reason = window.prompt(`Reason for closing stale ticket ${o.order_no}:`);
+    if (!reason?.trim()) return;
+    try {
+      await apiFetch(`/api/admin/orders/${o.id}/stale-close`, { method: 'POST', body: { reason: reason.trim() } });
+      load();
+    } catch (err) {
+      window.alert(err.message);
+    }
+  };
   const formatDayTick = (d) => {
     if (!d) return '';
     const dt = new Date(`${d}T12:00:00Z`);
@@ -103,17 +113,16 @@ export default function Dashboard() {
               </Link>
             ))}
             {(data.staleOrders || []).slice(0, 4).map((o) => (
-              <Link
+              <div
                 key={`so-${o.id}`}
-                to="/app/kitchen"
                 className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 hover:border-amber-400"
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-amber-900">Stale ticket: {o.order_no}</p>
                   <p className="truncate text-zinc-600">{o.table_code || o.channel} · {formatElapsed(o.created_at)}</p>
                 </div>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-amber-700" />
-              </Link>
+                <button onClick={() => closeStale(o)} className="shrink-0 rounded-md border border-amber-300 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100">Close stale</button>
+              </div>
             ))}
             {(data.staleTables || []).slice(0, 3).map((t) => (
               <Link

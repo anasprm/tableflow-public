@@ -4,16 +4,26 @@ import path from 'node:path';
 import { db, dbPath, backupDir, getEffectiveBackupDir } from './db.js';
 
 export function getLanUrls(port = 3010) {
-  const urls = [];
+  const entries = [];
   const nets = os.networkInterfaces();
+  const virtualName = /(docker|veth|virbr|vmnet|vbox|hyper-v|wsl|tailscale|tun|tap|loopback)/i;
   for (const name of Object.keys(nets)) {
+    if (virtualName.test(name)) continue;
     for (const net of nets[name] || []) {
-      if (net.family === 'IPv4' && !net.internal) {
-        urls.push(`http://${net.address}:${port}`);
+      if (net.family === 'IPv4' && !net.internal && !net.address.startsWith('169.254.')) {
+        entries.push({ name, url: `http://${net.address}:${port}` });
       }
     }
   }
-  return urls;
+  const seen = new Set();
+  return entries
+    .sort((a, b) => Number(/(?:wlan|wl|wifi|wi-fi)/i.test(b.name)) - Number(/(?:wlan|wl|wifi|wi-fi)/i.test(a.name)))
+    .map((e) => e.url)
+    .filter((url) => {
+      if (seen.has(url)) return false;
+      seen.add(url);
+      return true;
+    });
 }
 
 export function getStorageInfo(restaurantId = null, port = Number(process.env.PORT || 3010)) {

@@ -665,6 +665,7 @@ router.patch('/orders/:id/status', (req, res) => {
         billStatus: linkedBill.status,
         balanceDue,
       });
+
     }
   }
 
@@ -709,6 +710,25 @@ router.patch('/orders/:id/status', (req, res) => {
   });
 
   res.json({ ok: true, kitchen_status: nextKitchen, delivery_status: nextDelivery });
+});
+
+router.post('/orders/:id/stale-close', requireRole('owner', 'manager'), (req, res) => {
+  const rid = req.restaurant.id;
+  const reason = String(req.body?.reason || '').trim();
+  if (!reason) return res.status(400).json({ error: 'A reason is required to close a stale order.' });
+  const order = db.prepare(`
+    SELECT * FROM orders WHERE id = ? AND restaurant_id = ?
+      AND kitchen_status IN ('new','preparing','ready')
+      AND created_at <= datetime('now','-4 hours')
+  `).get(req.params.id, rid);
+  if (!order) return res.status(404).json({ error: 'Stale order not found or already reviewed.' });
+  db.prepare(`
+    UPDATE orders SET kitchen_status='stale_closed', delivery_status='stale_closed',
+      cancel_reason=?, updated_at=datetime('now') WHERE id=? AND restaurant_id=?
+  `).run(reason, order.id, rid);
+  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'order_stale_closed', entity: 'order', entityId: order.id, details: { orderNo: order.order_no, reason } });
+  emitToRestaurant(rid, 'order_updated', { orderId: order.id, kitchen_status: 'stale_closed', delivery_status: 'stale_closed' });
+  res.json({ ok: true });
 });
 
 router.patch('/order-items/:id', (req, res) => {
@@ -1758,6 +1778,21 @@ router.delete('/staff/:id', requireRole('owner'), (req, res) => {
 // --- OFFLINE STORAGE, BACKUPS & MINIMAL QR SYNC ---
 router.get('/storage', requireRole('owner', 'manager'), (req, res) => {
   res.json(getStorageInfo(req.restaurant.id));
+});
+
+router.post('/network/test', requireRole('owner', 'manager'), async (req, res) => {
+  const raw = String(req.body?.url || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\/(?:192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(raw)) {
+    return res.status(400).json({ error: 'Use a private LAN HTTP address.' });
+  }
+  try {
+    const response = await fetch(`${raw}/api/health`, { signal: AbortSignal.timeout(2500) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const health = await response.json();
+    res.json({ ok: true, url: raw, health });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: `Address did not respond: ${err.message}` });
+  }
 });
 
 router.post('/backup', requireRole('owner'), (req, res) => {

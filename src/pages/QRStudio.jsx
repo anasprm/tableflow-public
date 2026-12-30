@@ -79,6 +79,7 @@ export default function QRStudio() {
   const applyLanUrl = async (lanUrl) => {
     setSwitchingLan(true);
     try {
+      await apiFetch('/api/admin/network/test', { method: 'POST', body: { url: lanUrl } });
       const res = await apiFetch('/api/admin/settings', { method: 'PATCH', body: { public_qr_url: lanUrl } });
       setPublicQrBaseUrl(res.restaurant?.public_qr_url || lanUrl);
       updateRestaurant(res.restaurant);
@@ -143,20 +144,19 @@ export default function QRStudio() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {lanUrls[0] && (
-              <button
-                onClick={() => applyLanUrl(lanUrls[0])}
-                disabled={switchingLan}
-                className="tf-btn-primary shrink-0 px-3 py-1.5 text-xs"
-              >
-                {switchingLan ? 'Applying…' : `Use ${lanUrls[0]}`}
+            {lanUrls.map((url) => (
+              <button key={url} onClick={() => applyLanUrl(url)} disabled={switchingLan} className="tf-btn-primary shrink-0 px-3 py-1.5 text-xs">
+                {switchingLan ? 'Testing…' : `Use ${url}`}
               </button>
-            )}
+            ))}
             <Link to="/app/settings" className="tf-btn-secondary shrink-0 px-3 py-1.5 text-xs">
               Open Settings
             </Link>
           </div>
         </div>
+      )}
+      {restaurant?.public_qr_url && (
+        <p className="text-xs text-zinc-600">Chosen QR address: <strong>{restaurant.public_qr_url}</strong>. Test from phone: open this address on your phone, then scan a table QR.</p>
       )}
 
       <div>
