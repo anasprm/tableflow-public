@@ -82,6 +82,19 @@ export function initSchema() {
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS table_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      table_id INTEGER NOT NULL,
+      session_token TEXT NOT NULL UNIQUE,
+      staff_approved INTEGER DEFAULT 0,
+      first_order_id INTEGER,
+      started_at TEXT DEFAULT (datetime('now')),
+      closed_at TEXT,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE,
+      FOREIGN KEY (table_id) REFERENCES dining_tables(id) ON DELETE CASCADE
+    );
+
     CREATE TABLE IF NOT EXISTS menu_categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       restaurant_id INTEGER NOT NULL,
@@ -435,6 +448,13 @@ export function initSchema() {
         price_paise = CAST(ROUND(price * 100) AS INTEGER),
         cost_paise = CAST(ROUND(cost_price * 100) AS INTEGER)
       WHERE price_paise = 0 AND price > 0;
+    `);
+  } catch {}
+
+  try {
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_table_sessions_active ON table_sessions(table_id, closed_at);
+      CREATE INDEX IF NOT EXISTS idx_table_sessions_token ON table_sessions(session_token);
     `);
   } catch {}
 

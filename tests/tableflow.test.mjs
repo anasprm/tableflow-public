@@ -33,6 +33,7 @@ const { default: publicRoutes } = await import('../server/routes/public.js');
 const { default: adminRoutes } = await import('../server/routes/admin.js');
 const { signToken } = await import('../server/auth.js');
 const { default: express } = await import('express');
+const { deliveryStatusForKitchen, kitchenStatusForDelivery } = await import('../server/order-status.js');
 
 initSchema();
 seedIfEmpty();
@@ -97,6 +98,14 @@ test('rapid order-number reservation never reuses a number', () => {
   const numbers = Array.from({ length: 50 }, () => generateOrderNo(r.id));
   assert.equal(new Set(numbers).size, 50);
   assert.ok(numbers.every((n) => /^KOT-\d+$/.test(n)));
+});
+
+test('canonical kitchen/delivery status mapping never skips dispatch', () => {
+  assert.equal(deliveryStatusForKitchen('delivery', 'preparing'), 'preparing');
+  assert.equal(deliveryStatusForKitchen('delivery', 'served'), 'out_for_delivery');
+  assert.equal(deliveryStatusForKitchen('pickup', 'served'), 'delivered');
+  assert.equal(kitchenStatusForDelivery('delivery', 'out_for_delivery'), 'served');
+  assert.equal(kitchenStatusForDelivery('delivery', 'delivered'), 'served');
 });
 
 test('PIN hashing and verification work securely', () => {
@@ -361,6 +370,8 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     assert.equal(badTok.status, 403);
     const okTok = await fetch(`${baseUrl}/api/public/${r.slug}/menu?table=${table.code}&t=${table.qr_token}`);
     assert.equal(okTok.status, 200);
+    const okTokData = await okTok.json();
+    assert.ok(okTokData.tableSessionToken);
 
     const badOrderTok = await fetch(`${baseUrl}/api/public/${r.slug}/orders`, {
       method: 'POST',
@@ -454,13 +465,16 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
       assert.equal(resp.status, 403, `Expected 403 for Waiter on ${resp.url}, got ${resp.status}`);
     }
 
-    // C10: Settling a dine-in table bill auto-rotates its qr_token
+    // C10: Settling a dine-in table bill closes its session, not permanent QR
     const dineTable = db.prepare("SELECT * FROM dining_tables WHERE restaurant_id = ? AND status = 'available' LIMIT 1").get(r.id);
-    const oldToken = dineTable.qr_token;
+    const permanentQr = dineTable.qr_token;
+    const sessionRes = await fetch(`${baseUrl}/api/public/${r.slug}/menu?table=${dineTable.code}&t=${permanentQr}`).then((x) => x.json());
+    const oldSessionToken = sessionRes.tableSessionToken;
+    assert.ok(oldSessionToken);
     const dineOrder = await fetch(`${baseUrl}/api/public/${r.slug}/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channel: 'dine_in', tableCode: dineTable.code, tableToken: oldToken, items: [{ menuItemId: item.id, quantity: 1 }] }),
+      body: JSON.stringify({ channel: 'dine_in', tableCode: dineTable.code, tableToken: oldSessionToken, items: [{ menuItemId: item.id, quantity: 1 }] }),
     }).then((x) => x.json());
     await fetch(`${baseUrl}/api/admin/bills/${dineOrder.bill.id}/pay`, {
       method: 'POST',
@@ -468,9 +482,13 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
       body: JSON.stringify({ amount: dineOrder.bill.total_amount, method: 'upi_qr' }),
     });
     const refreshedTable = db.prepare('SELECT qr_token FROM dining_tables WHERE id = ?').get(dineTable.id);
-    assert.notEqual(refreshedTable.qr_token, oldToken);
-    const staleQrCheck = await fetch(`${baseUrl}/api/public/${r.slug}/menu?table=${dineTable.code}&t=${oldToken}`);
-    assert.equal(staleQrCheck.status, 403);
+    assert.equal(refreshedTable.qr_token, permanentQr);
+    const staleSessionCheck = await fetch(`${baseUrl}/api/public/${r.slug}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'dine_in', tableCode: dineTable.code, tableToken: oldSessionToken, items: [{ menuItemId: item.id, quantity: 1 }] }),
+    });
+    assert.equal(staleSessionCheck.status, 403);
   } finally {
     server.close();
   }

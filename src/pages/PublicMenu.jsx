@@ -26,7 +26,8 @@ export default function PublicMenu() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const tableCode = searchParams.get('table') || '';
-  const tableToken = searchParams.get('t') || '';
+  const permanentTableToken = searchParams.get('t') || '';
+  const [tableToken, setTableToken] = useState(permanentTableToken);
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +56,7 @@ export default function PublicMenu() {
       const q = qs.toString() ? `?${qs.toString()}` : '';
       const res = await apiFetch(`/api/public/${slug}/menu${q}`);
       setData(res);
+      if (res.tableSessionToken) setTableToken(res.tableSessionToken);
       setError('');
     } catch (err) {
       setError(err.message);

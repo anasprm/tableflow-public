@@ -28,6 +28,7 @@ import { emitToRestaurant } from '../sse.js';
 import { getStorageInfo, queueQrSync, flushQrSyncQueue } from '../sync.js';
 import { createLocalBackup, uploadsDir, getEffectiveBackupDir, dbPath } from '../db.js';
 import { toPaise } from '../money.js';
+import { deliveryStatusForKitchen, kitchenStatusForDelivery } from '../order-status.js';
 import { buildReceiptEscPos, buildKotEscPos, buildTestEscPos, sendRawTcpPrint } from '../escpos.js';
 import {
   getBusinessDate,
@@ -667,17 +668,15 @@ router.patch('/orders/:id/status', (req, res) => {
     }
   }
 
-  // Keep kitchen & delivery synced smoothly
+  // One canonical status list: kitchen changes derive delivery, and delivery
+  // changes derive kitchen. This prevents stale or contradictory columns.
   if (kitchen_status && order.channel !== 'dine_in' && delivery_status === undefined) {
-    if (kitchen_status === 'preparing' && order.delivery_status === 'pending') nextDelivery = 'preparing';
-    if (kitchen_status === 'ready') nextDelivery = 'ready';
-    if (kitchen_status === 'cancelled') nextDelivery = 'cancelled';
+    const derived = deliveryStatusForKitchen(order.channel, kitchen_status);
+    if (derived !== undefined) nextDelivery = derived;
   }
   if (delivery_status && order.channel !== 'dine_in' && !kitchen_status) {
-    if (delivery_status === 'out_for_delivery' || delivery_status === 'delivered') nextKitchen = 'served';
-    if (delivery_status === 'ready') nextKitchen = 'ready';
-    if (delivery_status === 'preparing') nextKitchen = 'preparing';
-    if (delivery_status === 'cancelled') nextKitchen = 'cancelled';
+    const derived = kitchenStatusForDelivery(order.channel, delivery_status);
+    if (derived !== undefined) nextKitchen = derived;
   }
 
   db.prepare(`
@@ -986,13 +985,12 @@ router.post('/bills/:id/pay', (req, res) => {
     if (Number(updated.paid_amount) >= Number(updated.total_amount) - 0.01) {
       db.prepare("UPDATE bills SET status = 'paid', payment_method = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(finalMethod, req.user.name, bill.id);
       if (bill.table_id) {
-        // C10: Auto-rotate table qr_token on settlement so old guest links cannot add to a future bill
-        const nextQrToken = generateQrToken();
         db.prepare(`
           UPDATE dining_tables
-          SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL, qr_token = ?
+          SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL
           WHERE id = ? AND active_bill_id = ?
-        `).run(nextQrToken, bill.table_id, bill.id);
+        `).run(bill.table_id, bill.id);
+        db.prepare("UPDATE table_sessions SET closed_at = datetime('now') WHERE table_id = ? AND closed_at IS NULL").run(bill.table_id);
       }
       db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
     } else {

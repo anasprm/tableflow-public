@@ -30,6 +30,29 @@ function verifyTableToken(table, providedToken) {
   return crypto.timingSafeEqual(a, b);
 }
 
+function getOrCreateTableSession(table, restaurantId) {
+  let session = db.prepare(`
+    SELECT * FROM table_sessions WHERE table_id = ? AND closed_at IS NULL ORDER BY id DESC LIMIT 1
+  `).get(table.id);
+  if (!session) {
+    const result = db.prepare(`
+      INSERT INTO table_sessions (restaurant_id, table_id, session_token)
+      VALUES (?, ?, ?)
+    `).run(restaurantId, table.id, crypto.randomBytes(16).toString('hex'));
+    session = db.prepare('SELECT * FROM table_sessions WHERE id = ?').get(Number(result.lastInsertRowid));
+  }
+  return session;
+}
+
+function verifyTableSession(table, providedToken) {
+  const actual = String(providedToken || '').trim();
+  if (!actual) return null;
+  return db.prepare(`
+    SELECT * FROM table_sessions
+    WHERE table_id = ? AND session_token = ? AND closed_at IS NULL
+  `).get(table.id, actual) || null;
+}
+
 const SLUG_ALIASES = {
   'spice-ember': 'harbour-road-kitchen',
   'harbour-road-kitchen': 'spice-ember',
@@ -68,6 +91,7 @@ router.get('/:slug/menu', (req, res) => {
   const tableToken = req.query.t ? String(req.query.t).trim() : '';
   let table = null;
   let activeBill = null;
+  let tableSession = null;
 
   if (tableCode) {
     const rawTable = db
@@ -76,7 +100,9 @@ router.get('/:slug/menu', (req, res) => {
     if (!rawTable) {
       return res.status(404).json({ error: `Table ${tableCode} not found`, code: 'TABLE_NOT_FOUND' });
     }
-    if (!verifyTableToken(rawTable, tableToken)) {
+    const permanentCode = verifyTableToken(rawTable, tableToken);
+    tableSession = permanentCode ? getOrCreateTableSession(rawTable, restaurant.id) : verifyTableSession(rawTable, tableToken);
+    if (!tableSession) {
       return res.status(403).json({
         error: 'Invalid or expired table QR code. Please scan the current QR code on your table.',
         code: 'INVALID_QR_TOKEN',
@@ -113,7 +139,7 @@ router.get('/:slug/menu', (req, res) => {
     .prepare('SELECT code, type, value, min_order, max_discount, channel FROM promos WHERE restaurant_id = ? AND active = 1')
     .all(restaurant.id);
 
-  res.json({ restaurant, table, activeBill, categories, items, promos: activePromos, openStatus });
+  res.json({ restaurant, table, tableSessionToken: table ? tableSession?.session_token || '' : '', activeBill, categories, items, promos: activePromos, openStatus });
 });
 
 // POST /api/public/:slug/quote — Server-side integer-paise bill preview (matches POS/receipts exactly)
@@ -295,7 +321,7 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
     if (!table) {
       return res.status(404).json({ error: `Table ${tableCode} not found` });
     }
-    if (!verifyTableToken(table, tableToken || token)) {
+    if (!verifyTableSession(table, tableToken || token)) {
       return res.status(403).json({
         error: 'Invalid or expired table QR code. Please scan the current QR code on your table.',
         code: 'INVALID_QR_TOKEN',
@@ -522,7 +548,7 @@ router.post('/:slug/table/:tableCode/action', publicActionLimiter, (req, res) =>
   if (!table) return res.status(404).json({ error: 'Table not found' });
 
   const { action, note = '', tableToken = '', token = '' } = req.body || {};
-  if (!verifyTableToken(table, tableToken || token)) {
+  if (!verifyTableSession(table, tableToken || token)) {
     return res.status(403).json({
       error: 'Invalid or expired table QR code. Please scan the current QR code on your table.',
       code: 'INVALID_QR_TOKEN',
@@ -633,6 +659,7 @@ router.post('/bill/:billId/pay', publicActionLimiter, (req, res) => {
       db.prepare(`
         UPDATE dining_tables SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL WHERE id = ? AND active_bill_id = ?
       `).run(bill.table_id, bill.id);
+      db.prepare("UPDATE table_sessions SET closed_at = datetime('now') WHERE table_id = ? AND closed_at IS NULL").run(bill.table_id);
     }
     db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
   }
