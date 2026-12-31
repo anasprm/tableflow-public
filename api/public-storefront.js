@@ -48,7 +48,7 @@ async function ensureSchema(sql) {
       order_no TEXT DEFAULT '',
       status TEXT NOT NULL DEFAULT 'received',
       payload_json JSONB NOT NULL,
-      created_at TIMESTAMPTZ NOT NOT NULL DEFAULT NOW(),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
