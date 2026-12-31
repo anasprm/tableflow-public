@@ -79,7 +79,7 @@ export default function Dashboard() {
   const needsAttentionCount = (data.unpaidCompletedDeliveries?.length || 0) + (data.staleOrders?.length || 0) + (data.staleTables?.length || 0);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+    <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
       {loadError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       {/* Header actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">

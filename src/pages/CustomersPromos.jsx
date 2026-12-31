@@ -14,6 +14,7 @@ export default function CustomersPromos() {
   const [customerBills, setCustomerBills] = useState([]);
   const [q, setQ] = useState('');
   const [form, setForm] = useState({ code: '', type: 'percent', value: 10, min_order: 300, max_discount: 200, channel: 'all', starts_at: '', ends_at: '', usage_limit: '' });
+  const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     const [cRes, pRes] = await Promise.all([
@@ -30,7 +31,13 @@ export default function CustomersPromos() {
 
   const addPromo = async (e) => {
     e.preventDefault();
-    await apiFetch('/api/admin/promos', { method: 'POST', body: { ...form, usage_limit: form.usage_limit ? Number(form.usage_limit) : null } });
+    setError('');
+    try {
+      await apiFetch('/api/admin/promos', { method: 'POST', body: { ...form, usage_limit: form.usage_limit ? Number(form.usage_limit) : null } });
+    } catch (err) {
+      setError(err.message);
+      return;
+    }
     setForm({ code: '', type: 'percent', value: 10, min_order: 300, max_discount: 200, channel: 'all', starts_at: '', ends_at: '', usage_limit: '' });
     load();
   };
@@ -40,7 +47,8 @@ export default function CustomersPromos() {
     try {
       const res = await apiFetch(`/api/admin/customers/${c.id}`);
       setCustomerBills(res.bills || []);
-    } catch {
+    } catch (err) {
+      setError(err.message);
       setCustomerBills([]);
     }
   };
@@ -58,7 +66,8 @@ export default function CustomersPromos() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+    <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</div>}
       <div>
         <h1 className="text-xl font-bold tracking-tight text-zinc-950">Customers &amp; Promos</h1>
         <p className="text-xs text-zinc-500">Guest history and discount codes</p>

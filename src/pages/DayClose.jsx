@@ -70,7 +70,7 @@ export default function DayClose() {
   if (!preview) return <LoadingRows count={4} />;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+    <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-zinc-950">

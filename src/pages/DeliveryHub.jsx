@@ -25,6 +25,7 @@ export default function DeliveryHub() {
   const [searchQ, setSearchQ] = useState('');
   const [qrBill, setQrBill] = useState(null);
   const [unpaidError, setUnpaidError] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -38,7 +39,9 @@ export default function DeliveryHub() {
       if (searchQ.trim()) qs.set('q', searchQ.trim());
       const res = await apiFetch(`/api/admin/orders?${qs.toString()}`);
       setOrders(res.orders || []);
-    } catch {}
+    } catch (err) {
+      setLoadError(err.message);
+    }
   }, [view, searchQ]);
 
   useEffect(() => {
@@ -80,7 +83,8 @@ export default function DeliveryHub() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+    <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      {loadError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">Delivery &amp; Pickup</h1>

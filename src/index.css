@@ -494,6 +494,56 @@ table tbody tr:hover {
   }
 }
 
+.tf-page-shell {
+  max-width: 1500px !important;
+  padding-top: 28px !important;
+  padding-bottom: 32px !important;
+}
+
+.tf-page-shell h1 {
+  font-size: 28px !important;
+  line-height: 1.15 !important;
+  letter-spacing: -.035em !important;
+  color: #18202f !important;
+}
+
+.tf-page-shell h2 {
+  letter-spacing: -.025em !important;
+}
+
+.tf-page-shell table {
+  border-collapse: separate !important;
+  border-spacing: 0;
+}
+
+.tf-page-shell table thead th {
+  background: #f8f9fc !important;
+  color: #667085 !important;
+  font-size: 11px !important;
+  letter-spacing: .045em !important;
+  text-transform: uppercase;
+}
+
+.tf-page-shell table tbody tr {
+  border-color: #eceef4 !important;
+}
+
+.tf-page-shell table tbody tr:hover {
+  background: #fafbfe !important;
+}
+
+.tf-page-shell .tf-card,
+.tf-page-shell .tf-card-elevated {
+  border-color: #e5e8ef !important;
+}
+
+.tf-public-shell {
+  background:
+    radial-gradient(circle at 8% 0%, rgba(99,91,219,.055), transparent 22rem),
+    radial-gradient(circle at 92% 8%, rgba(99,91,219,.04), transparent 18rem),
+    #f7f8fb !important;
+}
+
 main,
 aside,
 section,

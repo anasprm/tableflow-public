@@ -74,7 +74,7 @@ export default function WaiterView() {
   const total = cart.reduce((s, c) => s + Number(c.price) * c.quantity, 0);
 
   return (
-    <div className="mx-auto max-w-lg space-y-4 p-4 pb-24">
+    <div className="tf-page-shell mx-auto max-w-lg space-y-4 p-4 pb-24">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-lg font-bold text-zinc-950">

@@ -62,7 +62,7 @@ export default function Landing() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#faf9f7] text-zinc-900">
+    <div className="tf-public-shell min-h-screen bg-[#faf9f7] text-zinc-900">
       <header className="sticky top-0 z-30 border-b border-[#e5e3dc] bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <Link to="/" className="flex items-center gap-2.5">
@@ -100,9 +100,9 @@ export default function Landing() {
               and monthly revenue tracking.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-2.5">
-              <button onClick={() => handleDemo('owner', '/app')} disabled={loadingDemo} className="tf-btn-primary px-5 py-3 text-sm disabled:opacity-70">
+              {!import.meta.env.PROD && <button onClick={() => handleDemo('owner', '/app')} disabled={loadingDemo} className="tf-btn-primary px-5 py-3 text-sm disabled:opacity-70">
                 {loadingDemo ? 'Opening…' : 'Open Live Demo'} <ArrowRight className="h-4 w-4" />
-              </button>
+              </button>}
               <Link to="/menu/harbour-road-kitchen?table=T-01" className="tf-btn-secondary px-4 py-3 text-sm">
                 <QrCode className="h-4 w-4 text-zinc-500" /> QR Menu
               </Link>
@@ -212,8 +212,8 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-              <Link to={`/signup?plan=${p.id}`} className={`mt-6 block py-2.5 text-center text-sm ${p.recommended ? 'tf-btn-primary' : 'tf-btn-dark'}`}>
-                Choose {p.name}
+              <Link to={`/signup?plan=${p.id}${p.id !== 'starter' ? '&licence=required' : ''}`} className={`mt-6 block py-2.5 text-center text-sm ${p.recommended ? 'tf-btn-primary' : 'tf-btn-dark'}`}>
+                {p.id === 'starter' ? 'Choose Starter' : `Create Starter + Activate ${p.name}`}
               </Link>
             </div>
           ))}

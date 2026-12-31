@@ -54,6 +54,7 @@ export default function TablesPOS() {
   const [discountInput, setDiscountInput] = useState({ type: 'percent', value: '' });
   const [tipInput, setTipInput] = useState('');
   const [payMsg, setPayMsg] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const loadData = useCallback(async () => {
     try {
@@ -61,7 +62,9 @@ export default function TablesPOS() {
       setTables(tRes.tables || []);
       setMenu(mRes);
       setSelectedTableId((prev) => prev || tRes.tables?.find((t) => t.activeBill)?.id || tRes.tables?.[0]?.id || null);
-    } catch {}
+    } catch (err) {
+      setLoadError(err.message);
+    }
   }, []);
 
   useEffect(() => {
@@ -251,7 +254,8 @@ export default function TablesPOS() {
   const posMenuItems = menu.items.filter((i) => i.is_available && (posCat === 'all' || String(i.category_id) === String(posCat)));
 
   return (
-    <div className="mx-auto max-w-7xl p-4 lg:p-6">
+    <div className="tf-page-shell mx-auto max-w-7xl p-4 lg:p-6">
+      {loadError && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">Tables &amp; POS</h1>

@@ -298,7 +298,7 @@ export default function PublicDelivery() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#faf9f7] pb-28 lg:pb-8">
+    <div className="tf-public-shell min-h-screen bg-[#faf9f7] pb-28 lg:pb-8">
       {/* Storefront Header */}
       <header className="sticky top-0 z-30 border-b border-[#e5e3dc] bg-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">

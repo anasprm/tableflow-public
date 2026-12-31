@@ -98,7 +98,7 @@ export default function QRStudio() {
     : '';
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 lg:p-6">
+    <div className="tf-page-shell mx-auto max-w-7xl space-y-6 p-4 lg:p-6">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">QR Codes</h1>

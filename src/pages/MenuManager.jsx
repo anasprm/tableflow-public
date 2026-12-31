@@ -25,6 +25,7 @@ export default function MenuManager() {
   });
   const [search, setSearch] = useState('');
   const [inlinePrice, setInlinePrice] = useState({ id: null, value: '' });
+  const [formError, setFormError] = useState('');
 
   const saveInlinePrice = async (item) => {
     const num = Number(inlinePrice.value);
@@ -32,7 +33,12 @@ export default function MenuManager() {
       setInlinePrice({ id: null, value: '' });
       return;
     }
-    await apiFetch(`/api/admin/menu/items/${item.id}`, { method: 'PATCH', body: { price: num } });
+    try {
+      await apiFetch(`/api/admin/menu/items/${item.id}`, { method: 'PATCH', body: { price: num } });
+    } catch (err) {
+      setFormError(err.message);
+      return;
+    }
     setInlinePrice({ id: null, value: '' });
     load();
   };
@@ -82,8 +88,14 @@ export default function MenuManager() {
         .filter((m) => m.name && m.name.trim())
         .map((m) => ({ name: m.name.trim(), price: Number(m.price || 0) })),
     };
-    if (editing) await apiFetch(`/api/admin/menu/items/${editing.id}`, { method: 'PATCH', body: payload });
-    else await apiFetch('/api/admin/menu/items', { method: 'POST', body: payload });
+    setFormError('');
+    try {
+      if (editing) await apiFetch(`/api/admin/menu/items/${editing.id}`, { method: 'PATCH', body: payload });
+      else await apiFetch('/api/admin/menu/items', { method: 'POST', body: payload });
+    } catch (err) {
+      setFormError(err.message);
+      return;
+    }
     setModalOpen(false);
     load();
   };
@@ -157,7 +169,8 @@ export default function MenuManager() {
   });
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+    <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      {formError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{formError}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">Menu</h1>

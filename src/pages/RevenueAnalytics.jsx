@@ -50,6 +50,7 @@ export default function RevenueAnalytics() {
   const [dayPreview, setDayPreview] = useState(null);
   const [dayForm, setDayForm] = useState({ openingCash: '0', cashPaidOut: '0', countedCash: '', notes: '' });
   const [dayMsg, setDayMsg] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [expForm, setExpForm] = useState({
     expense_date: `${currentMonthKey()}-01`,
     category: 'ingredients',
@@ -65,7 +66,9 @@ export default function RevenueAnalytics() {
       ]);
       setData(res);
       if (dc) setDayPreview(dc);
-    } catch {}
+    } catch (err) {
+      setLoadError(err.message);
+    }
   }, [month]);
 
   const submitDayClose = async (e) => {
@@ -117,7 +120,8 @@ export default function RevenueAnalytics() {
   const positiveGrowth = kpis.momGrowth >= 0;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+    <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      {loadError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">Revenue &amp; Expenses</h1>

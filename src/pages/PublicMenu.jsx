@@ -214,7 +214,7 @@ export default function PublicMenu() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+      <div className="tf-page-shell mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
         <div className="h-32 animate-pulse rounded-xl bg-[#171a1c]/15" />
         <div className="grid gap-3 sm:grid-cols-2">
           {[1, 2, 3, 4, 5, 6].map((n) => (
