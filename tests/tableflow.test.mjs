@@ -78,6 +78,7 @@ test('recalculateBill keeps service charge opt-in and never taxes service charge
 
   // Restore restaurant rate to 0
   db.prepare('UPDATE restaurants SET service_charge_rate = 0 WHERE id = ?').run(r.id);
+  db.prepare('UPDATE bills SET apply_service_charge = 0 WHERE id = ?').run(billId);
 });
 
 test('generateInvoiceNo and generateOrderNo increment monotonically', () => {
