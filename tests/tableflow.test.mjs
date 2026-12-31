@@ -615,7 +615,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const badClose = await fetch(`${baseUrl}/api/admin/day-close`, {
       method: 'POST',
       headers: ownerH,
-      body: JSON.stringify({ openingCash: 1000, cashPaidOut: 0, countedCash: 900, notes: '' }),
+      body: JSON.stringify({ businessDate: '2099-12-31', openingCash: 1000, cashPaidOut: 0, countedCash: 900, notes: '' }),
     });
     assert.equal(badClose.status, 400);
 
