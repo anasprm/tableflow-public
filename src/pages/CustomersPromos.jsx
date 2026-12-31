@@ -3,6 +3,7 @@ import { Users, Tag, Plus, Search, X } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney, formatDateTime } from '../lib/format.js';
+import { PremiumDrawer } from '../components/PremiumOverlay.jsx';
 import CustomSelect from '../components/CustomSelect.jsx';
 
 export default function CustomersPromos() {
@@ -219,16 +220,18 @@ export default function CustomersPromos() {
 
       {/* Customer Detail Drawer (Section 4.11) */}
       {selectedCustomer && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setSelectedCustomer(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-md flex-col border-l border-[#e5e3dc] bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
-              <div>
-                <h3 className="text-sm font-bold text-zinc-950">{selectedCustomer.name}</h3>
-                <p className="font-mono-num text-xs text-zinc-600">{selectedCustomer.phone}</p>
-              </div>
-              <button onClick={() => setSelectedCustomer(null)} aria-label="Close"><X className="h-4 w-4 text-zinc-500" /></button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5 text-xs">
+        <PremiumDrawer
+          open
+          onClose={() => setSelectedCustomer(null)}
+          title={selectedCustomer.name}
+          description={selectedCustomer.phone}
+          footer={
+            <button type="button" onClick={() => anonymizeCustomer(selectedCustomer)} className="w-full rounded-lg border border-red-300 bg-red-50 py-2 text-xs font-semibold text-red-800 hover:bg-red-100">
+              Anonymise Guest Data
+            </button>
+          }
+        >
+            <div className="text-xs">
               {selectedCustomer.address && <p className="mb-3 rounded-lg bg-[#f5f4f0] p-3 text-zinc-700">{selectedCustomer.address}</p>}
               <div className="mb-4 grid grid-cols-2 gap-2">
                 <div className="rounded-lg border border-[#e5e3dc] p-3">
@@ -255,13 +258,7 @@ export default function CustomersPromos() {
                 ))}
               </div>
             </div>
-            <div className="border-t border-zinc-200 p-4">
-              <button type="button" onClick={() => anonymizeCustomer(selectedCustomer)} className="w-full rounded-lg border border-red-300 bg-red-50 py-2 text-xs font-semibold text-red-800 hover:bg-red-100">
-                Anonymise Guest Data
-              </button>
-            </div>
-          </div>
-        </div>
+        </PremiumDrawer>
       )}
     </div>
   );

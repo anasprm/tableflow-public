@@ -7,6 +7,7 @@ import { DietaryDot } from '../components/Badges.jsx';
 import { buildMenuUrl } from '../lib/qr.js';
 import { planHasFeature } from '../lib/plans.js';
 import CustomSelect from '../components/CustomSelect.jsx';
+import { PremiumDrawer } from '../components/PremiumOverlay.jsx';
 
 export default function MenuManager() {
   const { restaurant } = useAuth();
@@ -359,13 +360,9 @@ export default function MenuManager() {
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setModalOpen(false)}>
-          <form onSubmit={saveItem} onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-lg flex-col border-l border-[#e5e3dc] bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
-              <h3 className="text-sm font-bold text-zinc-950">{editing ? 'Edit Dish' : 'Add Dish'}</h3>
-              <button type="button" onClick={() => setModalOpen(false)} aria-label="Close"><X className="h-4 w-4 text-zinc-500" /></button>
-            </div>
-            <div className="grid flex-1 grid-cols-2 gap-3 overflow-y-auto p-5 text-xs">
+        <PremiumDrawer open onClose={() => setModalOpen(false)} title={editing ? 'Edit Dish' : 'Add Dish'} description="Keep the menu clear, accurate, and ready for staff and guests." width="max-w-lg">
+          <form onSubmit={saveItem} className="flex h-full flex-col">
+            <div className="grid flex-1 grid-cols-2 gap-3 text-xs">
               <div>
                 <label className="mb-1 block font-medium text-zinc-700">Name (English) *</label>
                 <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="tf-input px-3 py-2 text-sm" />
@@ -521,7 +518,7 @@ export default function MenuManager() {
               </button>
             </div>
           </form>
-        </div>
+        </PremiumDrawer>
       )}
     </div>
   );
