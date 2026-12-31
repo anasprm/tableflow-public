@@ -112,8 +112,21 @@ export default function SetupWizard() {
   }
 
   return (
-    <div className="tf-public-shell min-h-screen bg-[#faf9f7] px-4 py-10">
-      <div className="mx-auto max-w-2xl">
+    <main className="grid min-h-screen bg-[#f5f7fb] lg:grid-cols-[.85fr_1.15fr]">
+      <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
+          <span className="text-lg font-bold tracking-tight">TableFlow</span>
+        </div>
+        <div className="max-w-lg">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">One-click client setup</p>
+          <h1 className="text-4xl font-bold leading-[1.08] tracking-tight">Your local POS and online storefront, configured together.</h1>
+          <p className="mt-5 text-base leading-relaxed text-slate-300">The setup wizard creates the local database, owner account, tables, public tenant, relay secret, and backup secret.</p>
+        </div>
+        <p className="text-xs text-slate-400">Local-first · Free public setup · Offline recovery</p>
+      </div>
+      <div className="flex min-h-screen items-center justify-center p-5 sm:p-8">
+      <div className="mx-auto w-full max-w-2xl">
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#635bdb] text-xs font-bold text-white">TF</span>
@@ -320,6 +333,7 @@ export default function SetupWizard() {
           )}
         </form>
       </div>
-    </div>
+      </div>
+    </main>
   );
 }
