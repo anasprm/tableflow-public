@@ -34,6 +34,7 @@ const {
 const { default: publicRoutes } = await import('../server/routes/public.js');
 const { default: adminRoutes } = await import('../server/routes/admin.js');
 const { default: authRoutes } = await import('../server/routes/auth.js');
+const { default: setupRoutes } = await import('../server/routes/setup.js');
 const { signToken, hashRecoveryCode } = await import('../server/auth.js');
 const { default: express } = await import('express');
 const { deliveryStatusForKitchen, kitchenStatusForDelivery, isValidStatusTransition } = await import('../server/order-status.js');
@@ -368,9 +369,26 @@ test('H10: opening hours helper enforces open/close windows in IST', () => {
 test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Waiter RBAC, C9 guest pay, C10 QR token, H2 7-day fill, H7 quote', async () => {
   const app = express();
   app.use(express.json());
+  let relayBody = null;
+  let provisionBody = null;
+  app.post('/relay', (req, res) => {
+    relayBody = req.body;
+    res.json({ ok: true });
+  });
+  app.post('/provision', (req, res) => {
+    provisionBody = req.body;
+    res.json({
+      publicTenantId: req.body.publicTenantId,
+      slug: req.body.slug,
+      relaySecret: 'test-relay-secret',
+      backupSecret: 'test-backup-secret',
+      publicUrl: 'https://tableflow-public.vercel.app',
+    });
+  });
   app.use('/api/public', publicRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/auth', authRoutes);
+  app.use('/api/setup', setupRoutes);
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -387,6 +405,28 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const waiterToken = signToken({ userId: waiter.id, restaurantId: r.id, role: 'waiter' });
     const ownerH = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' };
     const waiterH = { Authorization: `Bearer ${waiterToken}`, 'Content-Type': 'application/json' };
+
+    // First-run cloud retry uses the existing tenant ID and never creates a second tenant.
+    const tenantId = '550e8400-e29b-41d4-a716-446655440099';
+    db.prepare('UPDATE restaurants SET public_tenant_id=? WHERE id=?').run(tenantId, r.id);
+    process.env.TABLEFLOW_PUBLIC_API_URL = `${baseUrl}/provision`;
+    const retryCloud = await fetch(`${baseUrl}/api/setup/provision-cloud`, {
+      method: 'POST', headers: ownerH,
+    });
+    assert.equal(retryCloud.status, 200);
+    assert.equal(provisionBody.publicTenantId, tenantId);
+    assert.equal(provisionBody.slug, r.slug);
+
+    // Real menu sync pushes the actual categories/items/promos/tables snapshot.
+    db.prepare("UPDATE restaurants SET cloud_sync_endpoint=?, cloud_sync_secret=? WHERE id=?")
+      .run(`${baseUrl}/relay`, 'test-relay-secret', r.id);
+    const syncRes = await fetch(`${baseUrl}/api/admin/sync/flush`, {
+      method: 'POST', headers: ownerH,
+    });
+    assert.equal(syncRes.status, 200);
+    assert.equal(relayBody.restaurantSlug, r.slug);
+    assert.ok(relayBody.snapshot.items.length > 0);
+    assert.ok(relayBody.snapshot.categories.length > 0);
 
     // B8: Reviewed stale close requires a reason and closes without delete.
     const openBill = db.prepare("SELECT id FROM bills WHERE restaurant_id=? AND status IN ('open','pending_payment') LIMIT 1").get(r.id);
