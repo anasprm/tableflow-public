@@ -22,6 +22,7 @@ import { StatusPill, DietaryDot } from '../components/Badges.jsx';
 import QRModal from '../components/QRModal.jsx';
 import CustomSelect from '../components/CustomSelect.jsx';
 import FloorPlanCanvas from '../components/FloorPlanCanvas.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 import { ReceiptPrintModal } from '../components/ReceiptPrint.jsx';
 import { planHasFeature } from '../lib/plans.js';
 
@@ -683,7 +684,13 @@ export default function TablesPOS() {
 
       {/* Split Bill Modal (Section 6.1) */}
       {splitModal.open && activeBill && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Split bill" onClick={() => setSplitModal((s) => ({ ...s, open: false }))}>
+        <PremiumModal
+          open
+          onClose={() => setSplitModal((s) => ({ ...s, open: false }))}
+          title={`Split Bill · ${activeBill.invoice_no}`}
+          description={`Balance remaining: ${formatMoney(activeBill.balance_due, sym)}`}
+          size="sm"
+        >
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -691,11 +698,8 @@ export default function TablesPOS() {
               await settleBill(share, splitModal.method, `SPLIT-${splitModal.guests}`);
               setSplitModal((s) => ({ ...s, open: false }));
             }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl"
+            className="space-y-3"
           >
-            <h3 className="text-sm font-semibold text-zinc-950">Split Bill · {activeBill.invoice_no}</h3>
-            <p className="mt-1 text-xs text-zinc-600">Balance remaining: <strong className="font-mono-num">{formatMoney(activeBill.balance_due, sym)}</strong></p>
             <label className="tf-label mt-3">Number of guests</label>
             <input type="number" min={2} max={20} value={splitModal.guests} onChange={(e) => setSplitModal((s) => ({ ...s, guests: Number(e.target.value) }))} className="tf-input font-mono-num px-3 py-2 text-sm" />
             <label className="tf-label mt-3">Payment method for this share</label>
@@ -718,12 +722,18 @@ export default function TablesPOS() {
               <button type="submit" className="tf-btn-dark flex-1 py-2 text-xs">Record 1 Share</button>
             </div>
           </form>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Reserve Table Modal (Section 6.5) */}
       {reserveModal.open && selectedTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Reserve table" onClick={() => setReserveModal((r) => ({ ...r, open: false }))}>
+        <PremiumModal
+          open
+          onClose={() => setReserveModal((r) => ({ ...r, open: false }))}
+          title={`Reserve ${selectedTable.code}`}
+          description="Add the guest and time slot before seating."
+          size="sm"
+        >
           <form
             onSubmit={async (e) => {
               e.preventDefault();
@@ -735,10 +745,8 @@ export default function TablesPOS() {
               loadData();
               toast(`Reserved ${selectedTable.code}`);
             }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl"
+            className="space-y-3"
           >
-            <h3 className="text-sm font-semibold text-zinc-950">Reserve {selectedTable.code}</h3>
             <label className="tf-label mt-3">Guest name *</label>
             <input required value={reserveModal.name} onChange={(e) => setReserveModal((r) => ({ ...r, name: e.target.value }))} className="tf-input px-3 py-2 text-xs" />
             <label className="tf-label mt-3">Phone (optional)</label>
@@ -750,26 +758,25 @@ export default function TablesPOS() {
               <button type="submit" className="tf-btn-dark flex-1 py-2 text-xs">Confirm Reservation</button>
             </div>
           </form>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Confirm Card / UPI Payment Modal (C9: prevents accidental 1-tap settlement) */}
       {confirmPayModal.open && activeBill && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Confirm payment" onClick={() => setConfirmPayModal({ open: false, method: '', ref: '' })}>
+        <PremiumModal
+          open
+          onClose={() => setConfirmPayModal({ open: false, method: '', ref: '' })}
+          title={`Confirm ${confirmPayModal.method === 'card' ? 'Card' : 'UPI'} Payment`}
+          description={`${activeBill.invoice_no} · ${formatMoney(activeBill.balance_due, sym)} via ${confirmPayModal.method === 'card' ? 'Card' : 'UPI'}`}
+          size="sm"
+        >
           <form
             onSubmit={(e) => {
               e.preventDefault();
               settleBill(activeBill.balance_due, confirmPayModal.method, confirmPayModal.ref.trim());
             }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl"
+            className="space-y-3"
           >
-            <h3 className="text-sm font-semibold text-zinc-950">
-              Confirm {confirmPayModal.method === 'card' ? 'Card' : 'UPI'} Payment · {activeBill.invoice_no}
-            </h3>
-            <p className="mt-1 text-xs text-zinc-600">
-              Mark <strong className="font-mono-num text-zinc-950">{formatMoney(activeBill.balance_due, sym)}</strong> as received via <strong>{confirmPayModal.method === 'card' ? 'Card' : 'UPI'}</strong>?
-            </p>
             {unservedCount > 0 && (
               <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
                 {unservedCount} item{unservedCount === 1 ? '' : 's'} not yet served. Kitchen ticket will stay open marked Paid.
@@ -792,15 +799,19 @@ export default function TablesPOS() {
               </button>
             </div>
           </form>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Cash Tender Modal */}
       {cashModal.open && activeBill && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Cash payment" onClick={() => setCashModal({ open: false, received: '' })}>
-          <div className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-sm font-semibold text-zinc-950">Cash Payment · {activeBill.invoice_no}</h3>
-            <p className="mt-1 text-xs text-zinc-600">Due: <strong className="font-mono-num">{formatMoney(activeBill.balance_due, sym)}</strong></p>
+        <PremiumModal
+          open
+          onClose={() => setCashModal({ open: false, received: '' })}
+          title={`Cash Payment · ${activeBill.invoice_no}`}
+          description={`Due: ${formatMoney(activeBill.balance_due, sym)}`}
+          size="sm"
+        >
+          <div>
             <label className="tf-label mt-3">Cash received ({sym})</label>
             <input
               type="number"
@@ -839,21 +850,19 @@ export default function TablesPOS() {
               </button>
             </div>
           </div>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Move / Merge Table Modal */}
       {tableOpModal.open && selectedTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Move or merge table" onClick={() => setTableOpModal({ open: false, mode: 'move', targetId: '' })}>
-          <form onSubmit={runTableOp} className="w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-sm font-semibold text-zinc-950">
-              {tableOpModal.mode === 'merge' ? `Merge ${selectedTable.code} into…` : `Move ${selectedTable.code} to…`}
-            </h3>
-            <p className="mt-1 text-xs text-zinc-600">
-              {tableOpModal.mode === 'merge'
-                ? 'Orders and payments will move to the target table bill.'
-                : 'Active bill and orders will transfer to an open table.'}
-            </p>
+        <PremiumModal
+          open
+          onClose={() => setTableOpModal({ open: false, mode: 'move', targetId: '' })}
+          title={tableOpModal.mode === 'merge' ? `Merge ${selectedTable.code} into…` : `Move ${selectedTable.code} to…`}
+          description={tableOpModal.mode === 'merge' ? 'Orders and payments will move to the target table bill.' : 'Active bill and orders will transfer to an open table.'}
+          size="sm"
+        >
+          <form onSubmit={runTableOp} className="space-y-3">
             <CustomSelect
               ariaLabel="Select target table"
               placeholder="Select target table"
@@ -875,7 +884,7 @@ export default function TablesPOS() {
               </button>
             </div>
           </form>
-        </div>
+        </PremiumModal>
       )}
 
       <QRModal
