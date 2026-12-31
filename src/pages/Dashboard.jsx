@@ -24,13 +24,16 @@ export default function Dashboard() {
   const { restaurant } = useAuth();
   const { subscribe } = useRealtime();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState('');
   const sym = restaurant?.currency_symbol || '₹';
 
   const load = useCallback(async () => {
     try {
       const res = await apiFetch('/api/admin/dashboard');
       setData(res);
-    } catch {}
+    } catch (err) {
+      setLoadError(err.message);
+    }
   }, []);
 
   useEffect(() => {
@@ -60,6 +63,14 @@ export default function Dashboard() {
       window.alert(err.message);
     }
   };
+  const resolvePendingAlert = async (id) => {
+    try {
+      await apiFetch(`/api/admin/alerts/${id}/resolve`, { method: 'POST' });
+      load();
+    } catch (err) {
+      window.alert(err.message);
+    }
+  };
   const formatDayTick = (d) => {
     if (!d) return '';
     const dt = new Date(`${d}T12:00:00Z`);
@@ -69,6 +80,7 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      {loadError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       {/* Header actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -94,56 +106,78 @@ export default function Dashboard() {
 
       {/* Needs Attention banner (C6 unpaid completed deliveries + H4 stale orders/tables) */}
       {needsAttentionCount > 0 && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <AlertTriangle className="h-4 w-4 text-amber-700" /> Needs Attention ({needsAttentionCount})
-          </h2>
-          <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm" aria-labelledby="needs-attention-title">
+          <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50/70 px-4 py-3">
+            <h2 id="needs-attention-title" className="flex items-center gap-2 text-sm font-semibold text-amber-950">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <AlertTriangle className="h-3.5 w-3.5" />
+              </span>
+              Needs Attention
+            </h2>
+            <span className="font-mono-num rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
+              {needsAttentionCount}
+            </span>
+          </div>
+          <div className="grid max-h-[288px] gap-2 overflow-y-auto p-3 sm:grid-cols-2 lg:grid-cols-3">
             {(data.unpaidCompletedDeliveries || []).map((o) => (
               <Link
                 key={`ud-${o.id}`}
                 to={`/app/billing?bill=${o.bill_id}`}
-                className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 hover:border-red-400"
+                className="group flex min-h-[68px] items-center gap-3 rounded-lg border border-red-100 bg-red-50/50 px-3 py-2.5 transition hover:border-red-200 hover:bg-red-50"
               >
-                <div className="min-w-0">
-                  <p className="font-semibold text-red-800">Unpaid {o.channel}: {o.invoice_no}</p>
-                  <p className="truncate text-zinc-600">{o.customer_name} · {formatMoney(o.total_amount, sym)}</p>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-red-700 shadow-sm">
+                  <ReceiptText className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">Payment pending</p>
+                  <p className="mt-0.5 truncate text-xs font-semibold text-zinc-900">{o.invoice_no} · {formatMoney(o.total_amount, sym)}</p>
+                  <p className="truncate text-xs text-zinc-500">{o.customer_name}</p>
                 </div>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-red-700" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:text-red-700" />
               </Link>
             ))}
-            {(data.staleOrders || []).length > 4 && (
-              <Link to="/app/kitchen" className="flex items-center justify-center rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs font-semibold text-amber-900 hover:border-amber-400">
-                View all stale tickets ({data.staleOrders.length})
-              </Link>
-            )}
             {(data.staleOrders || []).slice(0, 4).map((o) => (
               <div
                 key={`so-${o.id}`}
-                className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 hover:border-amber-400"
+                className="flex min-h-[68px] items-center gap-3 rounded-lg border border-amber-100 bg-amber-50/50 px-3 py-2.5"
               >
-                <div className="min-w-0">
-                  <p className="font-semibold text-amber-900">Stale ticket: {o.order_no}</p>
-                  <p className="truncate text-zinc-600">{o.table_code || o.channel} · {formatElapsed(o.created_at)}</p>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-amber-700 shadow-sm">
+                  <ChefHat className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700">Stale ticket</p>
+                  <p className="mt-0.5 truncate text-xs font-semibold text-zinc-900">{o.order_no} · {o.table_code || o.channel}</p>
+                  <p className="truncate text-xs text-zinc-500">{formatElapsed(o.created_at)}</p>
                 </div>
-                <button onClick={() => closeStale(o)} className="shrink-0 rounded-md border border-amber-300 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100">Close stale</button>
+                <button onClick={() => closeStale(o)} className="shrink-0 rounded-md border border-amber-200 bg-white px-2 py-1.5 text-xs font-semibold text-amber-900 hover:border-amber-300 hover:bg-amber-100">
+                  Close
+                </button>
               </div>
             ))}
             {(data.staleTables || []).slice(0, 3).map((t) => (
               <Link
                 key={`st-${t.id}`}
                 to="/app/tables"
-                className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 hover:border-amber-400"
+                className="group flex min-h-[68px] items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50/70 px-3 py-2.5 transition hover:border-zinc-300"
               >
-                <div className="min-w-0">
-                  <p className="font-semibold text-amber-900">Long open table: {t.code}</p>
-                  <p className="truncate text-zinc-600">{t.status} · {formatElapsed(t.seated_at)}</p>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-zinc-600 shadow-sm">
+                  <UtensilsCrossed className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-zinc-600">Open table</p>
+                  <p className="mt-0.5 truncate text-xs font-semibold text-zinc-900">{t.code} · {t.status}</p>
+                  <p className="truncate text-xs text-zinc-500">{formatElapsed(t.seated_at)}</p>
                 </div>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-400 transition group-hover:translate-x-0.5" />
               </Link>
             ))}
+            {(data.staleOrders || []).length > 4 && (
+              <Link to="/app/kitchen" className="flex min-h-[68px] items-center justify-center rounded-lg border border-dashed border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-50">
+                View all {data.staleOrders.length} stale tickets
+              </Link>
+            )}
           </div>
-        </div>
+        </section>
       )}
 
       {/* KPI Strip (all cards link to matching screen) */}
@@ -297,14 +331,17 @@ export default function Dashboard() {
             ) : (
               <div className="space-y-2">
                 {data.alerts.slice(0, 5).map((a) => (
-                  <div key={a.id} className="flex items-start justify-between gap-2 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
+                  <div key={a.id} className="flex items-start justify-between gap-3 rounded-lg border border-[#e7e9f2] bg-white p-3 shadow-sm">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f0efff] text-[#6d5dfc]">
+                      <Bell className="h-3.5 w-3.5" />
+                    </span>
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-zinc-900">{a.message}</p>
                       <p className="mt-0.5 text-xs text-zinc-500">{formatElapsed(a.created_at)}</p>
                     </div>
-                    <Link to="/app/tables" className="tf-btn-secondary shrink-0 px-2.5 py-1 text-xs">
-                      View
-                    </Link>
+                    <button onClick={() => resolvePendingAlert(a.id)} className="shrink-0 rounded-md border border-[#e7e9f2] px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50">
+                      Done
+                    </button>
                   </div>
                 ))}
               </div>
