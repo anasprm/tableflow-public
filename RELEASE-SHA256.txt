@@ -1,6 +1,6 @@
 TableFlow-Setup-1.0.0.exe
-7b10940bbdc88e75583e4742cd6b4e18f623889f2bae9342d0cc0725703c3ba5
-122149354 bytes
+8014e3a5d4729780ce690e7cbfc37fa0e23c933662a681c11d995582a1763da7
+122150844 bytes
 
 Built with `npm run dist:win` from the current full-improvement branch.
 Code signing was skipped because no code-signing certificate is configured.
