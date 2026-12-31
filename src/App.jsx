@@ -8,7 +8,7 @@ import PlanGate from './components/PlanGate.jsx';
 import DayClose from './pages/DayClose.jsx';
 import WaiterView from './pages/WaiterView.jsx';
 import Landing from './pages/Landing.jsx';
-import { LoginPage, SignupPage } from './pages/AuthPages.jsx';
+import { LoginPage, SignupPage, RecoveryPage } from './pages/AuthPages.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import KitchenDisplay from './pages/KitchenDisplay.jsx';
 import TablesPOS from './pages/TablesPOS.jsx';
@@ -23,6 +23,7 @@ import PublicMenu from './pages/PublicMenu.jsx';
 import PublicDelivery from './pages/PublicDelivery.jsx';
 import PublicPay from './pages/PublicPay.jsx';
 import SetupWizard from './pages/SetupWizard.jsx';
+import CCTV from './pages/CCTV.jsx';
 import { setPublicQrBaseUrl } from './lib/qr.js';
 
 function ProtectedRoute({ children }) {
@@ -40,6 +41,20 @@ function ProtectedRoute({ children }) {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  return children;
+}
+
+function RoleRoute({ children, allowedRoles }) {
+  const { user } = useAuth();
+  if (!allowedRoles.includes(user?.role)) {
+    const fallback =
+      user?.role === 'kitchen'
+        ? '/app/kitchen'
+        : user?.role === 'waiter'
+          ? '/app/waiter'
+          : '/app';
+    return <Navigate to={fallback} replace />;
+  }
   return children;
 }
 
@@ -64,9 +79,10 @@ export default function App() {
             <Route path="/setup" element={<SetupWizard />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/recover" element={<RecoveryPage />} />
             <Route path="/menu/:slug" element={<PublicMenu />} />
             <Route path="/order/:slug" element={<PublicDelivery />} />
-            <Route path="/pay/:billId" element={<PublicPay />} />
+            <Route path="/pay/:paymentToken" element={<PublicPay />} />
 
             {/* Authenticated Restaurant Workspace */}
             <Route
@@ -84,11 +100,12 @@ export default function App() {
               <Route path="delivery" element={<PlanGate feature="delivery" featureLabel="Delivery & Pickup"><DeliveryHub /></PlanGate>} />
               <Route path="billing" element={<BillingHistory />} />
               <Route path="day-close" element={<DayClose />} />
-              <Route path="revenue" element={<PlanGate feature="revenue" featureLabel="Revenue & Expenses"><RevenueAnalytics /></PlanGate>} />
+              <Route path="revenue" element={<RoleRoute allowedRoles={['owner', 'manager']}><PlanGate feature="revenue" featureLabel="Revenue & Expenses"><RevenueAnalytics /></PlanGate></RoleRoute>} />
               <Route path="menu" element={<MenuManager />} />
               <Route path="qr-studio" element={<QRStudio />} />
               <Route path="customers" element={<PlanGate feature="customers" featureLabel="Customers & Promos"><CustomersPromos /></PlanGate>} />
-              <Route path="settings" element={<SettingsSaaS />} />
+              <Route path="settings" element={<RoleRoute allowedRoles={['owner', 'manager']}><SettingsSaaS /></RoleRoute>} />
+              <Route path="cctv" element={<RoleRoute allowedRoles={['owner']}><CCTV /></RoleRoute>} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -104,7 +104,19 @@ export default function Layout() {
   const [roleModal, setRoleModal] = useState({ open: false, role: '', pin: '', error: '' });
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+
+  useEffect(() => {
+    const onOnline = () => setOffline(false);
+    const onOffline = () => setOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -600,6 +612,11 @@ export default function Layout() {
         </header>
 
         <main className="min-w-0 flex-1 pb-16 lg:pb-0">
+          {offline && (
+            <div role="status" className="sticky top-0 z-20 border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-semibold text-amber-900">
+              You are offline. TableFlow can keep the open screen visible; changes will not be sent until the connection returns.
+            </div>
+          )}
           <Outlet />
         </main>
       </div>
