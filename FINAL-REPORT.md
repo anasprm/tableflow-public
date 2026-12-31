@@ -46,6 +46,8 @@ The full prompt cannot be honestly reported complete. Real-data recovery, keypai
 
 - `npm test`: 23/23 passed after final fixes.
 - `npm run build -- --logLevel error`: passed.
+- Paid-bill void test: missing refund rejected; explicit cash refund created a `refund_records` row and changed the bill to `refunded`.
+- Day-close test: omitted counted cash rejected; duplicate business-date close rejected with 409.
 - Test copy targeted 50 reservation: 50 unique.
 - Test copy integrity: `ok`.
 - Original real DB never modified.

@@ -4,6 +4,7 @@ import {
   generateInvoiceNo,
   generateOrderNo,
   generateQrToken,
+  generatePaymentToken,
   logAudit,
   recalculateBill,
   round2,
@@ -440,8 +441,8 @@ router.post('/orders', (req, res) => {
       .prepare(`
         INSERT INTO bills (
           restaurant_id, invoice_no, channel, table_id, customer_name, customer_phone,
-          customer_address, status, delivery_fee, guest_count, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+          customer_address, status, delivery_fee, guest_count, notes, payment_token
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
       `)
       .run(
         rid,
@@ -453,7 +454,8 @@ router.post('/orders', (req, res) => {
         customerAddress,
         channel === 'delivery' ? Number(req.restaurant.delivery_fee || 0) : 0,
         Number(guestCount) || 2,
-        notes
+        notes,
+        generatePaymentToken()
       );
     billId = Number(bRes.lastInsertRowid);
   }
@@ -1057,12 +1059,41 @@ router.post('/bills/:id/void', (req, res) => {
     return res.status(400).json({ error: 'Please enter a clear reason (at least 3 characters) before voiding or refunding.' });
   }
   const nextStatus = bill.status === 'paid' ? 'refunded' : 'voided';
-  db.prepare("UPDATE bills SET status = ?, void_reason = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(nextStatus, reason, req.user.name, bill.id);
-  if (bill.table_id) {
-    db.prepare("UPDATE dining_tables SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL WHERE id = ? AND active_bill_id = ?").run(bill.table_id, bill.id);
+  let refundAmount = 0;
+  let refundMethod = '';
+  let refundReference = '';
+  if (bill.status === 'paid') {
+    refundAmount = round2(req.body?.refundAmount ?? bill.paid_amount);
+    refundMethod = String(req.body?.refundMethod || '').trim();
+    refundReference = String(req.body?.refundReference || '').trim();
+    if (!refundMethod) {
+      return res.status(400).json({ error: 'A refund method is required for a paid bill.', requiresRefundRecord: true });
+    }
+    if (refundAmount <= 0 || refundAmount > round2(Number(bill.paid_amount || 0))) {
+      return res.status(400).json({ error: 'Refund amount must be greater than zero and cannot exceed the paid amount.', requiresRefundRecord: true });
+    }
   }
-  db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
-  logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, approverName, action: nextStatus === 'refunded' ? 'bill_refunded' : 'bill_voided', entity: 'bill', entityId: bill.id, details: { invoiceNo: bill.invoice_no, amount: bill.total_amount, reason } });
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare("UPDATE bills SET status = ?, void_reason = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(nextStatus, reason, req.user.name, bill.id);
+    if (bill.status === 'paid') {
+      db.prepare(`
+        INSERT INTO refund_records
+          (restaurant_id, bill_id, amount, method, reference, reason, actor_name, approver_name)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(rid, bill.id, refundAmount, refundMethod, refundReference, reason, req.user.name, approverName);
+    }
+    if (bill.table_id) {
+      db.prepare("UPDATE dining_tables SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL WHERE id = ? AND active_bill_id = ?").run(bill.table_id, bill.id);
+    }
+    db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
+    logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, approverName, action: nextStatus === 'refunded' ? 'bill_refunded' : 'bill_voided', entity: 'bill', entityId: bill.id, details: { invoiceNo: bill.invoice_no, amount: bill.total_amount, reason, refundAmount, refundMethod, refundReference } });
+    db.exec('COMMIT');
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw err;
+  }
   emitToRestaurant(rid, 'bill_updated', { billId: bill.id });
   res.json({ bill: getFullBill(bill.id, rid) });
 });
@@ -1789,6 +1820,51 @@ router.get('/storage', requireRole('owner', 'manager'), (req, res) => {
   res.json(getStorageInfo(req.restaurant.id));
 });
 
+// --- CCTV ---
+router.get('/cctv/cameras', requireRole('owner'), (req, res) => {
+  const cameras = db.prepare('SELECT id, name, location, source_url, live_url, playback_url, active, sort_order FROM cctv_cameras WHERE restaurant_id = ? ORDER BY sort_order ASC, id ASC').all(req.restaurant.id);
+  res.json({ cameras });
+});
+
+router.post('/cctv/cameras', requireRole('owner'), (req, res) => {
+  const { name, location = '', source_url = '', live_url = '', playback_url = '', active = 1, sort_order = 0 } = req.body || {};
+  if (!String(name || '').trim()) return res.status(400).json({ error: 'Camera name is required.' });
+  const result = db.prepare(`
+    INSERT INTO cctv_cameras (restaurant_id, name, location, source_url, live_url, playback_url, active, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(req.restaurant.id, String(name).trim(), String(location).trim(), String(source_url).trim(), String(live_url).trim(), String(playback_url).trim(), active ? 1 : 0, Number(sort_order) || 0);
+  const camera = db.prepare('SELECT id, name, location, source_url, live_url, playback_url, active, sort_order FROM cctv_cameras WHERE id = ?').get(Number(result.lastInsertRowid));
+  logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cctv_camera_added', entity: 'camera', entityId: camera.id, details: { name: camera.name } });
+  res.status(201).json({ camera });
+});
+
+router.patch('/cctv/cameras/:id', requireRole('owner'), (req, res) => {
+  const camera = db.prepare('SELECT id FROM cctv_cameras WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurant.id);
+  if (!camera) return res.status(404).json({ error: 'Camera not found.' });
+  const allowed = ['name', 'location', 'source_url', 'live_url', 'playback_url', 'active', 'sort_order'];
+  const updates = [];
+  const params = [];
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, key)) {
+      updates.push(`${key} = ?`);
+      params.push(key === 'active' ? (req.body[key] ? 1 : 0) : key === 'sort_order' ? Number(req.body[key]) || 0 : String(req.body[key] || '').trim());
+    }
+  }
+  if (updates.length === 0) return res.status(400).json({ error: 'No camera changes supplied.' });
+  params.push(camera.id, req.restaurant.id);
+  db.prepare(`UPDATE cctv_cameras SET ${updates.join(', ')} WHERE id = ? AND restaurant_id = ?`).run(...params);
+  const updated = db.prepare('SELECT id, name, location, source_url, live_url, playback_url, active, sort_order FROM cctv_cameras WHERE id = ?').get(camera.id);
+  logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cctv_camera_updated', entity: 'camera', entityId: camera.id, details: { fields: Object.keys(req.body || {}) } });
+  res.json({ camera: updated });
+});
+
+router.delete('/cctv/cameras/:id', requireRole('owner'), (req, res) => {
+  const result = db.prepare('DELETE FROM cctv_cameras WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'Camera not found.' });
+  logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cctv_camera_deleted', entity: 'camera', entityId: req.params.id, details: {} });
+  res.json({ ok: true });
+});
+
 router.post('/network/test', requireRole('owner', 'manager'), async (req, res) => {
   const raw = String(req.body?.url || '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\/(?:192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(raw)) {
@@ -1839,6 +1915,84 @@ router.post('/backup/verify', requireRole('owner'), (req, res) => {
     sizeBytes: fs.statSync(fullPath).size,
     message: 'Backup integrity header verified. To restore cleanly, stop TableFlow, keep a copy of the current DB, and replace tableflow.sqlite with this file.',
   });
+});
+
+router.post('/cloud-backup', requireRole('owner'), async (req, res) => {
+    const endpoint = String(process.env.CLOUD_BACKUP_ENDPOINT || '').trim();
+    const secret = String(process.env.CLOUD_BACKUP_SECRET || '').trim();
+    if (!endpoint || !secret) {
+      return res.status(503).json({ error: 'Cloud backup is not configured. Set CLOUD_BACKUP_ENDPOINT and CLOUD_BACKUP_SECRET.' });
+    }
+    const backup = createLocalBackup('cloud', req.restaurant.backup_dir || '');
+    if (!backup || !fs.existsSync(backup.path)) {
+      return res.status(500).json({ error: 'Failed to create local backup.' });
+    }
+    const data = fs.readFileSync(backup.path);
+    const chunkSize = 3 * 1024 * 1024;
+    const chunkCount = Math.ceil(data.length / chunkSize);
+    for (let index = 0; index < chunkCount; index += 1) {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-TableFlow-Backup-Secret': secret,
+        },
+        body: JSON.stringify({
+          restaurantId: req.restaurant.id,
+          filename: backup.filename,
+          chunkIndex: index,
+          chunkCount,
+          data: data.subarray(index * chunkSize, (index + 1) * chunkSize).toString('base64'),
+        }),
+        signal: AbortSignal.timeout(120000),
+      });
+      if (!response.ok) {
+        const body = await response.text();
+        return res.status(502).json({ error: `Cloud backup upload failed (${response.status}): ${body.slice(0, 120)}` });
+      }
+    }
+    logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cloud_backup_created', entity: 'backup', entityId: backup.filename, details: { sizeBytes: backup.sizeBytes, chunks: chunkCount } });
+    res.json({ ok: true, filename: backup.filename, sizeBytes: backup.sizeBytes, chunks: chunkCount });
+});
+
+router.post('/cloud-backup/restore', requireRole('owner'), async (req, res) => {
+    const endpoint = String(process.env.CLOUD_BACKUP_ENDPOINT || '').trim();
+    const secret = String(process.env.CLOUD_BACKUP_SECRET || '').trim();
+    if (!endpoint || !secret) return res.status(503).json({ error: 'Cloud backup is not configured.' });
+    const headers = { 'X-TableFlow-Backup-Secret': secret };
+    const latestRes = await fetch(`${endpoint}?restaurantId=${encodeURIComponent(req.restaurant.id)}&latest=1`, {
+      headers,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!latestRes.ok) return res.status(502).json({ error: 'Latest cloud backup not found.' });
+    const latest = await latestRes.json();
+    const filename = path.basename(String(latest.filename || '').trim());
+    const chunkCount = Number(latest.chunk_count);
+    if (!filename || !Number.isInteger(chunkCount) || chunkCount < 1) return res.status(502).json({ error: 'Invalid cloud backup metadata.' });
+    const dir = getEffectiveBackupDir(req.restaurant.backup_dir || '');
+    fs.mkdirSync(dir, { recursive: true });
+    const fullPath = path.join(dir, filename);
+    const chunks = [];
+    for (let index = 0; index < chunkCount; index += 1) {
+      const response = await fetch(`${endpoint}?restaurantId=${encodeURIComponent(req.restaurant.id)}&filename=${encodeURIComponent(filename)}&chunkIndex=${index}`, {
+        headers,
+        signal: AbortSignal.timeout(120000),
+      });
+      if (!response.ok) return res.status(502).json({ error: `Cloud chunk ${index + 1}/${chunkCount} failed.` });
+      const chunk = await response.json();
+      chunks.push(Buffer.from(String(chunk.data_base64 || ''), 'base64'));
+    }
+    fs.writeFileSync(fullPath, Buffer.concat(chunks));
+    const header = Buffer.alloc(16);
+    const fd = fs.openSync(fullPath, 'r');
+    fs.readSync(fd, header, 0, 16, 0);
+    fs.closeSync(fd);
+    if (!header.toString('ascii').startsWith('SQLite format 3')) {
+      fs.unlinkSync(fullPath);
+      return res.status(502).json({ error: 'Downloaded cloud backup is not a valid SQLite database.' });
+    }
+    logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cloud_backup_restored', entity: 'backup', entityId: filename, details: { sizeBytes: fs.statSync(fullPath).size, chunks: chunkCount } });
+    res.json({ ok: true, filename, path: fullPath, sizeBytes: fs.statSync(fullPath).size, message: 'Cloud backup downloaded. Stop TableFlow and replace tableflow.sqlite only after keeping a copy of the current database.' });
 });
 
 router.post('/sync/flush', requireRole('owner', 'manager'), async (req, res) => {
@@ -2041,6 +2195,12 @@ router.post('/day-close', requireRole('owner', 'manager', 'cashier'), (req, res)
   const businessDate = req.body?.businessDate && /^\d{4}-\d{2}-\d{2}$/.test(req.body.businessDate)
     ? req.body.businessDate
     : getBusinessDate(new Date(), tz);
+  if (db.prepare('SELECT id FROM day_closes WHERE restaurant_id = ? AND business_date = ?').get(rid, businessDate)) {
+    return res.status(409).json({ error: 'This business day is already closed.', alreadyClosed: true });
+  }
+  if (!Object.prototype.hasOwnProperty.call(req.body || {}, 'countedCash')) {
+    return res.status(400).json({ error: 'Enter counted cash before closing the day.', requiresCountedCash: true });
+  }
   const summary = computeDayCloseSummary(rid, businessDate, tz);
   const openingCash = round2(req.body?.openingCash || 0);
   const cashPaidOut = round2(req.body?.cashPaidOut || 0);

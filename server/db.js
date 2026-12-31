@@ -23,6 +23,11 @@ db.exec('PRAGMA foreign_keys = ON;');
 
 export function initSchema() {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      applied_at TEXT DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS restaurants (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -62,6 +67,40 @@ export function initSchema() {
       role TEXT NOT NULL DEFAULT 'owner',
       pin TEXT DEFAULT '1234',
       active INTEGER DEFAULT 1,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+      session_id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      restaurant_id INTEGER NOT NULL,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS recovery_codes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      code_hash TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS cctv_cameras (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      location TEXT DEFAULT '',
+      source_url TEXT DEFAULT '',
+      live_url TEXT DEFAULT '',
+      playback_url TEXT DEFAULT '',
+      active INTEGER DEFAULT 1,
+      sort_order INTEGER DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
     );
@@ -152,6 +191,7 @@ export function initSchema() {
       paid_amount REAL DEFAULT 0,
       payment_method TEXT DEFAULT 'unpaid',
       payment_ref TEXT DEFAULT '',
+      payment_token TEXT DEFAULT '',
       guest_count INTEGER DEFAULT 1,
       notes TEXT DEFAULT '',
       opened_at TEXT DEFAULT (datetime('now')),
@@ -336,6 +376,21 @@ export function initSchema() {
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
     );
 
+    CREATE TABLE IF NOT EXISTS refund_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      restaurant_id INTEGER NOT NULL,
+      bill_id INTEGER NOT NULL,
+      amount REAL NOT NULL,
+      method TEXT NOT NULL,
+      reference TEXT DEFAULT '',
+      reason TEXT NOT NULL,
+      actor_name TEXT DEFAULT '',
+      approver_name TEXT DEFAULT '',
+      refunded_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE,
+      FOREIGN KEY (bill_id) REFERENCES bills(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_audit_logs_restaurant ON audit_logs(restaurant_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_day_closes_restaurant ON day_closes(restaurant_id, business_date);
 
@@ -369,6 +424,10 @@ export function initSchema() {
     );
   `);
 
+  try {
+    db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)').run(1);
+  } catch {}
+
   // Safe additive migrations for existing offline databases
   const alterStmts = [
     "ALTER TABLE restaurants ADD COLUMN public_qr_url TEXT DEFAULT '';",
@@ -386,6 +445,8 @@ export function initSchema() {
     "ALTER TABLE restaurants ADD COLUMN backup_dir TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN cogs_mode TEXT DEFAULT 'expenses_only';",
     "ALTER TABLE restaurants ADD COLUMN last_lan_url TEXT DEFAULT '';",
+    "ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT '';",
+    "ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0;",
     "ALTER TABLE promos ADD COLUMN starts_at TEXT DEFAULT '';",
     "ALTER TABLE promos ADD COLUMN ends_at TEXT DEFAULT '';",
     "ALTER TABLE promos ADD COLUMN usage_limit INTEGER DEFAULT NULL;",
@@ -404,6 +465,7 @@ export function initSchema() {
     "ALTER TABLE bills ADD COLUMN round_off REAL DEFAULT 0;",
     "ALTER TABLE bills ADD COLUMN void_reason TEXT DEFAULT '';",
     "ALTER TABLE bills ADD COLUMN closed_by TEXT DEFAULT '';",
+    "ALTER TABLE bills ADD COLUMN payment_token TEXT DEFAULT '';",
     "ALTER TABLE bill_payments ADD COLUMN collected_by TEXT DEFAULT '';",
     "ALTER TABLE bill_payments ADD COLUMN utr_ref TEXT DEFAULT '';",
     "ALTER TABLE orders ADD COLUMN client_request_id TEXT DEFAULT '';",
@@ -511,10 +573,30 @@ export function initSchema() {
       upd.run(generateQrToken(), row.id);
     }
   } catch {}
+
+  // Backfill unguessable hosted-payment tokens for every bill.
+  try {
+    const missing = db.prepare("SELECT id FROM bills WHERE payment_token IS NULL OR payment_token = ''").all();
+    const upd = db.prepare('UPDATE bills SET payment_token = ? WHERE id = ?');
+    for (const row of missing) {
+      upd.run(generatePaymentToken(), row.id);
+    }
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_bills_payment_token
+      ON bills(payment_token)
+      WHERE payment_token IS NOT NULL AND payment_token != '';
+    `);
+  } catch (err) {
+    console.error('Payment-token migration failed:', err.message);
+  }
 }
 
 export function generateQrToken() {
   return crypto.randomBytes(8).toString('hex');
+}
+
+export function generatePaymentToken() {
+  return crypto.randomBytes(24).toString('base64url');
 }
 
 export function logAudit(restaurantId, { actorId = null, actorName = 'System', actorRole = '', approverName = '', action, entity = '', entityId = '', details = {} }) {
@@ -592,7 +674,7 @@ export function generateInvoiceNo(restaurantId) {
 }
 
 export function generateOrderNo(restaurantId) {
-  db.exec('BEGIN IMMEDIATE;');
+  db.exec('SAVEPOINT order_no_reservation;');
   try {
     const seq = db.prepare('SELECT next_no FROM order_number_sequences WHERE restaurant_id = ?').get(restaurantId);
     const maxRow = db
@@ -609,10 +691,13 @@ export function generateOrderNo(restaurantId) {
       VALUES (?, ?)
       ON CONFLICT(restaurant_id) DO UPDATE SET next_no = excluded.next_no
     `).run(restaurantId, nextSeq);
-    db.exec('COMMIT;');
+    db.exec('RELEASE order_no_reservation;');
     return `KOT-${nextSeq}`;
   } catch (err) {
-    db.exec('ROLLBACK;');
+    try {
+      db.exec('ROLLBACK TO order_no_reservation;');
+      db.exec('RELEASE order_no_reservation;');
+    } catch {}
     throw err;
   }
 }

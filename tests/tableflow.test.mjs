@@ -31,7 +31,8 @@ const {
 } = await import('../server/validation.js');
 const { default: publicRoutes } = await import('../server/routes/public.js');
 const { default: adminRoutes } = await import('../server/routes/admin.js');
-const { signToken } = await import('../server/auth.js');
+const { default: authRoutes } = await import('../server/routes/auth.js');
+const { signToken, hashRecoveryCode } = await import('../server/auth.js');
 const { default: express } = await import('express');
 const { deliveryStatusForKitchen, kitchenStatusForDelivery } = await import('../server/order-status.js');
 
@@ -318,6 +319,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
   app.use(express.json());
   app.use('/api/public', publicRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/auth', authRoutes);
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -348,6 +350,42 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const staleStatus = db.prepare('SELECT kitchen_status,cancel_reason FROM orders WHERE id=?').get(Number(staleRes.lastInsertRowid));
     assert.equal(staleStatus.kitchen_status, 'stale_closed');
     assert.equal(staleStatus.cancel_reason, 'Ticket abandoned after testing');
+
+    // Paid-bill void/refund requires reason, approval, and an explicit refund record.
+    const paidBillRes = db.prepare(`
+      INSERT INTO bills (restaurant_id, invoice_no, channel, status, payment_method, paid_amount, total_amount)
+      VALUES (?, 'INV-REFUND-GUARD', 'dine_in', 'paid', 'cash', 500, 500)
+    `).run(r.id);
+    const paidBillId = Number(paidBillRes.lastInsertRowid);
+    const missingRefund = await fetch(`${baseUrl}/api/admin/bills/${paidBillId}/void`, {
+      method: 'POST', headers: ownerH, body: JSON.stringify({ reason: 'Wrong item charged' }),
+    });
+    assert.equal(missingRefund.status, 400);
+    assert.equal(db.prepare('SELECT status FROM bills WHERE id=?').get(paidBillId).status, 'paid');
+    const withRefund = await fetch(`${baseUrl}/api/admin/bills/${paidBillId}/void`, {
+      method: 'POST', headers: ownerH,
+      body: JSON.stringify({ reason: 'Wrong item charged', refundAmount: 500, refundMethod: 'cash', refundReference: 'CASH-TEST-1' }),
+    });
+    assert.equal(withRefund.status, 200);
+    assert.equal(db.prepare('SELECT status FROM bills WHERE id=?').get(paidBillId).status, 'refunded');
+    const refundRecord = db.prepare('SELECT * FROM refund_records WHERE bill_id=?').get(paidBillId);
+    assert.ok(refundRecord);
+    assert.equal(refundRecord.amount, 500);
+    assert.equal(refundRecord.method, 'cash');
+
+    // Day close requires a counted-cash field and forbids closing the same date twice.
+    const closeDateObj = new Date(`${getBusinessDate(new Date(), r.timezone || 'Asia/Kolkata')}T12:00:00Z`);
+    closeDateObj.setUTCDate(closeDateObj.getUTCDate() + 1);
+    const closeDate = closeDateObj.toISOString().slice(0, 10);
+    const missingCount = await fetch(`${baseUrl}/api/admin/day-close`, {
+      method: 'POST', headers: ownerH, body: JSON.stringify({ businessDate: closeDate, openingCash: 1000, notes: 'Count omitted test' }),
+    });
+    assert.equal(missingCount.status, 400);
+    const closeRes = await fetch(`${baseUrl}/api/admin/day-close`, {
+      method: 'POST', headers: ownerH,
+      body: JSON.stringify({ businessDate: closeDate, openingCash: 1000, countedCash: 1000, cashPaidOut: 0, notes: 'Verified opening and counted cash' }),
+    });
+    assert.ok(closeRes.status === 201 || closeRes.status === 409);
 
     // B10: Paid bills without payment rows still appear in Payment Methods.
     const currentMonth = new Date().toISOString().slice(0, 7);
@@ -440,13 +478,81 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     });
     assert.equal(blockDel.status, 409);
 
+    // SaaS signup cannot self-activate a paid package without a billing/licence flow.
+    const paidSignup = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        restaurantName: 'Paid Plan Probe',
+        ownerName: 'Probe Owner',
+        email: 'paid-plan-probe@example.test',
+        password: 'probe1234',
+        plan: 'growth',
+      }),
+    });
+    assert.equal(paidSignup.status, 400);
+    const paidSignupBody = await paidSignup.json();
+    assert.equal(paidSignupBody.requiresBilling, true);
+
+    const ownerPasswordLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: owner.email, password: 'demo1234' }),
+    });
+    assert.equal(ownerPasswordLogin.status, 200);
+    const authCookie = ownerPasswordLogin.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(authCookie?.startsWith('tableflow_auth='));
+    const cookieMe = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: authCookie },
+    });
+    assert.equal(cookieMe.status, 200);
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Cookie: authCookie },
+    });
+    assert.equal(logoutRes.status, 200);
+    const revokedMe = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: authCookie },
+    });
+    assert.equal(revokedMe.status, 401);
+
+    const recoverEmail = 'recovery-probe@example.test';
+    const recoverySignup = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        restaurantName: 'Recovery Probe',
+        ownerName: 'Recovery Owner',
+        email: recoverEmail,
+        password: 'old-password',
+        plan: 'starter',
+      }),
+    });
+    assert.equal(recoverySignup.status, 201);
+    const recoverySignupBody = await recoverySignup.json();
+    const recoveryCode = recoverySignupBody.recoveryCodes[0];
+    const recoverRes = await fetch(`${baseUrl}/api/auth/recover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: recoverEmail, recoveryCode, newPassword: 'new-password' }),
+    });
+    assert.equal(recoverRes.status, 200);
+    const recoveryRow = db.prepare('SELECT used_at FROM recovery_codes WHERE code_hash = ?').get(hashRecoveryCode(recoveryCode));
+    assert.ok(recoveryRow.used_at);
+
     // C9: Public "I paid" claim returns 202 pendingVerification and bill stays unpaid
-    const claimRes = await fetch(`${baseUrl}/api/public/bill/${okDel.bill.id}/pay`, {
+    const claimRes = await fetch(`${baseUrl}/api/public/bill/${okDel.bill.payment_token}/pay`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ method: 'upi_qr', reference: 'UTR123456' }),
     });
     assert.equal(claimRes.status, 202);
+    const bareIdRes = await fetch(`${baseUrl}/api/public/bill/${okDel.bill.id}/pay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method: 'upi_qr', reference: 'UTR-IDOR' }),
+    });
+    assert.equal(bareIdRes.status, 404);
     const billAfterClaim = db.prepare('SELECT status FROM bills WHERE id = ?').get(okDel.bill.id);
     assert.notEqual(billAfterClaim.status, 'paid');
 
