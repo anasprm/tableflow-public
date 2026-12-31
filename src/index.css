@@ -64,6 +64,42 @@
 [class~="text-zinc-950"] { color: #18202f !important; }
 [class~="text-zinc-600"] { color: #667085 !important; }
 [class~="text-zinc-500"] { color: #6b7280 !important; }
+
+/* Light premium workspace shell — applies to every authenticated page */
+[class~="bg-[#171a1c]"] {
+  background-color: #f8f9fc !important;
+  color: #18202f !important;
+  border-color: #e6e8ef !important;
+}
+[class~="bg-[#171a1c]"] .text-white,
+[class~="bg-[#171a1c]"] [class~="text-[#eef0f2]"],
+[class~="bg-[#171a1c]"] [class~="text-[#e0e3e7]"],
+[class~="bg-[#171a1c]"] [class~="text-[#a8b0b8]"],
+[class~="bg-[#171a1c]"] [class~="text-[#98a0a8]"] {
+  color: #667085 !important;
+}
+[class~="bg-[#171a1c]"] [class~="border-[#2f3439]"],
+[class~="bg-[#171a1c]"] [class~="border-[#343a40]"] {
+  border-color: #e6e8ef !important;
+}
+[class~="bg-[#171a1c]"] [class~="bg-[#1f2326]"],
+[class~="bg-[#171a1c]"] [class~="bg-[#222629]"] {
+  background-color: #ffffff !important;
+}
+[class~="bg-[#171a1c]"] [class~="bg-[#272c30]"] {
+  background-color: #eceaff !important;
+  color: #5147c6 !important;
+}
+[class~="bg-[#171a1c]"] [class~="text-[#ff922b]"] {
+  color: #635bdb !important;
+}
+[class~="bg-[#171a1c]"] [class~="hover:bg-[#222629]"]:hover,
+[class~="bg-[#171a1c]"] [class~="hover:bg-[#272c30]"]:hover {
+  background-color: #f1f2f6 !important;
+}
+[class~="bg-[#171a1c]"] .hover\:text-white:hover {
+  color: #18202f !important;
+}
 .tf-card,
 .tf-card-elevated {
   border-color: #e4e7ef !important;

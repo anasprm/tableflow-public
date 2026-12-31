@@ -68,9 +68,31 @@ export default function CustomersPromos() {
   return (
     <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</div>}
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-zinc-950">Customers &amp; Promos</h1>
-        <p className="text-xs text-zinc-500">Guest history and discount codes</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Guest intelligence</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">Customers &amp; Promos</h1>
+          <p className="mt-1 text-sm text-[#667085]">Know who returns, what they spend, and which offers bring them back.</p>
+        </div>
+        <div className="rounded-xl border border-[#e5e8ef] bg-white px-4 py-3 text-xs shadow-sm">
+          <span className="text-[#667085]">Active promo codes</span>
+          <span className="ml-2 font-mono-num text-lg font-bold text-[#18202f]">{promos.filter((p) => p.active).length}</span>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          ['Guests', customers.length, 'Profiles'],
+          ['Lifetime orders', customers.reduce((s, c) => s + Number(c.order_count || 0), 0), 'Recorded'],
+          ['Lifetime spend', formatMoney(customers.reduce((s, c) => s + Number(c.total_spent || 0), 0), sym), 'Across guests'],
+          ['Active promos', promos.filter((p) => p.active).length, 'Live offers'],
+        ].map(([label, value, sub], idx) => (
+          <div key={label} className={`rounded-2xl border p-5 ${idx === 0 ? 'border-[#635bdb]/20 bg-[#635bdb] text-white' : 'border-[#e5e8ef] bg-white text-[#18202f]'}`}>
+            <p className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${idx === 0 ? 'text-white/70' : 'text-[#667085]'}`}>{label}</p>
+            <p className="font-mono-num mt-3 text-2xl font-bold">{value}</p>
+            <p className={`mt-1 text-xs ${idx === 0 ? 'text-white/65' : 'text-[#667085]'}`}>{sub}</p>
+          </div>
+        ))}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
@@ -84,32 +106,28 @@ export default function CustomersPromos() {
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search guest…" className="tf-input w-48 py-1.5 pl-8 pr-3 text-xs" />
             </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-zinc-100 bg-[#f5f4f0] text-xs font-medium uppercase text-zinc-600">
-                <tr>
-                  <th className="px-5 py-2.5">Customer</th>
-                  <th className="px-5 py-2.5">Phone</th>
-                  <th className="px-5 py-2.5 text-right">Lifetime Orders</th>
-                  <th className="px-5 py-2.5 text-right">Lifetime Spend</th>
-                  <th className="px-5 py-2.5 text-right">Last Order</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {customers.map((c) => (
-                  <tr key={c.id} onClick={() => openCustomer(c)} className="cursor-pointer hover:bg-[#f5f4f0]">
-                    <td className="px-5 py-2.5">
-                      <p className="font-semibold text-zinc-900">{c.name}</p>
-                      {c.address && <p className="truncate text-xs text-zinc-500">{c.address}</p>}
-                    </td>
-                    <td className="font-mono-num px-5 py-2.5 text-zinc-600">{c.phone}</td>
-                    <td className="font-mono-num px-5 py-2.5 text-right">{c.order_count}</td>
-                    <td className="font-mono-num px-5 py-2.5 text-right font-semibold text-emerald-700">{formatMoney(c.total_spent, sym)}</td>
-                    <td className="px-5 py-2.5 text-right text-zinc-400">{formatDateTime(c.last_order_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid gap-2 p-3 sm:grid-cols-2">
+            {customers.map((c) => (
+              <button key={c.id} onClick={() => openCustomer(c)} className="group rounded-xl border border-[#e7e9ef] bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#cfd2e3] hover:shadow-[0_12px_28px_-22px_rgba(24,32,47,.3)]">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#efefff] text-sm font-bold text-[#635bdb]">
+                      {String(c.name || '?').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#18202f]">{c.name}</p>
+                      <p className="font-mono-num mt-0.5 truncate text-xs text-[#667085]">{c.phone}</p>
+                    </div>
+                  </div>
+                  <span className="text-[#98a2b3] transition group-hover:text-[#635bdb]">→</span>
+                </div>
+                <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#eceef4] pt-3 text-xs">
+                  <div><p className="text-[#98a2b3]">Orders</p><p className="font-mono-num mt-1 font-bold text-[#18202f]">{c.order_count}</p></div>
+                  <div><p className="text-[#98a2b3]">Spend</p><p className="font-mono-num mt-1 font-bold text-emerald-700">{formatMoney(c.total_spent, sym)}</p></div>
+                  <div><p className="text-[#98a2b3]">Last</p><p className="mt-1 truncate text-[#667085]">{formatDateTime(c.last_order_at)}</p></div>
+                </div>
+              </button>
+            ))}
           </div>
         </div>
 
