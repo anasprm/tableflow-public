@@ -100,3 +100,8 @@ Test cleanup commit: `3d7599a`.
 Day-close rerun commit: `a33334b`.
 
 Final verification: `npm test` = 23/23 passing on the supplied test-copy DB; `npm run build -- --logLevel error` = passed; test-copy SQLite `PRAGMA integrity_check` = `ok`.
+
+## Final storefront and format fixes (31 Dec 2026)
+- Shared elapsed and date/time formatting now uses `dd/mm/yyyy, HH:mm` and replaces 7+ day elapsed labels with actual dates.
+- Kitchen handed-off labels now distinguish dine-in served, delivery out-for-delivery, and pickup picked-up.
+- Delivery storefront cards now show Spicy tags and the mobile field has a visible label. The submit button explains when an empty cart prevents placement.

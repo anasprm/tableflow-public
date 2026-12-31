@@ -46,6 +46,7 @@ export function formatElapsed(sqlDateStr) {
     return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
   }
   const d = Math.floor(h / 24);
+  if (d >= 7) return formatDateTime(sqlDateStr);
   const remH = h % 24;
   return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
 }
@@ -53,12 +54,12 @@ export function formatElapsed(sqlDateStr) {
 export function formatDateTime(sqlDateStr) {
   const d = parseSqlDate(sqlDateStr);
   if (!d) return '';
-  return d.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const year = d.getFullYear();
+  const hour = String(d.getHours()).padStart(2, '0');
+  const minute = String(d.getMinutes()).padStart(2, '0');
+  return `${day}/${month}/${year}, ${hour}:${minute}`;
 }
 
 export function formatTime(sqlDateStr) {

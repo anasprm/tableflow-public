@@ -28,6 +28,7 @@ export default function KitchenDisplay() {
   const [scope, setScope] = useState('kitchen');
   const [undoInfo, setUndoInfo] = useState(null);
   const [, setTick] = useState(0);
+  const [actionError, setActionError] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -50,7 +51,13 @@ export default function KitchenDisplay() {
 
   const updateOrderStatus = async (orderId, kitchen_status) => {
     const prev = orders.find((o) => o.id === orderId);
-    await apiFetch(`/api/admin/orders/${orderId}/status`, { method: 'PATCH', body: { kitchen_status } });
+    setActionError('');
+    try {
+      await apiFetch(`/api/admin/orders/${orderId}/status`, { method: 'PATCH', body: { kitchen_status } });
+    } catch (err) {
+      setActionError(err.message);
+      return;
+    }
     if (prev && prev.kitchen_status !== kitchen_status) {
       setUndoInfo({ orderId, orderNo: prev.order_no, prevStatus: prev.kitchen_status, nextStatus: kitchen_status });
       setTimeout(() => {
@@ -103,6 +110,7 @@ export default function KitchenDisplay() {
 
   return (
     <div className="min-h-[calc(100vh-3.25rem)] bg-[#0f1113] p-4 text-zinc-100 lg:p-6">
+      {actionError && <div className="mb-3 rounded-lg border border-red-300 bg-red-950 px-3 py-2 text-xs font-medium text-red-200">{actionError}</div>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
@@ -306,7 +314,7 @@ export default function KitchenDisplay() {
                   )}
                   {order.kitchen_status === 'ready' && (
                     <button onClick={() => updateOrderStatus(order.id, 'served')} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-white py-2 text-xs font-semibold text-zinc-950 hover:bg-zinc-200">
-                      {order.channel === 'dine_in' ? 'Mark Served' : 'Handed Off'}
+                      {order.channel === 'dine_in' ? 'Mark Served' : order.channel === 'delivery' ? 'Out for Delivery' : 'Picked Up'}
                     </button>
                   )}
                   {order.kitchen_status === 'served' && (

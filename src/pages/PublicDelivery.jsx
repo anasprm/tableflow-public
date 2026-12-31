@@ -14,6 +14,7 @@ import {
   MapPin,
   Utensils,
   X,
+  Flame,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { formatMoney } from '../lib/format.js';
@@ -466,6 +467,11 @@ export default function PublicDelivery() {
                           Popular
                         </span>
                       ) : null}
+                      {it.is_spicy && it.is_available ? (
+                        <span className={`absolute ${it.is_bestseller ? 'left-20' : 'left-2.5'} top-2.5 inline-flex items-center gap-1 rounded-md bg-[#d9480f] px-2 py-0.5 text-xs font-semibold text-white`}>
+                          <Flame className="h-3 w-3" /> Spicy
+                        </span>
+                      ) : null}
                       {!it.is_available && (
                         <div className="absolute inset-0 flex items-center justify-center bg-[#171a1c]/75 text-xs font-semibold uppercase tracking-wide text-white">
                           Sold Out
@@ -647,7 +653,9 @@ export default function PublicDelivery() {
                     {fieldErrors.customerName && <p className="mt-1 text-xs font-medium text-red-700">{fieldErrors.customerName}</p>}
                   </div>
                   <div>
+                    <label htmlFor="delivery-phone" className="mb-1 block text-xs font-semibold text-zinc-700">Mobile number *</label>
                     <input
+                      id="delivery-phone"
                       required
                       type="tel"
                       inputMode="tel"
@@ -747,6 +755,9 @@ export default function PublicDelivery() {
                   ? 'Placing order…'
                   : `Place ${channel === 'delivery' ? 'Delivery' : 'Pickup'} Order · ${formatMoney(grandTotal, sym)}`}
               </button>
+              {cart.length === 0 && (
+                <p className="mt-2 text-center text-xs font-medium text-zinc-600">Add at least one dish to place this order.</p>
+              )}
             </div>
           </form>
         </div>
