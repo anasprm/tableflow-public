@@ -77,11 +77,11 @@ export default function WaiterView() {
     <div className="tf-page-shell mx-auto max-w-lg space-y-4 p-4 pb-24">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-lg font-bold text-zinc-950">
+          <h1 className="flex items-center gap-2 text-xl font-bold text-[#18202f]">
             <UtensilsCrossed className="h-5 w-5 text-[#d9480f]" />
             {selectedTable ? `Order · ${selectedTable.code}` : 'Waiter Handheld'}
           </h1>
-          <p className="text-xs text-zinc-600">{selectedTable ? selectedTable.name : 'Tap a table to take a fast order'}</p>
+          <p className="text-xs text-[#667085]">{selectedTable ? selectedTable.name : 'Tap a table to take a fast order'}</p>
         </div>
         {selectedTable ? (
           <button onClick={() => { setSelectedTable(null); setCart([]); }} className="tf-btn-secondary px-3 py-1.5 text-xs">

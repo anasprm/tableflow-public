@@ -73,10 +73,11 @@ export default function DayClose() {
     <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-zinc-950">
-            <ClipboardCheck className="h-5 w-5 text-[#d9480f]" /> Day Close / Z-Report
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Shift control</p>
+          <h1 className="mt-1 flex items-center gap-2 text-3xl font-bold tracking-tight text-[#18202f]">
+            <ClipboardCheck className="h-6 w-6 text-[#635bdb]" /> Day Close / Z-Report
           </h1>
-          <p className="text-xs text-zinc-600">
+          <p className="mt-1 text-sm text-[#667085]">
             Business date: <strong>{preview.businessDate}</strong> ({preview.timeZone || 'Asia/Kolkata'})
           </p>
         </div>

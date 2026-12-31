@@ -173,8 +173,9 @@ export default function MenuManager() {
       {formError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{formError}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Menu</h1>
-          <p className="text-xs text-zinc-600">Categories, prices, Malayalam names, stations, add-ons, and stock</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Menu control</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">Menu</h1>
+          <p className="mt-1 text-sm text-[#667085]">Categories, prices, Malayalam names, stations, add-ons, and stock.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <input

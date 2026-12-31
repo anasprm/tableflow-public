@@ -101,8 +101,9 @@ export default function QRStudio() {
     <div className="tf-page-shell mx-auto max-w-7xl space-y-6 p-4 lg:p-6">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-950">QR Codes</h1>
-          <p className="text-xs text-zinc-600">Download or print table menu QRs, online delivery QR, and counter UPI QR</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Guest access</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">QR Codes</h1>
+          <p className="mt-1 text-sm text-[#667085]">Create, test, and print table and payment QR codes.</p>
         </div>
         <button
           onClick={() => window.print()}

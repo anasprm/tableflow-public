@@ -271,8 +271,9 @@ export default function SettingsSaaS() {
     <div className="tf-page-shell mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Settings</h1>
-          <p className="text-xs text-zinc-600">Restaurant profile, GST, hours, backups, staff, printers, and audit logs</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Workspace control</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">Settings</h1>
+          <p className="mt-1 text-sm text-[#667085]">Profile, tax, hours, backups, staff, printers, and audit logs.</p>
         </div>
         {isDirty && (
           <span className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-950">
@@ -282,7 +283,7 @@ export default function SettingsSaaS() {
       </div>
 
       {/* Section Tabs (Section 4.12) */}
-      <nav aria-label="Settings sections" className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-[#e5e3dc] pb-2">
+      <nav aria-label="Settings sections" className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-[#e2e5ec] bg-white p-1.5 shadow-sm">
         {[
           ['profile', 'Profile'],
           ['tax', 'Tax & Hours'],
@@ -301,7 +302,7 @@ export default function SettingsSaaS() {
               if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
             className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              activeSection === id ? 'bg-[#171a1c] text-white' : 'text-zinc-700 hover:bg-[#efede8]'
+              activeSection === id ? 'bg-[#635bdb] text-white shadow-sm' : 'text-[#667085] hover:bg-[#f2f3f7] hover:text-[#18202f]'
             }`}
           >
             {label}

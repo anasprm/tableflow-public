@@ -114,7 +114,8 @@ export default function KitchenDisplay() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-lg font-bold tracking-tight text-white">Kitchen Queue</h1>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Live production</p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">Kitchen Queue</h1>
             <span className="font-mono-num rounded-md border border-[#2a2f33] bg-[#171a1c] px-2 py-0.5 text-xs font-medium text-zinc-400">
               {newCount} new · {prepCount} cooking · {readyCount} ready
             </span>
