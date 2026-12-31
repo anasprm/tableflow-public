@@ -63,10 +63,10 @@ export default function Landing() {
 
   return (
     <div className="tf-public-shell min-h-screen bg-[#faf9f7] text-zinc-900">
-      <header className="sticky top-0 z-30 border-b border-[#e5e3dc] bg-white">
+      <header className="sticky top-0 z-30 border-b border-[#e5e8ef] bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#635bdb] text-xs font-bold text-white">
               TF
             </div>
             <span className="text-[15px] font-bold tracking-tight text-zinc-950">TableFlow</span>
@@ -88,7 +88,7 @@ export default function Landing() {
         </div>
       </header>
 
-      <section className="mx-auto max-w-6xl px-6 pb-16 pt-14 lg:pt-20">
+      <section className="mx-auto max-w-6xl px-6 pb-20 pt-16 lg:pt-24">
         <div className="grid items-center gap-12 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#635bdb]">One workspace. Every shift.</p>
@@ -110,6 +110,18 @@ export default function Landing() {
               <Link to="/order/harbour-road-kitchen" className="tf-btn-secondary px-4 py-3 text-sm">
                 <Bike className="h-4 w-4 text-zinc-500" /> Delivery Store
               </Link>
+            </div>
+            <div className="mt-8 grid max-w-xl grid-cols-3 gap-2">
+              {[
+                ['Local-first', 'Works with Wi-Fi'],
+                ['Live orders', 'Kitchen & staff sync'],
+                ['Free setup', 'No platform fee'],
+              ].map(([title, desc]) => (
+                <div key={title} className="rounded-xl border border-[#e5e8ef] bg-white px-3 py-3">
+                  <p className="text-xs font-bold text-[#18202f]">{title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#667085]">{desc}</p>
+                </div>
+              ))}
             </div>
           </div>
 
