@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { Worker } from 'node:worker_threads';
 
 // Run all tests against an explicit DB_PATH when supplied; otherwise isolate.
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tableflow-test-'));
@@ -101,6 +102,28 @@ test('rapid order-number reservation never reuses a number', () => {
   const numbers = Array.from({ length: 50 }, () => generateOrderNo(r.id));
   assert.equal(new Set(numbers).size, 50);
   assert.ok(numbers.every((n) => /^KOT-\d+$/.test(n)));
+});
+
+test('50 simultaneous order and invoice reservations produce unique numbers', async () => {
+  const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();
+  const runWorkers = (kind) => Promise.all(Array.from({ length: 50 }, () => new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./number-worker.mjs', import.meta.url), {
+      workerData: { kind, restaurantId: r.id },
+      env: {
+        ...process.env,
+        DB_PATH: process.env.DB_PATH,
+        BACKUP_DIR: process.env.BACKUP_DIR,
+      },
+    });
+    worker.on('message', (msg) => msg.error ? reject(new Error(msg.error)) : resolve(msg.value));
+    worker.on('error', reject);
+  })));
+  const orderNumbers = await runWorkers('order');
+  const invoiceNumbers = await runWorkers('invoice');
+  assert.equal(new Set(orderNumbers).size, 50);
+  assert.equal(new Set(invoiceNumbers).size, 50);
+  assert.ok(orderNumbers.every((n) => /^KOT-\d+$/.test(n)));
+  assert.ok(invoiceNumbers.every((n) => /^INV-\d{4}-\d{4}$/.test(n)));
 });
 
 test('canonical kitchen/delivery status mapping never skips dispatch', () => {

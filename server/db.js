@@ -20,6 +20,7 @@ export const db = new DatabaseSync(dbPath);
 
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA busy_timeout = 5000;');
 
 export function initSchema() {
   db.exec(`
@@ -261,6 +262,13 @@ export function initSchema() {
     CREATE TABLE IF NOT EXISTS order_number_sequences (
       restaurant_id INTEGER PRIMARY KEY,
       next_no INTEGER NOT NULL DEFAULT 101,
+      FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS invoice_number_sequences (
+      restaurant_id INTEGER PRIMARY KEY,
+      financial_year TEXT NOT NULL,
+      next_no INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
     );
 
@@ -564,6 +572,19 @@ export function initSchema() {
     console.error('Order-number unique index migration failed:', err.message);
   }
 
+  try {
+    const duplicateInvoices = db
+      .prepare('SELECT invoice_no FROM bills GROUP BY invoice_no HAVING COUNT(*) > 1')
+      .all()
+      .map((r) => String(r.invoice_no));
+    const excludedInvoices = duplicateInvoices.length
+      ? ` WHERE invoice_no NOT IN (${duplicateInvoices.map((n) => `'${n.replaceAll("'", "''")}'`).join(',')})`
+      : '';
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_bills_restaurant_invoice_no ON bills(restaurant_id, invoice_no)${excludedInvoices};`);
+  } catch (err) {
+    console.error('Invoice-number unique index migration failed:', err.message);
+  }
+
   // Performance indexes for billing/orders/customers pagination
   try {
     db.exec(`
@@ -688,18 +709,44 @@ export function round2(num) {
 export function generateInvoiceNo(restaurantId) {
   const fy = currentFinancialYear();
   const prefix = `INV-${fy}-`;
-  const row = db
-    .prepare(
-      `SELECT MAX(CAST(substr(invoice_no, ${prefix.length + 1}) AS INTEGER)) as max_seq
-       FROM bills WHERE restaurant_id = ? AND invoice_no LIKE ?`
-    )
-    .get(restaurantId, `${prefix}%`);
-  const nextSeq = (Number(row?.max_seq) || 0) + 1;
-  return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+  const ownsTransaction = !db.isTransaction;
+  const savepoint = 'invoice_no_reservation';
+  if (ownsTransaction) db.exec('BEGIN IMMEDIATE');
+  else db.exec(`SAVEPOINT ${savepoint}`);
+  try {
+    const seq = db.prepare('SELECT next_no FROM invoice_number_sequences WHERE restaurant_id = ? AND financial_year = ?').get(restaurantId, fy);
+    const row = db
+      .prepare(
+        `SELECT MAX(CAST(substr(invoice_no, ${prefix.length + 1}) AS INTEGER)) as max_seq
+         FROM bills WHERE restaurant_id = ? AND invoice_no LIKE ?`
+      )
+      .get(restaurantId, `${prefix}%`);
+    const nextSeq = Math.max(Number(seq?.next_no) || 0, Number(row?.max_seq) || 0) + 1;
+    db.prepare(`
+      INSERT INTO invoice_number_sequences (restaurant_id, financial_year, next_no)
+      VALUES (?, ?, ?)
+      ON CONFLICT(restaurant_id) DO UPDATE SET financial_year = excluded.financial_year, next_no = excluded.next_no
+    `).run(restaurantId, fy, nextSeq);
+    if (ownsTransaction) db.exec('COMMIT');
+    else db.exec(`RELEASE ${savepoint}`);
+    return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+  } catch (err) {
+    try {
+      if (ownsTransaction) db.exec('ROLLBACK');
+      else {
+        db.exec(`ROLLBACK TO ${savepoint}`);
+        db.exec(`RELEASE ${savepoint}`);
+      }
+    } catch {}
+    throw err;
+  }
 }
 
 export function generateOrderNo(restaurantId) {
-  db.exec('SAVEPOINT order_no_reservation;');
+  const ownsTransaction = !db.isTransaction;
+  const savepoint = 'order_no_reservation';
+  if (ownsTransaction) db.exec('BEGIN IMMEDIATE');
+  else db.exec(`SAVEPOINT ${savepoint}`);
   try {
     const seq = db.prepare('SELECT next_no FROM order_number_sequences WHERE restaurant_id = ?').get(restaurantId);
     const maxRow = db
@@ -716,12 +763,16 @@ export function generateOrderNo(restaurantId) {
       VALUES (?, ?)
       ON CONFLICT(restaurant_id) DO UPDATE SET next_no = excluded.next_no
     `).run(restaurantId, nextSeq);
-    db.exec('RELEASE order_no_reservation;');
+    if (ownsTransaction) db.exec('COMMIT');
+    else db.exec(`RELEASE ${savepoint}`);
     return `KOT-${nextSeq}`;
   } catch (err) {
     try {
-      db.exec('ROLLBACK TO order_no_reservation;');
-      db.exec('RELEASE order_no_reservation;');
+      if (ownsTransaction) db.exec('ROLLBACK');
+      else {
+        db.exec(`ROLLBACK TO ${savepoint}`);
+        db.exec(`RELEASE ${savepoint}`);
+      }
     } catch {}
     throw err;
   }
