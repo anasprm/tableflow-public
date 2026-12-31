@@ -82,3 +82,18 @@ The full prompt cannot be honestly reported complete. Real-data recovery, keypai
 ## Exact files changed in continuation
 
 `server/db.js`, `server/seed.js`, `server/auth.js`, `server/order-status.js`, `server/sync.js`, `server/routes/admin.js`, `server/routes/public.js`, `src/pages/RevenueAnalytics.jsx`, `src/pages/PublicMenu.jsx`, `src/pages/Dashboard.jsx`, `src/pages/DeliveryHub.jsx`, `src/pages/QRStudio.jsx`, `src/pages/SettingsSaaS.jsx`, `tests/tableflow.test.mjs`, `package.json`, `package-lock.json`, `scripts/crawl.mjs`, `crawl/findings.csv`, `crawl/screenshots/*`.
+
+## Continuation fixes (31 Dec 2026)
+
+- Added an additive database migration that forces open/pending bills off service charge, preserves paid bills, and adds a protection trigger for future inserts.
+- Added a partial unique index for order request IDs and moved public/admin deduplication before order/bill creation.
+- Added public and admin request-ID propagation.
+- Added server-side Regular-GST GSTIN validation.
+- Bills default to today and now have Today, Yesterday, 7-day, Month, All ranges plus filtered CSV export.
+- Settings now opens on Profile, removes duplicate opening-hours text, uses a generated opening-hours summary, and renames the relay field.
+- Waiter and Kitchen roles receive role-focused sidebars and default landing routes.
+- Replaced the Waiter "Full POS" bell icon with a grid icon.
+- Test fixtures are rerunnable: stale, recovery, and day-close fixtures use unique values.
+
+New continuation commit: `c7effd8`.
+Test cleanup commit: `3d7599a`.
