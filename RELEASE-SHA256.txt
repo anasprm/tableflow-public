@@ -1,0 +1,6 @@
+TableFlow-Setup-1.0.0.exe
+65f9f6cf4febbdac1452ab0f7696d5e2076d8b35dba708cc405415d34eee2e5d
+122210101 bytes
+
+Built with `npm run dist:win` from the current final source worktree.
+Code signing was skipped because no code-signing certificate is configured.
