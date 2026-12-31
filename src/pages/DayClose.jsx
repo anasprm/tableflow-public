@@ -88,26 +88,26 @@ export default function DayClose() {
 
       {/* Clear bill counts separated by status */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="tf-card p-4">
+        <div className="rounded-2xl border border-[#dfe3eb] bg-white p-5 shadow-[0_16px_40px_-32px_rgba(24,32,47,.32)]">
           <p className="text-xs font-medium text-zinc-600">Paid Bills (Today)</p>
           <p className="font-mono-num mt-1 text-2xl font-bold text-zinc-950">{preview.paidCount ?? preview.billCount}</p>
         </div>
-        <div className="tf-card p-4">
+        <div className="rounded-2xl border border-[#dfe3eb] bg-white p-5 shadow-[0_16px_40px_-32px_rgba(24,32,47,.32)]">
           <p className="text-xs font-medium text-zinc-600">Open Bills (Total)</p>
           <p className={`font-mono-num mt-1 text-2xl font-bold ${preview.openBillCount > 0 ? 'text-amber-700' : 'text-zinc-950'}`}>
             {preview.openBillCount}
           </p>
         </div>
-        <div className="tf-card p-4">
+        <div className="rounded-2xl border border-[#dfe3eb] bg-white p-5 shadow-[0_16px_40px_-32px_rgba(24,32,47,.32)]">
           <p className="text-xs font-medium text-zinc-600">Voided / Refunded</p>
           <p className="font-mono-num mt-1 text-2xl font-bold text-zinc-800">{preview.voidedCount || 0}</p>
           <p className="font-mono-num mt-0.5 text-xs text-zinc-500">{formatMoney(preview.voidedAmount || 0, sym)}</p>
         </div>
-        <div className="tf-card p-4">
+        <div className="rounded-2xl border border-[#635bdb]/20 bg-[#635bdb] p-5 text-white shadow-[0_18px_40px_-28px_rgba(99,91,219,.55)]">
           <p className="text-xs font-medium text-zinc-600">Total Collected</p>
           <p className="font-mono-num mt-1 text-2xl font-bold text-zinc-950">{formatMoney(preview.totalSales, sym)}</p>
         </div>
-        <div className="tf-card p-4">
+        <div className="rounded-2xl border border-[#dfe3eb] bg-white p-5 shadow-[0_16px_40px_-32px_rgba(24,32,47,.32)]">
           <p className="text-xs font-medium text-zinc-600">Cash Sales</p>
           <p className="font-mono-num mt-1 text-2xl font-bold text-[#166534]">{formatMoney(preview.cashSales, sym)}</p>
         </div>

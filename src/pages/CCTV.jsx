@@ -115,7 +115,11 @@ export default function CCTV() {
   return (
     <div className="tf-page-shell mx-auto max-w-[1600px] space-y-5 p-4 lg:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-xl font-bold tracking-tight text-zinc-950">CCTV Overview</h1><p className="text-xs text-zinc-600">Live store cameras, fullscreen inspection, and past timeline playback.</p></div>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Store security</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">CCTV Overview</h1>
+          <p className="mt-1 text-sm text-[#667085]">Live store cameras, fullscreen inspection, and past timeline playback.</p>
+        </div>
         <div className="flex gap-2">
           <button onClick={() => openConfig()} className="tf-btn-primary px-3 py-2 text-xs"><Plus className="h-3.5 w-3.5" /> Add Camera</button>
           <button onClick={() => openConfig(cameras[0] || null)} className="tf-btn-secondary px-3 py-2 text-xs"><Settings className="h-3.5 w-3.5" /> Manage</button>

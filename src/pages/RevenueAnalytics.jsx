@@ -141,9 +141,9 @@ export default function RevenueAnalytics() {
 
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="tf-card tf-card-interactive p-5">
-          <p className="text-xs font-semibold text-[#5c646c]">Net Sales ({formatMonthLabel(month)})</p>
-          <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight text-zinc-950">{formatMoney(kpis.netRevenue, sym)}</p>
+        <div className="rounded-2xl border border-[#635bdb]/20 bg-[#635bdb] p-5 text-white shadow-[0_18px_40px_-28px_rgba(99,91,219,.55)]">
+          <p className="text-xs font-semibold text-white/70">Net Sales ({formatMonthLabel(month)})</p>
+          <p className="font-mono-num mt-2 text-[26px] font-bold leading-none tracking-tight">{formatMoney(kpis.netRevenue, sym)}</p>
           <p className={`mt-2.5 inline-flex items-center gap-1 text-xs font-medium ${positiveGrowth ? 'text-emerald-700' : 'text-red-600'}`}>
             {positiveGrowth ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
             {positiveGrowth ? '+' : ''}{kpis.momGrowth}% vs {formatMonthLabel(data.prevMonth)}
