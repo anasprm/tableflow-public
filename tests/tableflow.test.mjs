@@ -623,7 +623,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const weakStaff = await fetch(`${baseUrl}/api/admin/staff`, {
       method: 'POST',
       headers: ownerH,
-      body: JSON.stringify({ name: 'Test Staff', email: 'weak@test.local', role: 'waiter', pin: '1234' }),
+      body: JSON.stringify({ name: 'Test Staff', email: `weak-${Date.now()}@test.local`, role: 'waiter', pin: '1234' }),
     });
     assert.equal(weakStaff.status, 400);
 
