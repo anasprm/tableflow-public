@@ -231,11 +231,11 @@ export default function KitchenDisplay() {
             const ChannelIcon = order.channel === 'delivery' ? Bike : order.channel === 'pickup' ? ShoppingBag : UtensilsCrossed;
 
             return (
-              <div key={order.id} className={`flex flex-col overflow-hidden rounded-xl border border-[#2a2f33] border-t-[3px] bg-[#181b1e] ${stripe}`}>
+              <div key={order.id} className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#2a2f33] border-t-[3px] bg-[#181b1e] ${stripe}`}>
                 <div className="border-b border-[#2a2f33]/80 px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono-num text-base font-bold text-white">{order.order_no}</span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="font-mono-num whitespace-nowrap text-base font-bold text-white">{order.order_no}</span>
                       <span className="rounded bg-[#2a2f33] px-1.5 py-0.5 text-xs font-semibold uppercase text-[#e8ebee]">
                         {order.kitchen_status}
                       </span>
