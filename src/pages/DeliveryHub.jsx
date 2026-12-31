@@ -87,8 +87,9 @@ export default function DeliveryHub() {
       {loadError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Delivery &amp; Pickup</h1>
-          <p className="text-xs text-zinc-500">Order dispatch board synced with the kitchen</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Dispatch control</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">Delivery &amp; Pickup</h1>
+          <p className="mt-1 text-sm text-[#667085]">One dispatch board, synced with the kitchen.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -127,7 +128,7 @@ export default function DeliveryHub() {
         {STAGES.map((stage) => {
           const list = orders.filter((o) => (o.delivery_status || 'pending') === stage.key);
           return (
-            <div key={stage.key} className={`flex flex-col rounded-xl border border-[#e5e3dc] bg-[#efede8]/70 p-2.5 ${list.length === 0 ? 'min-h-0 md:min-h-[240px]' : 'min-h-[240px]'}`}>
+            <div key={stage.key} className={`flex flex-col rounded-2xl border border-[#e2e5ec] bg-[#f8f9fc] p-3 ${list.length === 0 ? 'min-h-0 md:min-h-[240px]' : 'min-h-[240px]'}`}>
               <div className="mb-2.5 flex items-center justify-between px-1.5 pt-0.5">
                 <span className="text-xs font-semibold text-zinc-800">{stage.label}</span>
                 <span className="font-mono-num rounded-md bg-white px-1.5 py-0.5 text-xs font-semibold text-zinc-600">
@@ -141,7 +142,7 @@ export default function DeliveryHub() {
                   </div>
                 ) : (
                   list.map((o) => (
-                    <div key={o.id} className="tf-card p-3">
+                    <div key={o.id} className="rounded-xl border border-[#e3e6ed] bg-white p-3 shadow-[0_12px_28px_-24px_rgba(24,32,47,.3)]">
                       <div className="flex items-center justify-between">
                         <span className="font-mono-num text-xs font-bold text-zinc-900">{o.order_no}</span>
                         <span className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-xs font-medium capitalize text-zinc-700">

@@ -258,8 +258,9 @@ export default function TablesPOS() {
       {loadError && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Tables &amp; POS</h1>
-          <p className="text-xs text-zinc-500">Select a table to add items, inspect open bills, or generate a payment QR</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Floor operations</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">Tables &amp; POS</h1>
+          <p className="mt-1 text-sm text-[#667085]">Select a table, start an order, or settle the active bill.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-[#e5e3dc] bg-[#efede8] p-0.5">
@@ -336,16 +337,16 @@ export default function TablesPOS() {
                 <button
                   key={t.id}
                   onClick={() => selectTable(t.id)}
-                  className={`tf-card tf-card-interactive relative flex flex-col overflow-hidden p-4 text-left ${
-                    selected ? 'border-[#d9480f] ring-2 ring-[#d9480f]/25' : ''
+                  className={`relative flex min-h-[184px] flex-col overflow-hidden rounded-2xl border bg-white p-4 text-left shadow-[0_14px_35px_-28px_rgba(24,32,47,.35)] transition hover:-translate-y-1 hover:border-[#b9b5f4] hover:shadow-[0_22px_45px_-30px_rgba(99,91,219,.32)] ${
+                    selected ? 'border-[#635bdb] ring-2 ring-[#635bdb]/20' : 'border-[#e2e5ec]'
                   }`}
                 >
                   <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${accentBar}`} />
                   <div className="flex w-full items-center justify-between gap-2 pt-0.5">
-                    <span className="font-mono-num text-base font-bold text-zinc-950">{t.code}</span>
+                    <span className="font-mono-num text-xl font-bold text-[#18202f]">{t.code}</span>
                     <StatusPill status={t.status} />
                   </div>
-                  <p className="mt-1 truncate text-xs font-medium text-[#5c646c]">{t.name}</p>
+                  <p className="mt-1 truncate text-sm font-medium text-[#667085]">{t.name}</p>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-[#5c646c]">
                     <span className="inline-flex items-center gap-1 rounded-md bg-[#f2f0ec] px-1.5 py-0.5 font-medium"><Users className="h-3 w-3" /> {t.capacity}</span>
                     <span>{t.zone}</span>
@@ -353,9 +354,9 @@ export default function TablesPOS() {
                       <span className="font-mono-num inline-flex items-center gap-0.5"><Clock className="h-3 w-3" /> {formatElapsed(t.seated_at)}</span>
                     )}
                   </div>
-                  <div className="mt-3 flex w-full items-center justify-between border-t border-[#efede8] pt-2.5">
+                  <div className="mt-auto flex w-full items-center justify-between border-t border-[#eceef4] pt-3">
                     {t.activeBill ? (
-                      <span className="font-mono-num text-sm font-bold text-[#d9480f]">
+                      <span className="font-mono-num text-base font-bold text-[#635bdb]">
                         {formatMoney(t.activeBill.total_amount, sym)}
                       </span>
                     ) : (

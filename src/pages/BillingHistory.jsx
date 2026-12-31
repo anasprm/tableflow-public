@@ -170,8 +170,9 @@ export default function BillingHistory() {
       {loadError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-zinc-950">Bills &amp; Invoices</h1>
-          <p className="text-xs text-zinc-500">Search, collect via QR, reprint, or void invoices</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Finance operations</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">Bills &amp; Invoices</h1>
+          <p className="mt-1 text-sm text-[#667085]">Search, collect, reprint, and review every bill from one ledger.</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <div className="relative flex-1 sm:flex-none">
@@ -254,19 +255,19 @@ export default function BillingHistory() {
 
       {/* Summary Strip (C3: SQL totals across full matching range, not capped at 150) */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="tf-card px-4 py-3">
+        <div className="rounded-2xl border border-[#e2e5ec] bg-white px-5 py-4 shadow-[0_14px_35px_-28px_rgba(24,32,47,.35)]">
           <p className="text-xs text-zinc-600">Matching Bills</p>
           <p className="font-mono-num mt-0.5 text-lg font-bold text-zinc-950">{stats.total}</p>
         </div>
-        <div className="tf-card px-4 py-3">
-          <p className="text-xs text-zinc-600">Collected (Paid)</p>
-          <p className="font-mono-num mt-0.5 text-lg font-bold text-emerald-700">{formatMoney(stats.paidSum, sym)}</p>
+        <div className="rounded-2xl border border-[#d9d6f7] bg-[#635bdb] px-5 py-4 text-white shadow-[0_18px_40px_-28px_rgba(99,91,219,.6)]">
+          <p className="text-xs text-white/70">Collected (Paid)</p>
+          <p className="font-mono-num mt-1 text-xl font-bold">{formatMoney(stats.paidSum, sym)}</p>
         </div>
-        <div className="tf-card px-4 py-3">
+        <div className="rounded-2xl border border-[#e2e5ec] bg-white px-5 py-4 shadow-[0_14px_35px_-28px_rgba(24,32,47,.35)]">
           <p className="text-xs text-zinc-600">Open Balance ({stats.openCount})</p>
           <p className="font-mono-num mt-0.5 text-lg font-bold text-[#d9480f]">{formatMoney(stats.openSum, sym)}</p>
         </div>
-        <div className="tf-card px-4 py-3">
+        <div className="rounded-2xl border border-[#e2e5ec] bg-white px-5 py-4 shadow-[0_14px_35px_-28px_rgba(24,32,47,.35)]">
           <p className="text-xs text-zinc-600">Avg Paid · Voided ({stats.voidedCount})</p>
           <p className="font-mono-num mt-0.5 text-lg font-bold text-zinc-900">{formatMoney(stats.avg, sym)}</p>
         </div>
