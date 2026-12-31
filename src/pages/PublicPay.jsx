@@ -90,8 +90,21 @@ export default function PublicPay() {
   const initials = (restaurant?.name || 'TF').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
   return (
-    <div className="tf-public-shell min-h-screen bg-[#faf9f7] px-4 py-10">
-      <div className="tf-card-elevated mx-auto max-w-md overflow-hidden">
+    <main className="tf-public-shell grid min-h-screen bg-[#f5f7fb] lg:grid-cols-[1fr_1fr]">
+      <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
+          <span className="text-lg font-bold tracking-tight">TableFlow Pay</span>
+        </div>
+        <div className="max-w-lg">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Secure guest payment</p>
+          <h1 className="text-4xl font-bold leading-[1.08] tracking-tight">Pay the bill and keep the table order in sync.</h1>
+          <p className="mt-5 text-base leading-relaxed text-slate-300">UPI and card claims stay pending until restaurant staff verify them.</p>
+        </div>
+        <p className="text-xs text-slate-400">Staff verification · Live bill status · Local-first restaurant</p>
+      </div>
+      <div className="flex min-h-screen items-center justify-center p-5 sm:p-8">
+      <div className="tf-card-elevated w-full max-w-md overflow-hidden">
         <div className="bg-[#18202f] px-6 py-5 text-center text-white">
           <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-[#635bdb] text-xs font-bold">
             {initials}
@@ -214,6 +227,7 @@ export default function PublicPay() {
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </main>
   );
 }
