@@ -21,6 +21,7 @@ import {
 import { apiFetch } from '../lib/api.js';
 import { formatMoney } from '../lib/format.js';
 import { DietaryDot, StatusPill } from '../components/Badges.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
 export default function PublicMenu() {
   const { slug } = useParams();
@@ -590,14 +591,8 @@ export default function PublicMenu() {
 
       {/* Item Detail / Customization Modal */}
       {selectedItem && (
-        <div
-          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0f1113]/60 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={selectedItem.name}
-          onClick={() => setSelectedItem(null)}
-        >
-          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e5e3dc] bg-white shadow-xl sm:rounded-xl sm:pb-0" onClick={(e) => e.stopPropagation()}>
+        <PremiumModal open onClose={() => setSelectedItem(null)} title={selectedItem.name} description={selectedItem.description} size="sm">
+          <div>
             {selectedItem.image_url && (
               <div className="relative h-48 w-full bg-[#efede8]">
                 <img src={selectedItem.image_url} alt={selectedItem.name} className="h-full w-full object-cover" />
@@ -704,19 +699,13 @@ export default function PublicMenu() {
               </div>
             </div>
           </div>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Cart Drawer */}
       {cartOpen && (
-        <div
-          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0f1113]/60 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Your order cart"
-          onClick={() => setCartOpen(false)}
-        >
-          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e5e3dc] bg-white p-5 shadow-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+        <PremiumModal open onClose={() => setCartOpen(false)} title="Your Order" description={table ? `${table.name} (${table.code})` : 'Scan a table QR to place order'} size="sm">
+          <div>
             <div className="flex items-center justify-between border-b border-[#efede8] pb-3">
               <div>
                 <h3 className="text-base font-semibold text-[#141618]">Your Order</h3>
@@ -781,19 +770,13 @@ export default function PublicMenu() {
               </Link>
             ) : null}
           </div>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Active Table Bill Drawer */}
       {billDrawerOpen && activeBill && (
-        <div
-          className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0f1113]/60 sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Active table bill"
-          onClick={() => setBillDrawerOpen(false)}
-        >
-          <div className="tf-animate-sheet-sm-modal safe-bottom max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e5e3dc] bg-white p-5 shadow-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
+        <PremiumModal open onClose={() => setBillDrawerOpen(false)} title={`Table ${table?.code} Bill`} description={activeBill.invoice_no} size="sm">
+          <div>
             <div className="flex items-start justify-between border-b border-[#efede8] pb-3">
               <div>
                 <h3 className="text-base font-semibold text-[#141618]">Table {table?.code} Bill</h3>
@@ -848,7 +831,7 @@ export default function PublicMenu() {
               </Link>
             </div>
           </div>
-        </div>
+        </PremiumModal>
       )}
     </div>
   );
