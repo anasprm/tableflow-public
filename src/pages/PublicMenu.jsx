@@ -253,7 +253,7 @@ export default function PublicMenu() {
     : 0;
 
   return (
-    <div className="min-h-screen bg-[#f6f5f2] pb-28">
+    <div className="tf-public-shell min-h-screen bg-[#f6f5f2] pb-28">
       {/* Restaurant Hero Header */}
       <header className="border-b border-[#272c30] bg-[#171a1c] text-white">
         <div className="mx-auto max-w-6xl px-4 pb-6 pt-7 sm:px-6 sm:pt-9">

@@ -13,6 +13,7 @@ export default function SetupWizard() {
   const [storage, setStorage] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState([]);
   const [form, setForm] = useState({
     restaurantName: '',
     address: '',
@@ -43,7 +44,7 @@ export default function SetupWizard() {
       setToken(res.token);
       if (form.publicQrUrl) setPublicQrBaseUrl(form.publicQrUrl);
       await refreshAuth();
-      navigate('/app');
+      setRecoveryCodes(res.recoveryCodes || []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -65,8 +66,23 @@ export default function SetupWizard() {
     }
   };
 
+  if (recoveryCodes.length > 0) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f7fb] p-4">
+        <div className="tf-card-elevated w-full max-w-lg p-8">
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-950">Save offline recovery codes</h1>
+          <p className="mt-2 text-sm text-zinc-600">No external email is configured. Store these one-time codes offline; they are your only password recovery method.</p>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            {recoveryCodes.map((code) => <code key={code} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-center text-sm font-bold tracking-widest text-violet-900">{code}</code>)}
+          </div>
+          <button onClick={() => navigate('/app')} className="tf-btn-primary mt-6 w-full py-2.5 text-sm">I saved them — open workspace <ArrowRight className="h-4 w-4" /></button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#faf9f7] px-4 py-10">
+    <div className="tf-public-shell min-h-screen bg-[#faf9f7] px-4 py-10">
       <div className="mx-auto max-w-2xl">
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -179,7 +195,7 @@ export default function SetupWizard() {
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-[#141618]">Select Shop Package</h2>
               <div className="grid gap-3 md:grid-cols-3">
-                {PLANS.map((p) => {
+                {PLANS.filter((p) => p.id === 'starter').map((p) => {
                   const selected = form.plan === p.id;
                   return (
                     <button
@@ -208,6 +224,9 @@ export default function SetupWizard() {
                   );
                 })}
               </div>
+              <p className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900">
+                Paid packages require an annual licence. First-run setup starts with Starter; activate Growth/Pro in Settings after setup.
+              </p>
               <div className="flex items-center justify-between border-t border-[#efede8] pt-4">
                 <button type="button" onClick={() => setStep(1)} className="tf-btn-secondary px-4 py-2 text-xs">Back</button>
                 <button type="button" onClick={() => setStep(3)} className="tf-btn-dark px-5 py-2 text-xs">

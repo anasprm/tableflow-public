@@ -6,7 +6,7 @@ import { formatMoney, formatDateTime } from '../lib/format.js';
 import { generateQrDataUrl } from '../lib/qr.js';
 
 export default function PublicPay() {
-  const { billId } = useParams();
+  const { paymentToken } = useParams();
   const [data, setData] = useState(null);
   const [tip, setTip] = useState(0);
   const [qrUrl, setQrUrl] = useState('');
@@ -15,12 +15,12 @@ export default function PublicPay() {
 
   const load = useCallback(async () => {
     try {
-      const res = await apiFetch(`/api/public/bill/${billId}`);
+      const res = await apiFetch(`/api/public/bill/${paymentToken}`);
       setData(res);
     } catch (err) {
       setError(err.message);
     }
-  }, [billId]);
+  }, [paymentToken]);
 
   useEffect(() => {
     load();
@@ -57,7 +57,7 @@ export default function PublicPay() {
     setError('');
     setPendingMsg('');
     try {
-      const res = await apiFetch(`/api/public/bill/${billId}/pay`, {
+      const res = await apiFetch(`/api/public/bill/${paymentToken}/pay`, {
         method: 'POST',
         body: { method, tip, amount: finalDue, reference: reference.trim() },
       });
@@ -90,7 +90,7 @@ export default function PublicPay() {
   const initials = (restaurant?.name || 'TF').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#faf9f7] px-4 py-10">
+    <div className="tf-public-shell min-h-screen bg-[#faf9f7] px-4 py-10">
       <div className="tf-card-elevated mx-auto max-w-md overflow-hidden">
         <div className="bg-[#171a1c] px-6 py-5 text-center text-white">
           <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold">

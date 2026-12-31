@@ -532,19 +532,24 @@ table tbody tr:hover {
 
 .tf-page-shell {
   max-width: 1500px !important;
-  padding-top: 28px !important;
-  padding-bottom: 32px !important;
+  min-height: calc(100vh - 56px);
+  padding-top: 34px !important;
+  padding-bottom: 42px !important;
+  background:
+    radial-gradient(circle at 92% 0%, rgba(99,91,219,.045), transparent 24rem),
+    #f5f7fb;
 }
 
 .tf-page-shell h1 {
-  font-size: 28px !important;
+  font-size: 32px !important;
   line-height: 1.15 !important;
-  letter-spacing: -.035em !important;
+  letter-spacing: -.045em !important;
   color: #18202f !important;
 }
 
 .tf-page-shell h2 {
-  letter-spacing: -.025em !important;
+  font-size: 18px !important;
+  letter-spacing: -.028em !important;
 }
 
 .tf-page-shell table {
@@ -570,7 +575,42 @@ table tbody tr:hover {
 
 .tf-page-shell .tf-card,
 .tf-page-shell .tf-card-elevated {
-  border-color: #e5e8ef !important;
+  border-color: #dfe3eb !important;
+  border-radius: 20px !important;
+  box-shadow:
+    0 1px 2px rgba(24,32,47,.025),
+    0 18px 42px -30px rgba(24,32,47,.22) !important;
+}
+
+.tf-page-shell .tf-btn-primary,
+.tf-page-shell .tf-btn-dark,
+.tf-page-shell .tf-btn-secondary {
+  min-height: 42px;
+  border-radius: 10px !important;
+  padding-left: 15px !important;
+  padding-right: 15px !important;
+}
+
+.tf-page-shell .tf-input {
+  min-height: 44px;
+  border-radius: 10px !important;
+  border-color: #dce1ea !important;
+}
+
+.tf-page-shell table {
+  border: 1px solid #e5e8ef;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.tf-page-shell table tbody tr {
+  height: 52px;
+}
+
+.tf-page-shell table tbody td {
+  padding-top: 14px !important;
+  padding-bottom: 14px !important;
 }
 
 .tf-public-shell {
