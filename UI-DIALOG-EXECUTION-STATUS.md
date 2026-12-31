@@ -32,11 +32,13 @@
 
 - 26/26 tests pass
 - Production build passes
+- 284/284 role/route pages return HTTP 200
 - 284-page role/route crawl passes 0 horizontal overflow
-- Updated crawl reduced clipped-text findings from 39 to 9
+- 284-page crawl passes 0 clipped-text findings
+- 284-page crawl passes 0 failed requests
+- 284-page crawl leaves 1 console error
 - Focused Kitchen crawl passes 0 overflow and 0 clipped text at 1366 and 1920
-- Remaining 403 console findings are role-restricted routes, not page overflow
-- Remaining 404 console findings require route-specific follow-up
+- Remaining console error requires route-specific follow-up
 
 ## Remaining UI/dialog work
 
