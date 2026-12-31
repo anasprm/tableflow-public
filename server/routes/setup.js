@@ -1,6 +1,6 @@
 import express from 'express';
 import { db, generateQrToken } from '../db.js';
-import { hashPassword, hashPin, signToken, sanitizeUser } from '../auth.js';
+import { hashPassword, hashPin, signToken, sanitizeUser, hashRecoveryCode, generateRecoveryCodes, createAuthSession, setAuthCookie } from '../auth.js';
 import { getStorageInfo } from '../sync.js';
 import { seedIfEmpty } from '../seed.js';
 
@@ -54,6 +54,9 @@ router.post('/initialize', (req, res) => {
   }
 
   const validPlan = ['starter', 'growth', 'pro'].includes(plan) ? plan : 'starter';
+  if (validPlan !== 'starter') {
+    return res.status(400).json({ error: 'Paid packages require licence activation. First-run setup starts with Starter.' });
+  }
   const slug = slugify(restaurantName);
   const currency = currencySymbol === '$' ? 'USD' : currencySymbol === '€' ? 'EUR' : currencySymbol === '£' ? 'GBP' : 'INR';
 
@@ -108,18 +111,28 @@ router.post('/initialize', (req, res) => {
   ).run(today, expiresNextYear, rid);
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userRes.lastInsertRowid));
+  const recoveryCodes = generateRecoveryCodes();
+  const insertRecovery = db.prepare('INSERT INTO recovery_codes (user_id, code_hash) VALUES (?, ?)');
+  for (const code of recoveryCodes) insertRecovery.run(user.id, hashRecoveryCode(code));
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
-  const token = signToken({ userId: user.id, restaurantId: rid, role: user.role });
+  const session = createAuthSession(user.id, rid);
+  const token = signToken({ userId: user.id, restaurantId: rid, role: user.role, sessionId: session.sessionId });
+  setAuthCookie(res, token);
 
-  res.status(201).json({ token, user: sanitizeUser(user), restaurant });
+  res.status(201).json({ token, user: sanitizeUser(user), restaurant, recoveryCodes });
 });
 
 // POST /api/setup/load-demo — Optional demo data load from fresh install
 router.post('/load-demo', (req, res) => {
+  if (process.env.ALLOW_DEMO !== '1' && process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ error: 'Demo mode is disabled.' });
+  }
   seedIfEmpty();
   const restaurant = db.prepare('SELECT * FROM restaurants ORDER BY id ASC LIMIT 1').get();
   const user = db.prepare("SELECT * FROM users WHERE restaurant_id = ? AND role = 'owner' ORDER BY id ASC LIMIT 1").get(restaurant.id);
-  const token = signToken({ userId: user.id, restaurantId: restaurant.id, role: user.role });
+  const session = createAuthSession(user.id, restaurant.id);
+  const token = signToken({ userId: user.id, restaurantId: restaurant.id, role: user.role, sessionId: session.sessionId });
+  setAuthCookie(res, token);
   res.json({ token, user: sanitizeUser(user), restaurant });
 });
 
