@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import crypto from 'node:crypto';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -29,6 +30,14 @@ async function ensureSchema(sql) {
       restaurant_id TEXT NOT NULL,
       snapshot_json JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS tableflow_public_sessions (
+      session_token TEXT PRIMARY KEY,
+      restaurant_slug TEXT NOT NULL,
+      table_code TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
   await sql`
@@ -155,7 +164,29 @@ export default async function handler(req, res) {
     const snapshot = rows[0].snapshot_json;
 
     if (req.method === 'GET' && pathParts[1] === 'menu') {
-      return send(res, 200, snapshot);
+      const tableCode = String(req.query?.table || '').trim().toUpperCase();
+      const providedToken = String(req.query?.t || '').trim();
+      if (!tableCode) return send(res, 200, snapshot);
+      const table = (snapshot.tables || []).find((t) => String(t.code).toUpperCase() === tableCode);
+      if (!table) return send(res, 404, { error: `Table ${tableCode} not found` });
+      let sessionToken = '';
+      if (providedToken === table.qr_token) {
+        sessionToken = crypto.randomBytes(16).toString('hex');
+        await sql`
+          INSERT INTO tableflow_public_sessions (session_token, restaurant_slug, table_code)
+          VALUES (${sessionToken}, ${slug}, ${table.code})
+        `;
+      } else {
+        const sessionRows = await sql`
+          SELECT session_token FROM tableflow_public_sessions
+          WHERE session_token = ${providedToken} AND restaurant_slug = ${slug} AND table_code = ${table.code}
+          LIMIT 1
+        `;
+        sessionToken = sessionRows[0]?.session_token || '';
+      }
+      if (!sessionToken) return send(res, 403, { error: 'Invalid or expired table QR code.' });
+      const { qr_token, ...safeTable } = table;
+      return send(res, 200, { ...snapshot, table: safeTable, tableSessionToken: sessionToken, activeBill: null });
     }
     if (req.method === 'GET' && pathParts[1] === 'order' && pathParts[2]) {
       const orderRows = await sql`
@@ -179,6 +210,16 @@ export default async function handler(req, res) {
       const body = req.body || {};
       const requestId = String(body.clientRequestId || req.headers['x-request-id'] || '').trim().slice(0, 100);
       if (!requestId) return send(res, 400, { error: 'clientRequestId is required' });
+      if (body.channel === 'dine_in') {
+        const tableCode = String(body.tableCode || '').trim().toUpperCase();
+        const tableToken = String(body.tableToken || '').trim();
+        const sessionRows = await sql`
+          SELECT session_token FROM tableflow_public_sessions
+          WHERE session_token = ${tableToken} AND restaurant_slug = ${slug} AND table_code = ${tableCode}
+          LIMIT 1
+        `;
+        if (!sessionRows[0]) return send(res, 403, { error: 'Invalid or expired table session.' });
+      }
       const existing = await sql`SELECT request_id FROM tableflow_public_orders WHERE request_id = ${requestId} LIMIT 1`;
       if (existing[0]) return send(res, 200, { requestId, alreadyReceived: true });
       await sql`

@@ -171,8 +171,9 @@ export async function pushPublicSnapshot(restaurantId) {
   if (!secret) return { ok: false, error: 'Cloud relay secret is required.' };
   const categories = db.prepare('SELECT * FROM menu_categories WHERE restaurant_id = ? AND active = 1 ORDER BY sort_order, id').all(restaurantId);
   const items = db.prepare('SELECT * FROM menu_items WHERE restaurant_id = ? AND is_available = 1 ORDER BY category_id, sort_order, id').all(restaurantId);
+  const tables = db.prepare('SELECT id, code, name, zone, capacity, status, active_bill_id, qr_token FROM dining_tables WHERE restaurant_id = ? ORDER BY code').all(restaurantId);
   const promos = db.prepare("SELECT * FROM promos WHERE restaurant_id = ? AND active = 1").all(restaurantId);
-  const snapshot = { restaurant: r, categories, items, promos };
+  const snapshot = { restaurant: r, categories, items, promos, tables };
   const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=sync_snapshot`;
   const res = await fetch(url, {
     method: 'POST',
@@ -202,8 +203,34 @@ export async function pollCloudOrders(restaurantId) {
       accepted.push(requestId);
       continue;
     }
-    const channel = payload.channel === 'pickup' ? 'pickup' : 'delivery';
-    const billRes = db.prepare(`
+    const channel = payload.channel === 'dine_in' ? 'dine_in' : payload.channel === 'pickup' ? 'pickup' : 'delivery';
+    let table = null;
+    let tableSession = null;
+    if (channel === 'dine_in') {
+      table = db.prepare('SELECT * FROM dining_tables WHERE restaurant_id = ? AND UPPER(code) = UPPER(?)').get(restaurantId, payload.tableCode);
+      if (!table) continue;
+      tableSession = db.prepare('SELECT * FROM table_sessions WHERE table_id = ? AND session_token = ? AND closed_at IS NULL').get(table.id, payload.tableToken);
+      if (!tableSession) {
+        const sessionRes = db.prepare(`
+          INSERT OR IGNORE INTO table_sessions (restaurant_id, table_id, session_token)
+          VALUES (?, ?, ?)
+        `).run(restaurantId, table.id, payload.tableToken);
+        if (sessionRes.changes === 0) continue;
+        tableSession = db.prepare('SELECT * FROM table_sessions WHERE table_id = ? AND session_token = ?').get(table.id, payload.tableToken);
+      }
+    }
+    let billId = table?.active_bill_id || null;
+    if (channel === 'dine_in' && !billId) {
+      const billRes = db.prepare(`
+        INSERT INTO bills (
+          restaurant_id, invoice_no, channel, table_id, customer_name, status, payment_token
+        ) VALUES (?, ?, 'dine_in', ?, ?, 'open', ?)
+      `).run(restaurantId, generateInvoiceNo(restaurantId), table.id, String(payload.customerName || `Table ${table.code} Guest`).trim(), generatePaymentToken());
+      billId = Number(billRes.lastInsertRowid);
+      db.prepare("UPDATE dining_tables SET active_bill_id=?, status='occupied', seated_at=COALESCE(seated_at, datetime('now')) WHERE id=?").run(billId, table.id);
+    }
+    if (channel !== 'dine_in') {
+      const billRes = db.prepare(`
       INSERT INTO bills (
         restaurant_id, invoice_no, channel, customer_name, customer_phone, customer_address,
         status, delivery_fee, notes, payment_token
@@ -219,18 +246,20 @@ export async function pollCloudOrders(restaurantId) {
       String(payload.deliveryInstructions || '').trim(),
       generatePaymentToken()
     );
-    const billId = Number(billRes.lastInsertRowid);
+      billId = Number(billRes.lastInsertRowid);
+    }
     const orderNo = generateOrderNo(restaurantId);
     const orderRes = db.prepare(`
       INSERT INTO orders (
-        restaurant_id, order_no, bill_id, channel, source, customer_name, customer_phone,
+        restaurant_id, order_no, bill_id, channel, source, table_id, customer_name, customer_phone,
         customer_address, kitchen_status, delivery_status, notes, client_request_id
-      ) VALUES (?, ?, ?, ?, 'online_cloud', ?, ?, ?, 'new', 'pending', ?, ?)
+      ) VALUES (?, ?, ?, ?, 'online_cloud', ?, ?, ?, ?, 'new', ?, ?, ?)
     `).run(
-      restaurantId, orderNo, billId, channel,
+      restaurantId, orderNo, billId, channel, table?.id || null,
       String(payload.customerName || 'Online Guest').trim(),
       String(payload.customerPhone || '').trim(),
       String(payload.customerAddress || '').trim(),
+      channel === 'dine_in' ? null : 'pending',
       String(payload.deliveryInstructions || '').trim(),
       requestId
     );
