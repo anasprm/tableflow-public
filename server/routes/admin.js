@@ -29,7 +29,7 @@ import { emitToRestaurant } from '../sse.js';
 import { getStorageInfo, queueQrSync, flushQrSyncQueue } from '../sync.js';
 import { createLocalBackup, uploadsDir, getEffectiveBackupDir, dbPath } from '../db.js';
 import { toPaise } from '../money.js';
-import { deliveryStatusForKitchen, kitchenStatusForDelivery } from '../order-status.js';
+import { deliveryStatusForKitchen, kitchenStatusForDelivery, isValidStatusTransition } from '../order-status.js';
 import { buildReceiptEscPos, buildKotEscPos, buildTestEscPos, sendRawTcpPrint } from '../escpos.js';
 import {
   getBusinessDate,
@@ -653,6 +653,21 @@ router.patch('/orders/:id/status', (req, res) => {
   let nextKitchen = kitchen_status || order.kitchen_status;
   let nextDelivery = delivery_status !== undefined ? delivery_status : order.delivery_status;
 
+  if ((kitchen_status === 'cancelled' || delivery_status === 'cancelled') &&
+      String(cancel_reason || '').trim().length < 3) {
+    return res.status(400).json({
+      error: 'A clear cancellation reason is required.',
+      fieldErrors: { cancel_reason: 'Enter at least 3 characters.' },
+    });
+  }
+
+  if (kitchen_status && !isValidStatusTransition(order.channel, order.kitchen_status, kitchen_status)) {
+    return res.status(409).json({
+      error: `Invalid order status transition from ${order.kitchen_status} to ${kitchen_status}.`,
+      fieldErrors: { kitchen_status: 'Use the next lifecycle status.' },
+    });
+  }
+
   // Enforce Appendix D rule: Pickup orders never enter "out_for_delivery"
   if (order.channel === 'pickup' && nextDelivery === 'out_for_delivery') {
     return res.status(400).json({ error: 'Pickup orders cannot be marked Out for Delivery. Mark Completed instead.' });
@@ -682,6 +697,12 @@ router.patch('/orders/:id/status', (req, res) => {
   if (delivery_status && order.channel !== 'dine_in' && !kitchen_status) {
     const derived = kitchenStatusForDelivery(order.channel, delivery_status);
     if (derived !== undefined) nextKitchen = derived;
+    if (derived !== undefined && !isValidStatusTransition(order.channel, order.kitchen_status, derived)) {
+      return res.status(409).json({
+        error: `Invalid order status transition from ${order.kitchen_status} to ${derived}.`,
+        fieldErrors: { delivery_status: 'Use the next lifecycle status.' },
+      });
+    }
   }
 
   db.prepare(`

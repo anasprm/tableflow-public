@@ -34,7 +34,7 @@ const { default: adminRoutes } = await import('../server/routes/admin.js');
 const { default: authRoutes } = await import('../server/routes/auth.js');
 const { signToken, hashRecoveryCode } = await import('../server/auth.js');
 const { default: express } = await import('express');
-const { deliveryStatusForKitchen, kitchenStatusForDelivery } = await import('../server/order-status.js');
+const { deliveryStatusForKitchen, kitchenStatusForDelivery, isValidStatusTransition } = await import('../server/order-status.js');
 
 initSchema();
 seedIfEmpty();
@@ -108,6 +108,15 @@ test('canonical kitchen/delivery status mapping never skips dispatch', () => {
   assert.equal(deliveryStatusForKitchen('pickup', 'served'), 'delivered');
   assert.equal(kitchenStatusForDelivery('delivery', 'out_for_delivery'), 'served');
   assert.equal(kitchenStatusForDelivery('delivery', 'delivered'), 'served');
+});
+
+test('order lifecycle rejects skipped statuses and requires explicit cancellation', () => {
+  assert.equal(isValidStatusTransition('dine_in', 'new', 'preparing'), true);
+  assert.equal(isValidStatusTransition('dine_in', 'new', 'served'), false);
+  assert.equal(isValidStatusTransition('delivery', 'preparing', 'ready'), true);
+  assert.equal(isValidStatusTransition('delivery', 'preparing', 'delivered'), false);
+  assert.equal(isValidStatusTransition('pickup', 'ready', 'served'), true);
+  assert.equal(isValidStatusTransition('dine_in', 'ready', 'cancelled'), true);
 });
 
 test('PIN hashing and verification work securely', () => {
