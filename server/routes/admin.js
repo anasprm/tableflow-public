@@ -749,6 +749,7 @@ router.patch('/orders/:id/status', (req, res) => {
       status: nextDelivery || nextKitchen,
       kitchenStatus: nextKitchen,
       deliveryStatus: nextDelivery,
+      publicTenantId: req.restaurant.public_tenant_id,
     });
   }
 

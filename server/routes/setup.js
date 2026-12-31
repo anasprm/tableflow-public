@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import { db, generateQrToken } from '../db.js';
 import { hashPassword, hashPin, signToken, sanitizeUser, hashRecoveryCode, generateRecoveryCodes, createAuthSession, setAuthCookie } from '../auth.js';
 import { getStorageInfo } from '../sync.js';
@@ -25,7 +26,7 @@ router.get('/status', (req, res) => {
 });
 
 // POST /api/setup/initialize — First-run offline shop setup (zero demo clutter)
-router.post('/initialize', (req, res) => {
+router.post('/initialize', async (req, res) => {
   const count = db.prepare('SELECT COUNT(*) as c FROM restaurants').get()?.c || 0;
   if (count > 0) {
     return res.status(409).json({ error: 'Workspace is already initialized' });
@@ -45,7 +46,7 @@ router.post('/initialize', (req, res) => {
     password,
     plan = 'starter',
     tableCount = 6,
-    publicQrUrl = '',
+    publicQrUrl = 'https://tableflow-public.vercel.app',
     openHours = '10:00 AM – 10:30 PM',
   } = req.body || {};
 
@@ -60,12 +61,13 @@ router.post('/initialize', (req, res) => {
   const slug = slugify(restaurantName);
   const currency = currencySymbol === '$' ? 'USD' : currencySymbol === '€' ? 'EUR' : currencySymbol === '£' ? 'GBP' : 'INR';
 
+  const publicTenantId = crypto.randomUUID();
   const restRes = db.prepare(`
     INSERT INTO restaurants (
       name, slug, address, phone, email, currency, currency_symbol,
       tax_rate, tax_label, split_tax, upi_id, upi_name, plan,
-      public_qr_url, open_hours, logo_emoji
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+      public_qr_url, open_hours, logo_emoji, public_tenant_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
   `).run(
     restaurantName.trim(),
     slug,
@@ -81,7 +83,8 @@ router.post('/initialize', (req, res) => {
     upiName.trim() || restaurantName.trim(),
     validPlan,
     publicQrUrl.trim().replace(/\/+$/, ''),
-    openHours.trim()
+    openHours.trim(),
+    publicTenantId
   );
   const rid = Number(restRes.lastInsertRowid);
 
@@ -119,7 +122,49 @@ router.post('/initialize', (req, res) => {
   const token = signToken({ userId: user.id, restaurantId: rid, role: user.role, sessionId: session.sessionId });
   setAuthCookie(res, token);
 
-  res.status(201).json({ token, user: sanitizeUser(user), restaurant, recoveryCodes });
+  let cloudProvision = null;
+  try {
+    const publicApiUrl = String(process.env.TABLEFLOW_PUBLIC_API_URL || 'https://tableflow-public.vercel.app/api/client-provision').trim();
+    const provisionRes = await fetch(publicApiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        restaurantName: restaurantName.trim(),
+        slug,
+        publicTenantId,
+        ownerEmail: email.trim().toLowerCase(),
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (provisionRes.ok) {
+      const provision = await provisionRes.json();
+      const publicUrl = String(provision.publicUrl || 'https://tableflow-public.vercel.app').replace(/\/+$/, '');
+      db.prepare(`
+        UPDATE restaurants
+        SET public_qr_url = ?, cloud_sync_endpoint = ?, cloud_sync_secret = ?,
+            cloud_backup_endpoint = ?, cloud_backup_secret = ?
+        WHERE id = ?
+      `).run(
+        publicUrl,
+        `${publicUrl}/api/public-storefront`,
+        provision.relaySecret,
+        `${publicUrl}/api/cloud-backup`,
+        provision.backupSecret,
+        rid
+      );
+      cloudProvision = {
+        ok: true,
+        publicTenantId,
+        slug: provision.slug,
+        publicUrl,
+        relaySecret: provision.relaySecret,
+        backupSecret: provision.backupSecret,
+      };
+    }
+  } catch (err) {
+    cloudProvision = { ok: false, error: err.message };
+  }
+  res.status(201).json({ token, user: sanitizeUser(user), restaurant: db.prepare('SELECT * FROM restaurants WHERE id=?').get(rid), recoveryCodes, cloudProvision });
 });
 
 // POST /api/setup/load-demo — Optional demo data load from fresh install

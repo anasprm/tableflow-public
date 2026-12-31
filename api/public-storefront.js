@@ -105,12 +105,17 @@ export default async function handler(req, res) {
     }
 
     if (action === 'sync_snapshot') {
-      if (!relaySecret || providedSecret !== relaySecret) return send(res, 401, { error: 'Invalid relay secret' });
-      const { restaurantSlug, restaurantId, snapshot } = req.body || {};
-      if (!restaurantSlug || !restaurantId || !snapshot) return send(res, 400, { error: 'restaurantSlug, restaurantId, and snapshot are required' });
+      const { restaurantSlug, publicTenantId, snapshot } = req.body || {};
+      if (!restaurantSlug || !publicTenantId || !snapshot) return send(res, 400, { error: 'restaurantSlug, publicTenantId, and snapshot are required' });
+      const tenantRows = await sql`
+        SELECT tenant_id, slug, relay_secret FROM tableflow_public_tenants
+        WHERE tenant_id = ${String(publicTenantId)} LIMIT 1
+      `;
+      if (!tenantRows[0]) return send(res, 404, { error: 'Public tenant not provisioned' });
+      if (!providedSecret || providedSecret !== tenantRows[0].relay_secret) return send(res, 401, { error: 'Invalid relay secret' });
       await sql`
         INSERT INTO tableflow_public_snapshots (restaurant_slug, restaurant_id, snapshot_json)
-        VALUES (${String(restaurantSlug)}, ${String(restaurantId)}, ${JSON.stringify(snapshot)})
+        VALUES (${String(restaurantSlug)}, ${String(publicTenantId)}, ${JSON.stringify(snapshot)})
         ON CONFLICT (restaurant_slug)
         DO UPDATE SET restaurant_id = EXCLUDED.restaurant_id, snapshot_json = EXCLUDED.snapshot_json, updated_at = NOW()
       `;
@@ -118,9 +123,13 @@ export default async function handler(req, res) {
     }
 
     if (action === 'poll_orders') {
-      if (!relaySecret || providedSecret !== relaySecret) return send(res, 401, { error: 'Invalid relay secret' });
       const restaurantId = String(req.query?.restaurantId || '');
       if (!restaurantId) return send(res, 400, { error: 'restaurantId is required' });
+      const tenantRows = await sql`
+        SELECT tenant_id, relay_secret FROM tableflow_public_tenants WHERE tenant_id = ${restaurantId} LIMIT 1
+      `;
+      if (!tenantRows[0]) return send(res, 404, { error: 'Public tenant not provisioned' });
+      if (!providedSecret || providedSecret !== tenantRows[0].relay_secret) return send(res, 401, { error: 'Invalid relay secret' });
       const rows = await sql`
         SELECT request_id, restaurant_slug, payload_json, created_at
         FROM tableflow_public_orders
@@ -132,9 +141,14 @@ export default async function handler(req, res) {
     }
 
     if (action === 'ack_orders') {
-      if (!relaySecret || providedSecret !== relaySecret) return send(res, 401, { error: 'Invalid relay secret' });
       const requestIds = Array.isArray(req.body?.requestIds) ? req.body.requestIds.map(String) : [];
+      const restaurantId = String(req.body?.restaurantId || '');
       if (!requestIds.length) return send(res, 400, { error: 'requestIds are required' });
+      const tenantRows = await sql`
+        SELECT tenant_id, relay_secret FROM tableflow_public_tenants WHERE tenant_id = ${restaurantId} LIMIT 1
+      `;
+      if (!tenantRows[0]) return send(res, 404, { error: 'Public tenant not provisioned' });
+      if (!providedSecret || providedSecret !== tenantRows[0].relay_secret) return send(res, 401, { error: 'Invalid relay secret' });
       await sql`
         UPDATE tableflow_public_orders
         SET status = 'accepted', updated_at = NOW()
@@ -144,9 +158,13 @@ export default async function handler(req, res) {
     }
 
     if (action === 'sync_order_status') {
-      if (!relaySecret || providedSecret !== relaySecret) return send(res, 401, { error: 'Invalid relay secret' });
-      const { requestId, status, orderNo } = req.body || {};
+      const { requestId, status, orderNo, publicTenantId } = req.body || {};
       if (!requestId || !status) return send(res, 400, { error: 'requestId and status are required' });
+      const tenantRows = await sql`
+        SELECT tenant_id, relay_secret FROM tableflow_public_tenants WHERE tenant_id = ${String(publicTenantId || '')} LIMIT 1
+      `;
+      if (!tenantRows[0]) return send(res, 404, { error: 'Public tenant not provisioned' });
+      if (!providedSecret || providedSecret !== tenantRows[0].relay_secret) return send(res, 401, { error: 'Invalid relay secret' });
       await sql`
         UPDATE tableflow_public_orders
         SET status = ${String(status)}, order_no = ${String(orderNo || '')}, updated_at = NOW()
@@ -224,7 +242,7 @@ export default async function handler(req, res) {
       if (existing[0]) return send(res, 200, { requestId, alreadyReceived: true });
       await sql`
         INSERT INTO tableflow_public_orders (request_id, restaurant_slug, restaurant_id, payload_json)
-        VALUES (${requestId}, ${slug}, ${String(snapshot.restaurant.id)}, ${JSON.stringify(body)})
+        VALUES (${requestId}, ${slug}, ${String(snapshot.restaurant.public_tenant_id || snapshot.restaurant.id)}, ${JSON.stringify(body)})
       `;
       return send(res, 201, { requestId, status: 'received', message: 'Order received. The restaurant will confirm it shortly.' });
     }

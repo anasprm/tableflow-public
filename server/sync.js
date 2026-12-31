@@ -162,7 +162,7 @@ export async function pushPublicSnapshot(restaurantId) {
            tax_rate, tax_label, split_tax, service_charge_rate, delivery_fee, free_delivery_min,
            upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
            accept_dine_in, accept_delivery, accept_pickup, open_hours,
-           open_time, close_time, enforce_hours, timezone, round_off_enabled,
+           open_time, close_time, enforce_hours, timezone, round_off_enabled, public_tenant_id,
            cloud_sync_endpoint, cloud_sync_secret
     FROM restaurants WHERE id = ?
   `).get(restaurantId);
@@ -178,18 +178,18 @@ export async function pushPublicSnapshot(restaurantId) {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-TableFlow-Relay-Secret': secret },
-    body: JSON.stringify({ restaurantSlug: r.slug, restaurantId: String(r.id), snapshot }),
+    body: JSON.stringify({ restaurantSlug: r.slug, publicTenantId: r.public_tenant_id, snapshot }),
   });
   if (!res.ok) throw new Error(`Public snapshot sync failed (${res.status})`);
   return { ok: true, mode: 'cloud-relay', items: items.length };
 }
 
 export async function pollCloudOrders(restaurantId) {
-  const r = db.prepare('SELECT id, slug, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
+  const r = db.prepare('SELECT id, slug, public_tenant_id, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
   if (!r?.cloud_sync_endpoint) return { accepted: 0, remaining: 0 };
   const secret = r.cloud_sync_secret || process.env.TABLEFLOW_RELAY_SECRET || '';
   if (!secret) return { accepted: 0, remaining: 0, error: 'Cloud relay secret is required.' };
-  const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=poll_orders&restaurantId=${encodeURIComponent(r.id)}`;
+  const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=poll_orders&restaurantId=${encodeURIComponent(r.public_tenant_id || r.id)}`;
   const res = await fetch(url, { headers: { 'X-TableFlow-Relay-Secret': secret } });
   if (!res.ok) throw new Error(`Cloud order poll failed (${res.status})`);
   const data = await res.json();
@@ -283,7 +283,7 @@ export async function pollCloudOrders(restaurantId) {
     await fetch(ackUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-TableFlow-Relay-Secret': secret },
-      body: JSON.stringify({ requestIds: accepted }),
+      body: JSON.stringify({ requestIds: accepted, restaurantId: r.public_tenant_id || r.id }),
     });
   }
   return { accepted: accepted.length };
