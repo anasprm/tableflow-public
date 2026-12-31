@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/api/cloud-backup", "destination": "/api/cloud-backup.js" },
+    { "source": "/api/public-storefront", "destination": "/api/public-storefront.js" },
+    { "source": "/api/public/(.*)", "destination": "/api/public-storefront.js" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

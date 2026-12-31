@@ -445,6 +445,7 @@ export function initSchema() {
     "ALTER TABLE restaurants ADD COLUMN backup_dir TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN cogs_mode TEXT DEFAULT 'expenses_only';",
     "ALTER TABLE restaurants ADD COLUMN last_lan_url TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN cloud_sync_secret TEXT DEFAULT '';",
     "ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT '';",
     "ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0;",
     "ALTER TABLE promos ADD COLUMN starts_at TEXT DEFAULT '';",

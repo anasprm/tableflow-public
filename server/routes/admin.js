@@ -717,6 +717,16 @@ router.patch('/orders/:id/status', (req, res) => {
     WHERE id = ? AND restaurant_id = ?
   `).run(nextKitchen, nextDelivery, cancel_reason ?? null, rider_name ?? null, nextKitchen, nextKitchen, order.id, rid);
 
+  if (order.client_request_id) {
+    queueQrSync(rid, 'order_status', order.client_request_id, {
+      requestId: order.client_request_id,
+      orderNo: order.order_no,
+      status: nextDelivery || nextKitchen,
+      kitchenStatus: nextKitchen,
+      deliveryStatus: nextDelivery,
+    });
+  }
+
   if (nextKitchen === 'cancelled' || nextDelivery === 'cancelled') {
     logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'order_cancelled', entity: 'order', entityId: order.id, details: { orderNo: order.order_no, reason: cancel_reason || '' } });
   }
@@ -1715,7 +1725,7 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
     'upi_id', 'upi_name', 'accent_color', 'monthly_target',
     'logo_emoji', 'accept_dine_in', 'accept_delivery', 'accept_pickup', 'open_hours',
     'open_time', 'close_time', 'enforce_hours', 'backup_dir', 'cogs_mode',
-    'public_qr_url', 'cloud_sync_endpoint',
+    'public_qr_url', 'cloud_sync_endpoint', 'cloud_sync_secret',
   ];
   const updates = [];
   const params = [];

@@ -186,8 +186,12 @@ export default function PublicDelivery() {
     }
     setSubmitting(true);
     try {
+      const clientRequestId = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       const res = await apiFetch(`/api/public/${slug}/orders`, {
         method: 'POST',
+        headers: { 'X-Request-ID': clientRequestId },
         body: {
           channel,
           customerName: cleanName,
@@ -196,10 +200,14 @@ export default function PublicDelivery() {
           deliveryInstructions: form.instructions.trim(),
           promoCode: appliedPromo?.code || '',
           paymentPreference: paymentPref,
+          clientRequestId,
           items: cart.map((c) => ({ menuItemId: c.menuItemId, name: c.name, quantity: c.quantity })),
         },
       });
-      setPlacedOrder(res);
+      setPlacedOrder({
+        ...res,
+        order: { order_no: res.requestId || clientRequestId, status: res.status || 'received' },
+      });
       setCart([]);
       setCartSheetOpen(false);
     } catch (err) {

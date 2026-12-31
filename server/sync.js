@@ -1,7 +1,17 @@
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, dbPath, backupDir, getEffectiveBackupDir } from './db.js';
+import {
+  db,
+  dbPath,
+  backupDir,
+  getEffectiveBackupDir,
+  generateInvoiceNo,
+  generateOrderNo,
+  generatePaymentToken,
+  recalculateBill,
+} from './db.js';
+import { emitToRestaurant } from './sse.js';
 
 export function getLanUrls(port = 3010) {
   const entries = [];
@@ -100,21 +110,29 @@ export function queueQrSync(restaurantId, entity, entityId, payload) {
 }
 
 export async function flushQrSyncQueue(restaurantId) {
-  const r = db.prepare('SELECT public_qr_url, cloud_sync_endpoint FROM restaurants WHERE id = ?').get(restaurantId);
+  const r = db.prepare('SELECT public_qr_url, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
+  if (r?.cloud_sync_endpoint) {
+    await pushPublicSnapshot(restaurantId);
+  }
   const pending = db
     .prepare("SELECT * FROM qr_sync_queue WHERE restaurant_id = ? AND status = 'pending' ORDER BY id ASC LIMIT 50")
     .all(restaurantId);
 
-  if (pending.length === 0) return { synced: 0, remaining: 0, mode: 'local-direct' };
+  if (pending.length === 0) return { synced: 0, remaining: 0, mode: r?.cloud_sync_endpoint ? 'cloud-relay' : 'local-direct' };
 
   // When an external QR relay endpoint is configured, push queued deltas over HTTPS
   if (r?.cloud_sync_endpoint) {
     let synced = 0;
     for (const item of pending) {
       try {
-        const res = await fetch(r.cloud_sync_endpoint, {
+        const action = item.entity === 'order_status' ? 'sync_order_status' : '';
+        const url = action ? `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=${action}` : r.cloud_sync_endpoint;
+        const res = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(r.cloud_sync_secret ? { 'X-TableFlow-Relay-Secret': r.cloud_sync_secret } : {}),
+          },
           body: JSON.stringify({
             entity: item.entity,
             entityId: item.entity_id,
@@ -136,4 +154,108 @@ export async function flushQrSyncQueue(restaurantId) {
   // Otherwise direct tunnel/local QR mode reads live from local SQLite, so mark queue acknowledged
   db.prepare("UPDATE qr_sync_queue SET status = 'synced', synced_at = datetime('now') WHERE restaurant_id = ? AND status = 'pending'").run(restaurantId);
   return { synced: pending.length, remaining: 0, mode: 'local-direct' };
+}
+
+export async function pushPublicSnapshot(restaurantId) {
+  const r = db.prepare(`
+    SELECT id, name, slug, tagline, cuisine, address, phone, email, currency, currency_symbol,
+           tax_rate, tax_label, split_tax, service_charge_rate, delivery_fee, free_delivery_min,
+           upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
+           accept_dine_in, accept_delivery, accept_pickup, open_hours,
+           open_time, close_time, enforce_hours, timezone, round_off_enabled,
+           cloud_sync_endpoint, cloud_sync_secret
+    FROM restaurants WHERE id = ?
+  `).get(restaurantId);
+  if (!r?.cloud_sync_endpoint) return { ok: false, mode: 'local-direct' };
+  const secret = r.cloud_sync_secret || process.env.TABLEFLOW_RELAY_SECRET || '';
+  if (!secret) return { ok: false, error: 'Cloud relay secret is required.' };
+  const categories = db.prepare('SELECT * FROM menu_categories WHERE restaurant_id = ? AND active = 1 ORDER BY sort_order, id').all(restaurantId);
+  const items = db.prepare('SELECT * FROM menu_items WHERE restaurant_id = ? AND is_available = 1 ORDER BY category_id, sort_order, id').all(restaurantId);
+  const promos = db.prepare("SELECT * FROM promos WHERE restaurant_id = ? AND active = 1").all(restaurantId);
+  const snapshot = { restaurant: r, categories, items, promos };
+  const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=sync_snapshot`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-TableFlow-Relay-Secret': secret },
+    body: JSON.stringify({ restaurantSlug: r.slug, restaurantId: String(r.id), snapshot }),
+  });
+  if (!res.ok) throw new Error(`Public snapshot sync failed (${res.status})`);
+  return { ok: true, mode: 'cloud-relay', items: items.length };
+}
+
+export async function pollCloudOrders(restaurantId) {
+  const r = db.prepare('SELECT id, slug, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
+  if (!r?.cloud_sync_endpoint) return { accepted: 0, remaining: 0 };
+  const secret = r.cloud_sync_secret || process.env.TABLEFLOW_RELAY_SECRET || '';
+  if (!secret) return { accepted: 0, remaining: 0, error: 'Cloud relay secret is required.' };
+  const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=poll_orders&restaurantId=${encodeURIComponent(r.id)}`;
+  const res = await fetch(url, { headers: { 'X-TableFlow-Relay-Secret': secret } });
+  if (!res.ok) throw new Error(`Cloud order poll failed (${res.status})`);
+  const data = await res.json();
+  const accepted = [];
+  for (const row of data.orders || []) {
+    const requestId = String(row.request_id || '');
+    const payload = typeof row.payload_json === 'string' ? JSON.parse(row.payload_json) : row.payload_json;
+    if (!requestId || !payload) continue;
+    const exists = db.prepare('SELECT id FROM orders WHERE restaurant_id = ? AND client_request_id = ?').get(restaurantId, requestId);
+    if (exists) {
+      accepted.push(requestId);
+      continue;
+    }
+    const channel = payload.channel === 'pickup' ? 'pickup' : 'delivery';
+    const billRes = db.prepare(`
+      INSERT INTO bills (
+        restaurant_id, invoice_no, channel, customer_name, customer_phone, customer_address,
+        status, delivery_fee, notes, payment_token
+      ) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+    `).run(
+      restaurantId,
+      generateInvoiceNo(restaurantId),
+      channel,
+      String(payload.customerName || 'Online Guest').trim(),
+      String(payload.customerPhone || '').trim(),
+      String(payload.customerAddress || '').trim(),
+      channel === 'delivery' ? Number(db.prepare('SELECT delivery_fee FROM restaurants WHERE id = ?').get(restaurantId)?.delivery_fee || 0) : 0,
+      String(payload.deliveryInstructions || '').trim(),
+      generatePaymentToken()
+    );
+    const billId = Number(billRes.lastInsertRowid);
+    const orderNo = generateOrderNo(restaurantId);
+    const orderRes = db.prepare(`
+      INSERT INTO orders (
+        restaurant_id, order_no, bill_id, channel, source, customer_name, customer_phone,
+        customer_address, kitchen_status, delivery_status, notes, client_request_id
+      ) VALUES (?, ?, ?, ?, 'online_cloud', ?, ?, ?, 'new', 'pending', ?, ?)
+    `).run(
+      restaurantId, orderNo, billId, channel,
+      String(payload.customerName || 'Online Guest').trim(),
+      String(payload.customerPhone || '').trim(),
+      String(payload.customerAddress || '').trim(),
+      String(payload.deliveryInstructions || '').trim(),
+      requestId
+    );
+    const orderId = Number(orderRes.lastInsertRowid);
+    const insertItem = db.prepare(`
+      INSERT INTO order_items (
+        order_id, bill_id, restaurant_id, menu_item_id, name, unit_price, quantity, item_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+    `);
+    for (const line of payload.items || []) {
+      const item = db.prepare('SELECT id, name, price FROM menu_items WHERE restaurant_id = ? AND id = ? AND is_available = 1').get(restaurantId, line.menuItemId);
+      if (!item) continue;
+      insertItem.run(orderId, billId, restaurantId, item.id, item.name, item.price, Math.max(1, Number(line.quantity || 1)));
+    }
+    recalculateBill(billId);
+    emitToRestaurant(restaurantId, 'order_created', { orderId, orderNo, billId, channel, source: 'online_cloud' });
+    accepted.push(requestId);
+  }
+  if (accepted.length) {
+    const ackUrl = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=ack_orders`;
+    await fetch(ackUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-TableFlow-Relay-Secret': secret },
+      body: JSON.stringify({ requestIds: accepted }),
+    });
+  }
+  return { accepted: accepted.length };
 }

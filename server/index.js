@@ -187,3 +187,15 @@ setInterval(() => {
     console.error('Scheduled backup failed:', err.message);
   }
 }, 24 * 60 * 60 * 1000);
+
+setInterval(async () => {
+  try {
+    const restaurants = db.prepare("SELECT id FROM restaurants WHERE cloud_sync_endpoint IS NOT NULL AND cloud_sync_endpoint != ''").all();
+    const { pollCloudOrders } = await import('./sync.js');
+    for (const restaurant of restaurants) {
+      await pollCloudOrders(restaurant.id);
+    }
+  } catch (err) {
+    console.error('Cloud order poll failed:', err.message);
+  }
+}, 15000);

@@ -621,6 +621,13 @@ export default function SettingsSaaS() {
                 placeholder="https://relay.yourshop.com/tableflow-sync"
                 className="tf-input min-w-0 px-3 py-2 text-sm"
               />
+              <input
+                type="password"
+                value={form.cloud_sync_secret || ''}
+                onChange={(e) => setForm({ ...form, cloud_sync_secret: e.target.value })}
+                placeholder="Relay secret"
+                className="tf-input min-w-0 px-3 py-2 text-sm"
+              />
               <button type="button" onClick={saveSettings} className="tf-btn-secondary shrink-0 px-4 py-2 text-xs">
                 Save Relay
               </button>
