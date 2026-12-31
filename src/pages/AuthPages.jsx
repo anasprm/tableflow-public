@@ -162,13 +162,26 @@ export function SignupPage() {
             I saved them — open workspace <ArrowRight className="h-4 w-4" />
           </button>
         </div>
-      </div>
+        </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-4">
-      <div className="tf-card-elevated w-full max-w-lg p-8">
+    <main className="grid min-h-screen bg-[#f5f7fb] lg:grid-cols-[.95fr_1.05fr]">
+      <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
+        <Link to="/" className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
+          <span className="text-lg font-bold tracking-tight">TableFlow</span>
+        </Link>
+        <div className="max-w-xl">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Create a restaurant workspace</p>
+          <h1 className="text-4xl font-bold leading-[1.08] tracking-tight xl:text-5xl">Start with tables, billing, and the kitchen in one place.</h1>
+          <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-300">Your first workspace includes six tables, starter categories, local SQLite storage, and recovery codes.</p>
+        </div>
+        <p className="text-xs text-slate-400">Local-first data · Secure owner account · Free public setup</p>
+      </div>
+      <div className="flex min-h-screen items-center justify-center p-5 sm:p-8">
+      <div className="w-full max-w-lg rounded-2xl border border-[#e5e8ef] bg-white p-6 shadow-[0_24px_70px_-38px_rgba(24,32,47,.28)] sm:p-8">
         <Link to="/" className="mb-5 flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold text-white">TF</span>
           <span className="text-base font-bold tracking-tight">TableFlow</span>
@@ -234,7 +247,7 @@ export function SignupPage() {
                 </button>
               ))}
             </div>
-          </div>
+            </div>
           <div className="sm:col-span-2">
             <button type="submit" disabled={loading} className="tf-btn-primary w-full py-2.5 text-sm">
               {loading ? 'Creating…' : 'Create Account'} <ArrowRight className="h-4 w-4" />
@@ -247,6 +260,7 @@ export function SignupPage() {
         </p>
       </div>
     </div>
+    </main>
   );
 }
 
@@ -280,8 +294,21 @@ export function RecoveryPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f6f7fb] p-4">
-      <div className="tf-card-elevated w-full max-w-md p-8">
+    <main className="grid min-h-screen bg-[#f5f7fb] lg:grid-cols-[1fr_1fr]">
+      <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
+        <Link to="/" className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
+          <span className="text-lg font-bold tracking-tight">TableFlow</span>
+        </Link>
+        <div className="max-w-lg">
+          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Offline recovery</p>
+          <h1 className="text-4xl font-bold leading-[1.08] tracking-tight">Restore access with one saved recovery code.</h1>
+          <p className="mt-5 text-base leading-relaxed text-slate-300">Recovery codes are the only password recovery method. Store them offline and use each one once.</p>
+        </div>
+        <p className="text-xs text-slate-400">Secure owner recovery · Local-first workspace</p>
+      </div>
+      <div className="flex min-h-screen items-center justify-center p-5 sm:p-8">
+      <div className="w-full max-w-md rounded-2xl border border-[#e5e8ef] bg-white p-6 shadow-[0_24px_70px_-38px_rgba(24,32,47,.28)] sm:p-8">
         <Link to="/" className="mb-6 flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-xs font-bold text-white">TF</span>
           <span className="text-base font-bold tracking-tight">TableFlow</span>
@@ -298,6 +325,7 @@ export function RecoveryPage() {
         </form>
         <Link to="/login" className="mt-5 block text-center text-xs font-semibold text-violet-700 hover:underline">Back to sign in</Link>
       </div>
-    </div>
+      </div>
+    </main>
   );
 }
