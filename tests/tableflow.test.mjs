@@ -368,9 +368,11 @@ test('H10: opening hours helper enforces open/close windows in IST', () => {
 
 test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Waiter RBAC, C9 guest pay, C10 QR token, H2 7-day fill, H7 quote', async () => {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '5mb' }));
   let relayBody = null;
   let provisionBody = null;
+  let backupBody = null;
+  let backupQuery = null;
   app.post('/relay', (req, res) => {
     relayBody = req.body;
     res.json({ ok: true });
@@ -383,6 +385,14 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
       relaySecret: 'test-relay-secret',
       backupSecret: 'test-backup-secret',
       publicUrl: 'https://tableflow-public.vercel.app',
+    });
+    app.post('/cloud-backup', (req, res) => {
+      backupBody = req.body;
+      res.json({ ok: true });
+    });
+    app.get('/cloud-backup', (req, res) => {
+      backupQuery = req.query;
+      res.json({ filename: 'test.sqlite', chunk_count: 0 });
     });
   });
   app.use('/api/public', publicRoutes);
@@ -416,6 +426,24 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     assert.equal(retryCloud.status, 200);
     assert.equal(provisionBody.publicTenantId, tenantId);
     assert.equal(provisionBody.slug, r.slug);
+
+    // Cloud backup chunks use the unique public tenant ID, never a collidable local restaurant ID.
+    const backupTenantId = '550e8400-e29b-41d4-a716-446655440100';
+    db.prepare("UPDATE restaurants SET public_tenant_id=?, cloud_backup_endpoint='', cloud_backup_secret='' WHERE id=?")
+      .run(backupTenantId, r.id);
+    process.env.CLOUD_BACKUP_ENDPOINT = `${baseUrl}/cloud-backup`;
+    process.env.CLOUD_BACKUP_SECRET = 'test-backup-secret';
+    const backupRes = await fetch(`${baseUrl}/api/admin/cloud-backup`, {
+      method: 'POST', headers: ownerH,
+    });
+    assert.equal(backupRes.status, 200);
+    assert.equal(backupBody.restaurantId, backupTenantId);
+
+    const restoreRes = await fetch(`${baseUrl}/api/admin/cloud-backup/restore`, {
+      method: 'POST', headers: ownerH,
+    });
+    assert.equal(restoreRes.status, 502);
+    assert.equal(backupQuery.restaurantId, backupTenantId);
 
     // Real menu sync pushes the actual categories/items/promos/tables snapshot.
     db.prepare("UPDATE restaurants SET cloud_sync_endpoint=?, cloud_sync_secret=? WHERE id=?")
