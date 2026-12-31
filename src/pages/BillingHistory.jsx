@@ -9,6 +9,7 @@ import { formatMoney, formatDateTime } from '../lib/format.js';
 import { StatusPill, ChannelBadge } from '../components/Badges.jsx';
 import QRModal from '../components/QRModal.jsx';
 import { ReceiptPrintModal } from '../components/ReceiptPrint.jsx';
+import { PremiumModal, PremiumDrawer } from '../components/PremiumOverlay.jsx';
 
 export default function BillingHistory() {
   const { restaurant } = useAuth();
@@ -388,20 +389,23 @@ export default function BillingHistory() {
       </div>
 
       {voidModal.open && voidModal.bill && (
-        <div
-          className="tf-animate-fade fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Void or refund invoice"
-          onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', refundAmount: '', refundMethod: 'cash', refundReference: '', error: '', busy: false })}
+        <PremiumModal
+          open
+          onClose={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', refundAmount: '', refundMethod: 'cash', refundReference: '', error: '', busy: false })}
+          title={`${voidModal.bill.status === 'paid' ? 'Refund' : 'Void'} ${voidModal.bill.invoice_no}`}
+          description={`Total ${formatMoney(voidModal.bill.total_amount, sym)}. The invoice number stays in records for auditing.`}
+          tone="danger"
+          size="sm"
+          footer={
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', refundAmount: '', refundMethod: 'cash', refundReference: '', error: '', busy: false })} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+              <button type="submit" form="void-refund-form" disabled={voidModal.busy} className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60">
+                {voidModal.busy ? 'Processing…' : voidModal.bill.status === 'paid' ? 'Confirm Refund' : 'Confirm Void'}
+              </button>
+            </div>
+          }
         >
-          <form onSubmit={submitVoid} onClick={(e) => e.stopPropagation()} className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl">
-            <h3 className="text-sm font-semibold text-zinc-950">
-              {voidModal.bill.status === 'paid' ? 'Refund' : 'Void'} {voidModal.bill.invoice_no}?
-            </h3>
-            <p className="mt-1 text-xs text-zinc-600">
-              Total: <strong className="font-mono-num">{formatMoney(voidModal.bill.total_amount, sym)}</strong>. The invoice number stays in records for auditing.
-            </p>
+          <form id="void-refund-form" onSubmit={submitVoid}>
             <label className="tf-label mt-3">Reason *</label>
             <input
               required
@@ -459,33 +463,30 @@ export default function BillingHistory() {
               className="tf-input font-mono-num px-3 py-2 text-xs"
             />
             {voidModal.error && <p className="mt-2 text-xs font-medium text-red-700">{voidModal.error}</p>}
-            <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', refundAmount: '', refundMethod: 'cash', refundReference: '', error: '', busy: false })} className="tf-btn-secondary flex-1 py-2 text-xs">
-                Cancel
-              </button>
-              <button type="submit" disabled={voidModal.busy} className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60">
-                {voidModal.busy ? 'Processing…' : voidModal.bill.status === 'paid' ? 'Confirm Refund' : 'Confirm Void'}
-              </button>
-            </div>
           </form>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Bill Detail Slide-Over Drawer (Section 4.9) */}
       {detailBill && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={() => setDetailBill(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-md flex-col border-l border-[#e5e3dc] bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-mono-num text-sm font-bold text-zinc-950">{detailBill.invoice_no}</h3>
-                  <StatusPill status={detailBill.status} />
-                </div>
-                <p className="mt-0.5 text-xs text-zinc-600">{formatDateTime(detailBill.closed_at || detailBill.opened_at)} · {detailBill.customer_name}</p>
-              </div>
-              <button onClick={() => setDetailBill(null)} aria-label="Close"><X className="h-4 w-4 text-zinc-500" /></button>
+        <PremiumDrawer
+          open
+          onClose={() => setDetailBill(null)}
+          title={detailBill.invoice_no}
+          description={`${formatDateTime(detailBill.closed_at || detailBill.opened_at)} · ${detailBill.customer_name}`}
+          footer={
+            <div className="flex gap-2">
+              {detailBill.status !== 'paid' && detailBill.status !== 'voided' && detailBill.status !== 'refunded' && (
+                <button type="button" onClick={() => { setQrBill(detailBill); setDetailBill(null); }} className="tf-btn-primary flex-1 py-2 text-xs"><QrCode className="h-3.5 w-3.5" /> Payment QR</button>
+              )}
+              <button type="button" onClick={() => { setReceiptBill(detailBill); setDetailBill(null); }} className="tf-btn-secondary flex-1 py-2 text-xs"><Printer className="h-3.5 w-3.5" /> Print Receipt</button>
+              {detailBill.status !== 'voided' && detailBill.status !== 'refunded' && (
+                <button type="button" onClick={() => { setVoidModal({ open: true, bill: detailBill, reason: '', managerPin: '', refundAmount: detailBill.paid_amount || detailBill.total_amount, refundMethod: 'cash', refundReference: '', error: '', busy: false }); setDetailBill(null); }} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">{detailBill.status === 'paid' ? 'Refund' : 'Void'}</button>
+              )}
             </div>
-            <div className="flex-1 overflow-y-auto p-5 text-xs">
+          }
+        >
+            <div className="text-xs">
               {detailBill.void_reason && (
                 <div className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-red-900">
                   <p className="font-semibold">{detailBill.status === 'refunded' ? 'Refund' : 'Void'} reason</p>
@@ -524,23 +525,7 @@ export default function BillingHistory() {
                 </div>
               )}
             </div>
-            <div className="flex gap-2 border-t border-zinc-200 p-4">
-              {detailBill.status !== 'paid' && detailBill.status !== 'voided' && detailBill.status !== 'refunded' && (
-                <button type="button" onClick={() => { setQrBill(detailBill); setDetailBill(null); }} className="tf-btn-primary flex-1 py-2 text-xs">
-                  <QrCode className="h-3.5 w-3.5" /> Payment QR
-                </button>
-              )}
-              <button type="button" onClick={() => { setReceiptBill(detailBill); setDetailBill(null); }} className="tf-btn-secondary flex-1 py-2 text-xs">
-                <Printer className="h-3.5 w-3.5" /> Print Receipt
-              </button>
-              {detailBill.status !== 'voided' && detailBill.status !== 'refunded' && (
-                <button type="button" onClick={() => { setVoidModal({ open: true, bill: detailBill, reason: '', managerPin: '', refundAmount: detailBill.paid_amount || detailBill.total_amount, refundMethod: 'cash', refundReference: '', error: '', busy: false }); setDetailBill(null); }} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
-                  {detailBill.status === 'paid' ? 'Refund' : 'Void'}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        </PremiumDrawer>
       )}
 
       <QRModal open={!!qrBill} onClose={() => setQrBill(null)} mode="payment" restaurant={restaurant} bill={qrBill} onMarkPaid={markPaid} />
