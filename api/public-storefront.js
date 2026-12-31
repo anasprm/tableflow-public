@@ -44,7 +44,7 @@ async function ensureSchema(sql) {
     CREATE TABLE IF NOT EXISTS tableflow_public_orders (
       request_id TEXT PRIMARY KEY,
       restaurant_slug TEXT NOT NULL,
-      restaurant_id TEXT NOT NOT NULL,
+      restaurant_id TEXT NOT NULL,
       order_no TEXT DEFAULT '',
       status TEXT NOT NULL DEFAULT 'received',
       payload_json JSONB NOT NULL,
