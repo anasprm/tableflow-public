@@ -84,10 +84,13 @@ export default function Dashboard() {
       {/* Header actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-zinc-950">{restaurant?.name}</h1>
+          <div className="flex items-center gap-2.5">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#635bdb]">Shift overview</p>
+              <h1 className="mt-1 text-[22px] font-bold tracking-tight text-zinc-950">{restaurant?.name}</h1>
+            </div>
           </div>
-          <p className="text-xs text-zinc-600">Business date: {data.businessDate || 'Today'} · {data.timezone || 'Asia/Kolkata'}</p>
+          <p className="mt-1.5 text-xs text-zinc-600">{data.businessDate || 'Today'} · {data.timezone || 'Asia/Kolkata'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/app/tables" className="tf-btn-primary px-3.5 py-2 text-xs">
