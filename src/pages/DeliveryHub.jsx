@@ -128,7 +128,7 @@ export default function DeliveryHub() {
         {STAGES.map((stage) => {
           const list = orders.filter((o) => (o.delivery_status || 'pending') === stage.key);
           return (
-            <div key={stage.key} className={`flex flex-col rounded-2xl border border-[#e2e5ec] bg-[#f8f9fc] p-3 ${list.length === 0 ? 'min-h-0 md:min-h-[240px]' : 'min-h-[240px]'}`}>
+            <div key={stage.key} className={`flex flex-col rounded-2xl border border-[#dfe3eb] bg-[#f8f9fc] p-3 shadow-[0_16px_40px_-34px_rgba(24,32,47,.25)] ${list.length === 0 ? 'min-h-0 md:min-h-[240px]' : 'min-h-[240px]'}`}>
               <div className="mb-2.5 flex items-center justify-between px-1.5 pt-0.5">
                 <span className="text-xs font-semibold text-zinc-800">{stage.label}</span>
                 <span className="font-mono-num rounded-md bg-white px-1.5 py-0.5 text-xs font-semibold text-zinc-600">

@@ -109,13 +109,15 @@ export default function KitchenDisplay() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-3.25rem)] bg-[#0f1113] p-4 text-zinc-100 lg:p-6">
+    <div className="min-h-[calc(100vh-3.25rem)] bg-[#101827] p-4 text-zinc-100 lg:p-6">
       {actionError && <div className="mb-3 rounded-lg border border-red-300 bg-red-950 px-3 py-2 text-xs font-medium text-red-200">{actionError}</div>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Live production</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">Kitchen Queue</h1>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Live production</p>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">Kitchen Queue</h1>
+            </div>
             <span className="font-mono-num rounded-md border border-[#2a2f33] bg-[#171a1c] px-2 py-0.5 text-xs font-medium text-zinc-400">
               {newCount} new · {prepCount} cooking · {readyCount} ready
             </span>
