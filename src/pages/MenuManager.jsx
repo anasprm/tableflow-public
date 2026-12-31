@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Edit3, X, ExternalLink, Download, Check } from 'lucide-react';
+import { Plus, Trash2, Edit3, X, ExternalLink, Download, Check, RefreshCw } from 'lucide-react';
 import { apiFetch, getToken } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney } from '../lib/format.js';
@@ -26,6 +26,9 @@ export default function MenuManager() {
   const [search, setSearch] = useState('');
   const [inlinePrice, setInlinePrice] = useState({ id: null, value: '' });
   const [formError, setFormError] = useState('');
+  const [syncingMenu, setSyncingMenu] = useState(false);
+  const [syncMessage, setSyncMessage] = useState('');
+  const [menuSyncedAt, setMenuSyncedAt] = useState(restaurant?.public_menu_synced_at || '');
 
   const saveInlinePrice = async (item) => {
     const num = Number(inlinePrice.value);
@@ -161,6 +164,23 @@ export default function MenuManager() {
     URL.revokeObjectURL(url);
   };
 
+  const syncPublicMenu = async () => {
+    setSyncingMenu(true);
+    setSyncMessage('');
+    try {
+      const result = await apiFetch('/api/admin/sync/flush', { method: 'POST' });
+      const now = new Date().toISOString();
+      setMenuSyncedAt(now);
+      setSyncMessage(result.mode === 'cloud-relay'
+        ? `Public menu synced. ${buildMenuUrl(restaurant?.slug || '')}`
+        : 'Local QR sync complete. Configure cloud setup to publish online.');
+    } catch (err) {
+      setSyncMessage(err.message || 'Public menu sync failed. Retry.');
+    } finally {
+      setSyncingMenu(false);
+    }
+  };
+
   const visible = data.items.filter((i) => {
     const matchCat = catFilter === 'all' || String(i.category_id) === String(catFilter);
     const q = search.trim().toLowerCase();
@@ -192,6 +212,19 @@ export default function MenuManager() {
           </a>
           <button onClick={openNew} className="tf-btn-primary px-3.5 py-2 text-xs"><Plus className="h-3.5 w-3.5" /> Add Dish</button>
         </div>
+      </div>
+
+      <div className={`rounded-xl border p-3 text-xs ${menuSyncedAt ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-semibold">{menuSyncedAt ? 'Public menu synced' : 'Public menu not synced'}</p>
+            <p className="mt-1">{menuSyncedAt ? `Last sync: ${menuSyncedAt}` : 'Add/import your menu, then sync it to the public storefront.'}</p>
+          </div>
+          <button type="button" onClick={syncPublicMenu} disabled={syncingMenu} className="tf-btn-dark px-3 py-2 text-xs">
+            <RefreshCw className={`h-3.5 w-3.5 ${syncingMenu ? 'animate-spin' : ''}`} /> {syncingMenu ? 'Syncing…' : 'Sync Public Menu'}
+          </button>
+        </div>
+        {syncMessage && <p className="mt-2 font-medium">{syncMessage}</p>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

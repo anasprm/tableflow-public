@@ -14,6 +14,7 @@ export default function SetupWizard() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState([]);
+  const [cloudStatus, setCloudStatus] = useState(null);
   const [form, setForm] = useState({
     restaurantName: '',
     address: '',
@@ -39,16 +40,29 @@ export default function SetupWizard() {
     e.preventDefault();
     setError('');
     setSubmitting(true);
+    setCloudStatus({ phase: 'setting' });
     try {
       const res = await apiFetch('/api/setup/initialize', { method: 'POST', body: form });
       setToken(res.token);
       if (form.publicQrUrl) setPublicQrBaseUrl(form.publicQrUrl);
       await refreshAuth();
       setRecoveryCodes(res.recoveryCodes || []);
+      setCloudStatus(res.cloudProvision?.ok ? { phase: 'success', ...res.cloudProvision } : { phase: 'failed', error: res.cloudProvision?.error || 'Cloud setup failed.' });
     } catch (err) {
       setError(err.message);
+      setCloudStatus({ phase: 'failed', error: err.message });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const retryCloud = async () => {
+    setCloudStatus({ phase: 'setting' });
+    try {
+      const res = await apiFetch('/api/setup/provision-cloud', { method: 'POST' });
+      setCloudStatus({ phase: 'success', ...res });
+    } catch (err) {
+      setCloudStatus({ phase: 'failed', error: err.message });
     }
   };
 
@@ -75,6 +89,22 @@ export default function SetupWizard() {
           <div className="mt-5 grid grid-cols-2 gap-2">
             {recoveryCodes.map((code) => <code key={code} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-center text-sm font-bold tracking-widest text-violet-900">{code}</code>)}
           </div>
+          {cloudStatus?.phase === 'setting' && <p className="mt-5 rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm font-medium text-violet-900">Setting up online storefront…</p>}
+          {cloudStatus?.phase === 'failed' && (
+            <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="font-semibold">Online storefront setup failed.</p>
+              <p className="mt-1 text-xs">{cloudStatus.error}</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={retryCloud} className="tf-btn-dark px-3 py-2 text-xs">Retry cloud setup</button>
+                <button type="button" onClick={() => navigate('/app')} className="tf-btn-secondary px-3 py-2 text-xs">Continue local-only</button>
+              </div>
+            </div>
+          )}
+          {cloudStatus?.phase === 'success' && (
+            <p className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-900">
+              Online storefront ready: <a className="underline" href={`${cloudStatus.publicUrl}/menu/${cloudStatus.slug}`} target="_blank" rel="noreferrer">{cloudStatus.publicUrl}/menu/{cloudStatus.slug}</a>
+            </p>
+          )}
           <button onClick={() => navigate('/app')} className="tf-btn-primary mt-6 w-full py-2.5 text-sm">I saved them — open workspace <ArrowRight className="h-4 w-4" /></button>
         </div>
       </div>
@@ -282,7 +312,7 @@ export default function SetupWizard() {
               <div className="flex items-center justify-between border-t border-[#efede8] pt-4">
                 <button type="button" onClick={() => setStep(2)} className="tf-btn-secondary px-4 py-2 text-xs">Back</button>
                 <button type="submit" disabled={submitting} className="tf-btn-primary px-6 py-2.5 text-sm disabled:opacity-60">
-                  {submitting ? 'Setting up shop…' : 'Complete Setup & Open POS'}
+                  {submitting ? (cloudStatus?.phase === 'setting' ? 'Setting up online storefront…' : 'Setting up shop…') : 'Complete Setup & Open POS'}
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>

@@ -1,7 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { db, generateQrToken } from '../db.js';
-import { hashPassword, hashPin, signToken, sanitizeUser, hashRecoveryCode, generateRecoveryCodes, createAuthSession, setAuthCookie } from '../auth.js';
+import { hashPassword, hashPin, signToken, sanitizeUser, hashRecoveryCode, generateRecoveryCodes, createAuthSession, setAuthCookie, requireAuth } from '../auth.js';
 import { getStorageInfo } from '../sync.js';
 import { seedIfEmpty } from '../seed.js';
 
@@ -13,6 +13,33 @@ function slugify(text) {
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'restaurant';
+}
+
+async function provisionCloud(restaurantName, slug, publicTenantId, ownerEmail) {
+  const publicApiUrl = String(process.env.TABLEFLOW_PUBLIC_API_URL || 'https://tableflow-public.vercel.app/api/client-provision').trim();
+  const provisionRes = await fetch(publicApiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ restaurantName, slug, publicTenantId, ownerEmail }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!provisionRes.ok) {
+    const body = await provisionRes.json().catch(() => ({}));
+    throw new Error(body.error || `Cloud provisioning failed (${provisionRes.status})`);
+  }
+  const provision = await provisionRes.json();
+  if (!provision.relaySecret || !provision.backupSecret || !provision.slug) {
+    throw new Error('Cloud provisioning response was incomplete.');
+  }
+  const publicUrl = String(provision.publicUrl || 'https://tableflow-public.vercel.app').replace(/\/+$/, '');
+  return {
+    ok: true,
+    publicTenantId,
+    slug: provision.slug,
+    publicUrl,
+    relaySecret: provision.relaySecret,
+    backupSecret: provision.backupSecret,
+  };
 }
 
 // GET /api/setup/status
@@ -124,47 +151,52 @@ router.post('/initialize', async (req, res) => {
 
   let cloudProvision = null;
   try {
-    const publicApiUrl = String(process.env.TABLEFLOW_PUBLIC_API_URL || 'https://tableflow-public.vercel.app/api/client-provision').trim();
-    const provisionRes = await fetch(publicApiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        restaurantName: restaurantName.trim(),
-        slug,
-        publicTenantId,
-        ownerEmail: email.trim().toLowerCase(),
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (provisionRes.ok) {
-      const provision = await provisionRes.json();
-      const publicUrl = String(provision.publicUrl || 'https://tableflow-public.vercel.app').replace(/\/+$/, '');
+    cloudProvision = await provisionCloud(restaurantName.trim(), slug, publicTenantId, email.trim().toLowerCase());
+    if (cloudProvision.ok) {
       db.prepare(`
         UPDATE restaurants
         SET public_qr_url = ?, cloud_sync_endpoint = ?, cloud_sync_secret = ?,
             cloud_backup_endpoint = ?, cloud_backup_secret = ?
         WHERE id = ?
       `).run(
-        publicUrl,
-        `${publicUrl}/api/public-storefront`,
-        provision.relaySecret,
-        `${publicUrl}/api/cloud-backup`,
-        provision.backupSecret,
+        cloudProvision.publicUrl,
+        `${cloudProvision.publicUrl}/api/public-storefront`,
+        cloudProvision.relaySecret,
+        `${cloudProvision.publicUrl}/api/cloud-backup`,
+        cloudProvision.backupSecret,
         rid
       );
-      cloudProvision = {
-        ok: true,
-        publicTenantId,
-        slug: provision.slug,
-        publicUrl,
-        relaySecret: provision.relaySecret,
-        backupSecret: provision.backupSecret,
-      };
     }
   } catch (err) {
     cloudProvision = { ok: false, error: err.message };
   }
   res.status(201).json({ token, user: sanitizeUser(user), restaurant: db.prepare('SELECT * FROM restaurants WHERE id=?').get(rid), recoveryCodes, cloudProvision });
+});
+
+// POST /api/setup/provision-cloud — Retry the same tenant without creating another
+router.post('/provision-cloud', requireAuth, async (req, res) => {
+  const r = req.restaurant;
+  const publicTenantId = String(r.public_tenant_id || '').trim();
+  if (!publicTenantId) return res.status(409).json({ error: 'No local cloud tenant ID is available.' });
+  try {
+    const provision = await provisionCloud(r.name, r.slug, publicTenantId, r.email);
+    db.prepare(`
+      UPDATE restaurants
+      SET public_qr_url = ?, cloud_sync_endpoint = ?, cloud_sync_secret = ?,
+          cloud_backup_endpoint = ?, cloud_backup_secret = ?
+      WHERE id = ?
+    `).run(
+      provision.publicUrl,
+      `${provision.publicUrl}/api/public-storefront`,
+      provision.relaySecret,
+      `${provision.publicUrl}/api/cloud-backup`,
+      provision.backupSecret,
+      r.id
+    );
+    res.json({ ok: true, ...provision });
+  } catch (err) {
+    res.status(502).json({ ok: false, error: err.message || 'Cloud provisioning failed.', retryable: true });
+  }
 });
 
 // POST /api/setup/load-demo — Optional demo data load from fresh install

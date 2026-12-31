@@ -175,13 +175,19 @@ export async function pushPublicSnapshot(restaurantId) {
   const promos = db.prepare("SELECT * FROM promos WHERE restaurant_id = ? AND active = 1").all(restaurantId);
   const snapshot = { restaurant: r, categories, items, promos, tables };
   const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=sync_snapshot`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-TableFlow-Relay-Secret': secret },
-    body: JSON.stringify({ restaurantSlug: r.slug, publicTenantId: r.public_tenant_id, snapshot }),
-  });
-  if (!res.ok) throw new Error(`Public snapshot sync failed (${res.status})`);
-  return { ok: true, mode: 'cloud-relay', items: items.length };
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-TableFlow-Relay-Secret': secret },
+      body: JSON.stringify({ restaurantSlug: r.slug, publicTenantId: r.public_tenant_id, snapshot }),
+    });
+    if (!res.ok) throw new Error(`Public snapshot sync failed (${res.status})`);
+    db.prepare("UPDATE restaurants SET public_menu_synced_at = datetime('now'), public_menu_sync_error = '' WHERE id = ?").run(restaurantId);
+    return { ok: true, mode: 'cloud-relay', items: items.length };
+  } catch (err) {
+    db.prepare("UPDATE restaurants SET public_menu_sync_error = ? WHERE id = ?").run(err.message || 'Public menu sync failed.', restaurantId);
+    throw err;
+  }
 }
 
 export async function pollCloudOrders(restaurantId) {

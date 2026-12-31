@@ -457,6 +457,8 @@ export function initSchema() {
     "ALTER TABLE restaurants ADD COLUMN cloud_backup_endpoint TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN cloud_backup_secret TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN public_tenant_id TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN public_menu_synced_at TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN public_menu_sync_error TEXT DEFAULT '';",
     "ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT '';",
     "ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0;",
     "ALTER TABLE promos ADD COLUMN starts_at TEXT DEFAULT '';",
