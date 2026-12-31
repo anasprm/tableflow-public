@@ -97,3 +97,6 @@ The full prompt cannot be honestly reported complete. Real-data recovery, keypai
 
 New continuation commit: `c7effd8`.
 Test cleanup commit: `3d7599a`.
+Day-close rerun commit: `a33334b`.
+
+Final verification: `npm test` = 23/23 passing on the supplied test-copy DB; `npm run build -- --logLevel error` = passed; test-copy SQLite `PRAGMA integrity_check` = `ok`.
