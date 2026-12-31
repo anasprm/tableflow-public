@@ -36,6 +36,7 @@ import { apiFetch } from '../lib/api.js';
 import { formatElapsed } from '../lib/format.js';
 import { buildMenuUrl, buildDeliveryUrl } from '../lib/qr.js';
 import { getPlan, planHasFeature } from '../lib/plans.js';
+import { PremiumModal } from './PremiumOverlay.jsx';
 
 const NAV_GROUPS = [
   {
@@ -649,13 +650,8 @@ export default function Layout() {
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} currencySymbol={restaurant?.currency_symbol || '₹'} />
 
       {shortcutsOpen && (
-        <div className="tf-animate-fade no-print fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(false)}>
-          <div className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
-              <h3 className="text-sm font-semibold text-zinc-950">Keyboard Shortcuts</h3>
-              <button onClick={() => setShortcutsOpen(false)} className="rounded p-1 text-zinc-500 hover:bg-zinc-100"><X className="h-4 w-4" /></button>
-            </div>
-            <div className="mt-3 space-y-2 text-xs">
+        <PremiumModal open onClose={() => setShortcutsOpen(false)} title="Keyboard Shortcuts" description="Fast actions for daily operations." size="sm">
+            <div className="space-y-2 text-xs">
               {[
                 ['Ctrl + K', 'Global search'],
                 ['F2 / F3', 'Open Tables & POS'],
@@ -670,16 +666,13 @@ export default function Layout() {
                 </div>
               ))}
             </div>
-          </div>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Role Switch PIN Modal */}
       {roleModal.open && (
-        <div className="tf-animate-fade no-print fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Enter staff PIN">
-          <form onSubmit={confirmRoleSwitch} className="tf-animate-modal w-full max-w-xs rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl">
-            <h3 className="text-sm font-semibold text-zinc-950 capitalize">Switch to {roleModal.role}</h3>
-            <p className="mt-1 text-xs text-zinc-600">Enter the PIN for the {roleModal.role} account to continue.</p>
+        <PremiumModal open onClose={() => setRoleModal({ open: false, role: '', pin: '', error: '' })} title={`Switch to ${roleModal.role}`} description={`Enter the PIN for the ${roleModal.role} account to continue.`} size="sm">
+          <form onSubmit={confirmRoleSwitch}>
             <input
               type="password"
               inputMode="numeric"
@@ -700,7 +693,7 @@ export default function Layout() {
               </button>
             </div>
           </form>
-        </div>
+        </PremiumModal>
       )}
 
       {/* Live Toast Stack */}

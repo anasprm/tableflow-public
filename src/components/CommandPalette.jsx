@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, X, UtensilsCrossed, ReceiptText, ChefHat, BookOpen, Users } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { formatMoney } from '../lib/format.js';
+import { PremiumModal } from './PremiumOverlay.jsx';
 
 export default function CommandPalette({ open, onClose, currencySymbol = '₹' }) {
   const navigate = useNavigate();
@@ -54,18 +55,9 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
     (results.customers?.length || 0);
 
   return (
-    <div
-      className="tf-animate-fade no-print fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-16 sm:pt-20"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Global search"
-      onClick={onClose}
-    >
-      <div
-        className="tf-animate-modal w-full max-w-xl overflow-hidden rounded-xl border border-[#e5e3dc] bg-white shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-2.5 border-b border-[#efede8] px-4 py-3">
+    <PremiumModal open onClose={onClose} title="Global search" description="Search tables, invoices, orders, dishes, and customers." size="lg">
+      <div className="space-y-3">
+        <div className="flex items-center gap-2.5 rounded-xl border border-[#dde1ea] bg-[#f8f9fc] px-3 py-2.5">
           <Search className="h-4 w-4 shrink-0 text-zinc-500" />
           <input
             ref={inputRef}
@@ -74,13 +66,10 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
             placeholder="Search tables, invoices, orders, dishes, or customers…"
             className="flex-1 bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400"
           />
-          <kbd className="hidden rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-xs text-zinc-500 sm:inline">Esc</kbd>
-          <button onClick={onClose} aria-label="Close search" className="rounded p-1 text-zinc-500 hover:bg-zinc-100">
-            <X className="h-4 w-4" />
-          </button>
+          <kbd className="hidden rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-xs text-zinc-500 sm:inline">Esc</kbd>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-2 text-xs">
+        <div className="max-h-[55vh] overflow-y-auto text-xs">
           {!query.trim() ? (
             <div className="px-3 py-6 text-center text-zinc-500">
               Type a table code (e.g. <strong>T-01</strong>), invoice (<strong>INV-</strong>), dish, or guest name.
@@ -160,6 +149,6 @@ export default function CommandPalette({ open, onClose, currencySymbol = '₹' }
           )}
         </div>
       </div>
-    </div>
+    </PremiumModal>
   );
 }

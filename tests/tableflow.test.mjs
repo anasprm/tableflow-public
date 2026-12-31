@@ -188,7 +188,9 @@ test('signed Ed25519 licence key verifies with public key and old HMAC remains v
   const signedKey = `TF-PRO-${year}-${signature}`;
   process.env.LICENCE_PUBLIC_KEY = publicPem;
   assert.equal(verifyAnnualLicenceKey(1, 'pro', signedKey).valid, true);
-  const forged = `${signedKey.slice(0, 40)}A${signedKey.slice(41)}`;
+  const prefix = `TF-PRO-${year}-`;
+  const signaturePart = signedKey.slice(prefix.length);
+  const forged = `${prefix}${signaturePart[0] === 'A' ? 'B' : 'A'}${signaturePart.slice(1)}`;
   assert.equal(verifyAnnualLicenceKey(1, 'pro', forged).valid, false);
   const oldKey = generateAnnualLicenceKey(1, 'pro', year);
   assert.equal(verifyAnnualLicenceKey(1, 'pro', oldKey).valid, true);
