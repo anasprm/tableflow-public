@@ -30,7 +30,9 @@ export default function BillingHistory() {
   const [qrBill, setQrBill] = useState(null);
   const [receiptBill, setReceiptBill] = useState(null);
   const [detailBill, setDetailBill] = useState(null);
-  const [voidModal, setVoidModal] = useState({ open: false, bill: null, reason: '', managerPin: '', error: '', busy: false });
+  const [voidModal, setVoidModal] = useState({
+    open: false, bill: null, reason: '', managerPin: '', refundAmount: '', refundMethod: 'cash', refundReference: '', error: '', busy: false,
+  });
   const [actionMsg, setActionMsg] = useState('');
   const [loadError, setLoadError] = useState('');
 
@@ -154,9 +156,16 @@ export default function BillingHistory() {
         body: {
           reason: voidModal.reason.trim(),
           ...(voidModal.managerPin.trim() ? { managerPin: voidModal.managerPin.trim() } : {}),
+          ...(voidModal.bill.status === 'paid'
+            ? {
+                refundAmount: Number(voidModal.refundAmount || voidModal.bill.paid_amount || voidModal.bill.total_amount),
+                refundMethod: voidModal.refundMethod,
+                refundReference: voidModal.refundReference.trim(),
+              }
+            : {}),
         },
       });
-      setVoidModal({ open: false, bill: null, reason: '', managerPin: '', error: '', busy: false });
+      setVoidModal({ open: false, bill: null, reason: '', managerPin: '', refundAmount: '', refundMethod: 'cash', refundReference: '', error: '', busy: false });
       setActionMsg(`Updated ${voidModal.bill.invoice_no}.`);
       setTimeout(() => setActionMsg(''), 3000);
       load();
@@ -329,7 +338,7 @@ export default function BillingHistory() {
                       </button>
                       {b.status !== 'voided' && b.status !== 'refunded' && (
                         <button
-                          onClick={() => setVoidModal({ open: true, bill: b, reason: '', managerPin: '', error: '', busy: false })}
+                          onClick={() => setVoidModal({ open: true, bill: b, reason: '', managerPin: '', refundAmount: b.paid_amount || b.total_amount, refundMethod: 'cash', refundReference: '', error: '', busy: false })}
                           title="Void / Refund"
                           aria-label={`Void or refund ${b.invoice_no}`}
                           className="rounded-md border border-transparent p-1.5 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
@@ -384,7 +393,7 @@ export default function BillingHistory() {
           role="dialog"
           aria-modal="true"
           aria-label="Void or refund invoice"
-          onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', error: '', busy: false })}
+          onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', refundAmount: '', refundMethod: 'cash', refundReference: '', error: '', busy: false })}
         >
           <form onSubmit={submitVoid} onClick={(e) => e.stopPropagation()} className="tf-animate-modal w-full max-w-sm rounded-xl border border-[#e5e3dc] bg-white p-5 shadow-xl">
             <h3 className="text-sm font-semibold text-zinc-950">
@@ -402,6 +411,44 @@ export default function BillingHistory() {
               placeholder="e.g. Guest cancelled, duplicate bill"
               className="tf-input px-3 py-2 text-xs"
             />
+            {voidModal.bill.status === 'paid' && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <div>
+                  <label className="tf-label">Refund amount *</label>
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={voidModal.refundAmount}
+                    onChange={(e) => setVoidModal((m) => ({ ...m, refundAmount: e.target.value, error: '' }))}
+                    className="tf-input px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="tf-label">Refund method *</label>
+                  <select
+                    value={voidModal.refundMethod}
+                    onChange={(e) => setVoidModal((m) => ({ ...m, refundMethod: e.target.value, error: '' }))}
+                    className="tf-input px-3 py-2 text-xs"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="upi">UPI</option>
+                    <option value="card">Card</option>
+                    <option value="bank">Bank transfer</option>
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <label className="tf-label">Refund reference</label>
+                  <input
+                    value={voidModal.refundReference}
+                    onChange={(e) => setVoidModal((m) => ({ ...m, refundReference: e.target.value, error: '' }))}
+                    placeholder="UPI UTR / bank reference / cash note"
+                    className="tf-input px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            )}
             <label className="tf-label mt-3">Manager / Owner PIN (if required)</label>
             <input
               type="password"
@@ -413,7 +460,7 @@ export default function BillingHistory() {
             />
             {voidModal.error && <p className="mt-2 text-xs font-medium text-red-700">{voidModal.error}</p>}
             <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', error: '', busy: false })} className="tf-btn-secondary flex-1 py-2 text-xs">
+              <button type="button" onClick={() => setVoidModal({ open: false, bill: null, reason: '', managerPin: '', refundAmount: '', refundMethod: 'cash', refundReference: '', error: '', busy: false })} className="tf-btn-secondary flex-1 py-2 text-xs">
                 Cancel
               </button>
               <button type="submit" disabled={voidModal.busy} className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60">
@@ -487,7 +534,7 @@ export default function BillingHistory() {
                 <Printer className="h-3.5 w-3.5" /> Print Receipt
               </button>
               {detailBill.status !== 'voided' && detailBill.status !== 'refunded' && (
-                <button type="button" onClick={() => { setVoidModal({ open: true, bill: detailBill, reason: '', managerPin: '', error: '', busy: false }); setDetailBill(null); }} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
+                <button type="button" onClick={() => { setVoidModal({ open: true, bill: detailBill, reason: '', managerPin: '', refundAmount: detailBill.paid_amount || detailBill.total_amount, refundMethod: 'cash', refundReference: '', error: '', busy: false }); setDetailBill(null); }} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
                   {detailBill.status === 'paid' ? 'Refund' : 'Void'}
                 </button>
               )}
