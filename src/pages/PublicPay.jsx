@@ -92,8 +92,8 @@ export default function PublicPay() {
   return (
     <div className="tf-public-shell min-h-screen bg-[#faf9f7] px-4 py-10">
       <div className="tf-card-elevated mx-auto max-w-md overflow-hidden">
-        <div className="bg-[#171a1c] px-6 py-5 text-center text-white">
-          <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold">
+        <div className="bg-[#18202f] px-6 py-5 text-center text-white">
+          <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-[#635bdb] text-xs font-bold">
             {initials}
           </div>
           <h1 className="mt-2.5 text-lg font-bold tracking-tight">{restaurant?.name}</h1>

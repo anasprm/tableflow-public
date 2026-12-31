@@ -86,7 +86,7 @@ export default function SetupWizard() {
       <div className="mx-auto max-w-2xl">
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#171a1c] text-xs font-bold text-white">TF</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#635bdb] text-xs font-bold text-white">TF</span>
             <div>
               <h1 className="text-base font-bold tracking-tight text-[#141618]">TableFlow First-Run Setup</h1>
               <p className="text-xs text-[#636b73]">Offline SQLite primary storage + optional online QR URL</p>

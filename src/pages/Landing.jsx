@@ -91,7 +91,8 @@ export default function Landing() {
       <section className="mx-auto max-w-6xl px-6 pb-16 pt-14 lg:pt-20">
         <div className="grid items-center gap-12 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <h1 className="text-4xl font-bold leading-[1.08] tracking-tight text-zinc-950 sm:text-5xl">
+            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#635bdb]">One workspace. Every shift.</p>
+            <h1 className="text-4xl font-bold leading-[1.06] tracking-[-0.045em] text-[#18202f] sm:text-6xl">
               Table ordering, kitchen display, delivery, and billing in one workspace.
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-zinc-600">
@@ -113,13 +114,13 @@ export default function Landing() {
           </div>
 
           <div className="lg:col-span-5">
-            <div className="tf-card-elevated overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[#e5e3dc] bg-[#171a1c] px-4 py-3 text-white">
+            <div className="overflow-hidden rounded-[22px] border border-[#dfe3eb] bg-white shadow-[0_28px_70px_-42px_rgba(24,32,47,.35)]">
+              <div className="flex items-center justify-between border-b border-white/10 bg-[#18202f] px-5 py-4 text-white">
                 <div>
                   <p className="text-xs text-[#9ca3aa]">Harbour Road Kitchen</p>
                   <p className="text-xs font-semibold">Shift overview</p>
                 </div>
-                <span className="rounded-md bg-[#272c30] px-2 py-0.5 text-xs font-medium text-[#d8dce0]">
+                <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-[#d8dce0]">
                   Sample
                 </span>
               </div>

@@ -300,11 +300,11 @@ export default function PublicDelivery() {
   return (
     <div className="tf-public-shell min-h-screen bg-[#faf9f7] pb-28 lg:pb-8">
       {/* Storefront Header */}
-      <header className="sticky top-0 z-30 border-b border-[#e5e3dc] bg-white">
+      <header className="sticky top-0 z-30 border-b border-[#e2e5ec] bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#171a1c] text-xs font-bold text-white">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#635bdb] text-xs font-bold text-white">
                 {initials}
               </div>
               <div className="min-w-0">

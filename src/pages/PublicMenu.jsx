@@ -255,11 +255,11 @@ export default function PublicMenu() {
   return (
     <div className="tf-public-shell min-h-screen bg-[#f6f5f2] pb-28">
       {/* Restaurant Hero Header */}
-      <header className="border-b border-[#272c30] bg-[#171a1c] text-white">
+      <header className="border-b border-[#2e3550] bg-[#18202f] text-white">
         <div className="mx-auto max-w-6xl px-4 pb-6 pt-7 sm:px-6 sm:pt-9">
           <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
             <div className="flex items-start gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#e8590c] bg-[#d9480f] text-base font-bold tracking-tight text-white">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-[#635bdb] text-base font-bold tracking-tight text-white shadow-[0_12px_30px_-18px_rgba(99,91,219,.8)]">
                 {initials}
               </div>
               <div>
