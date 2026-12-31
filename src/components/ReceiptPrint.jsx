@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { formatMoney, formatDateTime } from '../lib/format.js';
 import { generateQrDataUrl, buildPayUrl } from '../lib/qr.js';
+import { PremiumModal } from './PremiumOverlay.jsx';
 
 export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
   const [qrUrl, setQrUrl] = useState('');
 
   useEffect(() => {
     if (!open || !bill) return;
-    const text = bill.upi_uri || buildPayUrl(bill.id);
+    const text = bill.upi_uri || buildPayUrl(bill.payment_token);
     generateQrDataUrl(text, { width: 180, margin: 1 }).then(setQrUrl).catch(() => {});
   }, [open, bill]);
 
@@ -16,8 +17,8 @@ export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
   const activeItems = (bill.items || []).filter((i) => i.item_status !== 'voided');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f1113]/60 p-4" role="dialog" aria-modal="true" aria-label="Receipt Preview" onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-xl border border-[#e5e3dc] bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <PremiumModal open onClose={onClose} title="Receipt Preview" description={`${bill.invoice_no} · ${formatDateTime(bill.closed_at || bill.opened_at)}`} size="sm">
+      <div>
         <div className="font-mono-num text-center text-xs text-zinc-800">
           <h2 className="font-sans text-base font-bold tracking-tight text-zinc-950">{restaurant?.name}</h2>
           <p className="mt-0.5 text-xs text-zinc-500">{restaurant?.address}</p>
@@ -139,6 +140,6 @@ export function ReceiptPrintModal({ open, onClose, bill, restaurant }) {
           </button>
         </div>
       </div>
-    </div>
+    </PremiumModal>
   );
 }

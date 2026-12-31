@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { X, Copy, Check, Download, ExternalLink, QrCode, Smartphone, CreditCard, Printer, AlertTriangle } from 'lucide-react';
+import { Copy, Check, Download, ExternalLink, QrCode, Smartphone, CreditCard, Printer, AlertTriangle } from 'lucide-react';
 import { generateQrDataUrl, downloadDataUrl, buildPayUrl, buildMenuUrl, isLocalhostUrl } from '../lib/qr.js';
 import { formatMoney } from '../lib/format.js';
+import { PremiumModal } from './PremiumOverlay.jsx';
 
 export default function QRModal({ open, onClose, mode = 'payment', restaurant, bill, table, onMarkPaid }) {
   const [qrTab, setQrTab] = useState(restaurant?.upi_id ? 'upi' : 'hosted');
@@ -38,7 +39,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
       ? buildMenuUrl(restaurant?.slug || '', table?.code || null, table?.qr_token || null)
       : qrTab === 'upi' && upiString
         ? upiString
-        : buildPayUrl(bill?.id);
+        : buildPayUrl(bill?.payment_token);
   const isLocalQr = targetValue.startsWith('http') && isLocalhostUrl(targetValue);
 
   useEffect(() => {
@@ -72,37 +73,14 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
   };
 
   return (
-    <div className="tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-[#0f1113]/60 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={mode === 'menu' ? 'Menu QR Code' : 'Payment QR Code'} onClick={onClose}>
-      <div
-        className="tf-animate-sheet-sm-modal safe-bottom w-full max-w-md overflow-hidden rounded-t-2xl border border-[#e5e3dc] bg-white shadow-xl sm:rounded-xl sm:pb-0"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between border-b border-[#efede8] px-5 py-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <QrCode className="h-4 w-4 text-[#d9480f]" />
-              <h3 className="text-sm font-semibold tracking-tight text-[#141618]">
-                {mode === 'menu'
-                  ? table
-                    ? `Table ${table.code} Menu QR`
-                    : 'Digital Menu QR'
-                  : `Payment QR · ${bill?.invoice_no || ''}`}
-              </h3>
-            </div>
-            <p className="mt-0.5 text-xs text-zinc-500">
-              {mode === 'menu'
-                ? 'Scan to browse the menu and send orders to the kitchen.'
-                : bill?.table?.code
-                  ? `Table ${bill.table.code} · ${bill.customer_name || 'Guest'}`
-                  : `${bill?.customer_name || 'Guest'} · ${String(bill?.channel || '').replace('_', ' ')}`}
-            </p>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="p-5">
+    <PremiumModal
+      open
+      onClose={onClose}
+      title={mode === 'menu' ? (table ? `Table ${table.code} Menu QR` : 'Digital Menu QR') : `Payment QR · ${bill?.invoice_no || ''}`}
+      description={mode === 'menu' ? 'Scan to browse the menu and send orders to the kitchen.' : bill?.table?.code ? `Table ${bill.table.code} · ${bill.customer_name || 'Guest'}` : `${bill?.customer_name || 'Guest'} · ${String(bill?.channel || '').replace('_', ' ')}`}
+      size="sm"
+    >
+        <div>
           {mode === 'payment' && (
             <>
               <div className="mb-4 flex items-center justify-between rounded-lg border border-[#e5e3dc] bg-[#faf9f7] px-4 py-3">
@@ -196,7 +174,7 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
             </button>
             {mode === 'menu' || qrTab === 'hosted' ? (
               <a
-                href={mode === 'menu' ? targetValue : buildPayUrl(bill?.id)}
+                href={mode === 'menu' ? targetValue : buildPayUrl(bill?.payment_token)}
                 target="_blank"
                 rel="noreferrer"
                 className="tf-btn-secondary py-2 text-xs"
@@ -234,7 +212,6 @@ export default function QRModal({ open, onClose, mode = 'payment', restaurant, b
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </PremiumModal>
   );
 }

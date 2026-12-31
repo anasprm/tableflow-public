@@ -1,5 +1,38 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+
+function useOverlayFocus(open, onClose) {
+  const containerRef = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const container = containerRef.current;
+    const focusables = () => [...(container?.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])') || [])];
+    const first = focusables()[0];
+    first?.focus();
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = focusables();
+      if (!items.length) return;
+      const firstItem = items[0];
+      const lastItem = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === firstItem) {
+        e.preventDefault();
+        lastItem.focus();
+      } else if (!e.shiftKey && document.activeElement === lastItem) {
+        e.preventDefault();
+        firstItem.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  return containerRef;
+}
 
 export function PremiumModal({
   open,
@@ -11,6 +44,7 @@ export function PremiumModal({
   size = 'md',
   tone = 'default',
 }) {
+  const containerRef = useOverlayFocus(open, onClose);
   if (!open) return null;
   const width = {
     sm: 'max-w-sm',
@@ -25,6 +59,7 @@ export function PremiumModal({
       : 'border-[#e2e5ec] bg-white';
   return (
     <div
+      ref={containerRef}
       className="tf-animate-fade fixed inset-0 z-[70] flex items-end justify-center bg-[#101828]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
       role="dialog"
       aria-modal="true"
@@ -65,9 +100,11 @@ export function PremiumDrawer({
   footer,
   width = 'max-w-md',
 }) {
+  const containerRef = useOverlayFocus(open, onClose);
   if (!open) return null;
   return (
     <div
+      ref={containerRef}
       className="tf-animate-fade fixed inset-0 z-[70] flex justify-end bg-[#101828]/55 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
