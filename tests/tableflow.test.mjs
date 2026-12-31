@@ -377,7 +377,11 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     // Day close requires a counted-cash field and forbids closing the same date twice.
     const closeDateObj = new Date(`${getBusinessDate(new Date(), r.timezone || 'Asia/Kolkata')}T12:00:00Z`);
     closeDateObj.setUTCDate(closeDateObj.getUTCDate() + 10000);
-    const closeDate = closeDateObj.toISOString().slice(0, 10);
+    let closeDate = closeDateObj.toISOString().slice(0, 10);
+    while (db.prepare('SELECT id FROM day_closes WHERE restaurant_id=? AND business_date=?').get(r.id, closeDate)) {
+      closeDateObj.setUTCDate(closeDateObj.getUTCDate() + 1);
+      closeDate = closeDateObj.toISOString().slice(0, 10);
+    }
     const missingCount = await fetch(`${baseUrl}/api/admin/day-close`, {
       method: 'POST', headers: ownerH, body: JSON.stringify({ businessDate: closeDate, openingCash: 1000, notes: 'Count omitted test' }),
     });
