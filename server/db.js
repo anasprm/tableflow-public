@@ -521,6 +521,28 @@ export function initSchema() {
     `);
   } catch {}
 
+  // Service charge is opt-in. Older test/upgrade copies may contain a wrong
+  // table default or open bills with it accidentally enabled.
+  try {
+    db.exec(`
+      UPDATE bills SET apply_service_charge = 0
+      WHERE status IN ('open', 'pending_payment') AND apply_service_charge = 1;
+      UPDATE restaurants SET service_charge_rate = 0
+      WHERE service_charge_rate = 5 AND slug = 'harbour-road-kitchen';
+      CREATE TRIGGER IF NOT EXISTS bills_default_no_service_charge
+      AFTER INSERT ON bills
+      BEGIN
+        UPDATE bills SET apply_service_charge = 0
+        WHERE id = NEW.id AND status IN ('open', 'pending_payment');
+      END;
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_restaurant_client_request
+      ON orders(restaurant_id, client_request_id)
+      WHERE client_request_id IS NOT NULL AND client_request_id != '';
+    `);
+  } catch (err) {
+    console.error('Service-charge/request-id migration failed:', err.message);
+  }
+
   // Existing duplicate order numbers must remain untouched. A partial unique
   // index protects every other number while allowing old duplicates to coexist.
   try {

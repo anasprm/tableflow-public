@@ -341,7 +341,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const openBill = db.prepare("SELECT id FROM bills WHERE restaurant_id=? AND status IN ('open','pending_payment') LIMIT 1").get(r.id);
     const staleRes = db.prepare(`
       INSERT INTO orders (restaurant_id,order_no,bill_id,channel,kitchen_status,delivery_status,created_at)
-      VALUES (?, 'KOT-STALE-TEST', ?, 'dine_in', 'preparing', NULL, datetime('now','-5 hours'))
+      VALUES (?, 'KOT-STALE-TEST-' || strftime('%Y%m%d%H%M%S','now'), ?, 'dine_in', 'preparing', NULL, datetime('now','-5 hours'))
     `).run(r.id, openBill.id);
     const staleClose = await fetch(`${baseUrl}/api/admin/orders/${Number(staleRes.lastInsertRowid)}/stale-close`, {
       method: 'POST', headers: ownerH, body: JSON.stringify({ reason: 'Ticket abandoned after testing' }),
@@ -375,7 +375,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
 
     // Day close requires a counted-cash field and forbids closing the same date twice.
     const closeDateObj = new Date(`${getBusinessDate(new Date(), r.timezone || 'Asia/Kolkata')}T12:00:00Z`);
-    closeDateObj.setUTCDate(closeDateObj.getUTCDate() + 1);
+    closeDateObj.setUTCDate(closeDateObj.getUTCDate() + 10000);
     const closeDate = closeDateObj.toISOString().slice(0, 10);
     const missingCount = await fetch(`${baseUrl}/api/admin/day-close`, {
       method: 'POST', headers: ownerH, body: JSON.stringify({ businessDate: closeDate, openingCash: 1000, notes: 'Count omitted test' }),
@@ -516,7 +516,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     });
     assert.equal(revokedMe.status, 401);
 
-    const recoverEmail = 'recovery-probe@example.test';
+    const recoverEmail = `recovery-probe-${Date.now()}@example.test`;
     const recoverySignup = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

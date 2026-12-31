@@ -4,6 +4,7 @@ import {
   db,
   generateInvoiceNo,
   generateOrderNo,
+  generatePaymentToken,
   recalculateBill,
   round2,
   getFullBill,
@@ -153,11 +154,19 @@ router.post('/:slug/quote', (req, res) => {
   const priced = [];
   let rawSub = 0;
   for (const ci of items) {
-    const dbItem = db.prepare('SELECT price FROM menu_items WHERE id = ? AND restaurant_id = ?').get(ci.menuItemId, restaurant.id);
+    const dbItem = db.prepare('SELECT price, modifiers_json FROM menu_items WHERE id = ? AND restaurant_id = ?').get(ci.menuItemId, restaurant.id);
     if (!dbItem) continue;
     const qty = Math.max(1, Math.min(50, Math.floor(Number(ci.quantity || 1))));
-    const mods = Array.isArray(ci.modifiers) ? ci.modifiers : [];
-    const modSum = mods.reduce((s, m) => s + Number(m.price || 0), 0);
+    let serverMods = [];
+    try { serverMods = JSON.parse(dbItem.modifiers_json || '[]'); } catch { serverMods = []; }
+    const selectedMods = Array.isArray(ci.modifiers) ? ci.modifiers : [];
+    const mods = [];
+    for (const selected of selectedMods) {
+      const serverMod = serverMods.find((m) => m.id === selected.id || m.name === selected.name);
+      if (!serverMod) return res.status(400).json({ error: `Modifier ${selected.name || 'selection'} is no longer available` });
+      mods.push({ id: serverMod.id, name: serverMod.name, price: Number(serverMod.price || 0) });
+    }
+    const modSum = mods.reduce((s, m) => s + m.price, 0);
     const unit = Number(dbItem.price) + modSum;
     priced.push({ unit_price: unit, quantity: qty });
     rawSub += unit * qty;
@@ -279,10 +288,29 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
     promoCode = '',
     guestCount = 2,
     paymentPreference = 'pay_later',
+    clientRequestId = '',
   } = req.body || {};
+
+  if (!['dine_in', 'delivery', 'pickup'].includes(channel)) {
+    return res.status(400).json({ error: 'Invalid order channel.' });
+  }
 
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Your cart is empty' });
+  }
+  const requestId = String(clientRequestId || req.headers['x-request-id'] || '').trim().slice(0, 100);
+  if (requestId) {
+    const existing = db.prepare(
+      'SELECT * FROM orders WHERE restaurant_id = ? AND client_request_id = ?'
+    ).get(restaurant.id, requestId);
+    if (existing) {
+      return res.json({
+        deduplicated: true,
+        orderId: existing.id,
+        orderNo: existing.order_no,
+        bill: getFullBill(existing.bill_id, restaurant.id),
+      });
+    }
   }
   if (restaurant.enforce_hours) {
     const hours = isWithinOpeningHours(restaurant.open_time, restaurant.close_time, new Date(), restaurant.timezone);
@@ -340,17 +368,27 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
       return res.status(400).json({ error: `${cartItem.name || 'Item'} is currently unavailable` });
     }
     const qty = Math.max(1, Math.min(50, Math.floor(Number(cartItem.quantity || 1))));
+    let serverMods = [];
+    try { serverMods = JSON.parse(dbItem.modifiers_json || '[]'); } catch { serverMods = []; }
     const selectedMods = Array.isArray(cartItem.modifiers) ? cartItem.modifiers : [];
-    const modSum = selectedMods.reduce((s, m) => s + Number(m.price || 0), 0);
+    const mods = [];
+    for (const selected of selectedMods) {
+      const serverMod = serverMods.find((m) => m.id === selected.id || m.name === selected.name);
+      if (!serverMod) return res.status(400).json({ error: `Modifier ${selected.name || 'selection'} is no longer available` });
+      mods.push({ id: serverMod.id, name: serverMod.name, price: Number(serverMod.price || 0) });
+    }
+    const modSum = mods.reduce((s, m) => s + m.price, 0);
     rawSubtotal += (Number(dbItem.price) + modSum) * qty;
     validatedItems.push({
       dbItem,
       qty,
-      modifiers: selectedMods,
+      modifiers: mods,
       notes: String(cartItem.notes || '').slice(0, 200),
     });
   }
 
+  db.exec('BEGIN IMMEDIATE;');
+  try {
   // Reuse table's open bill if dine-in, otherwise create a brand new bill!
   let billId = null;
   let isNewBill = false;
@@ -374,8 +412,8 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
       .prepare(`
         INSERT INTO bills (
           restaurant_id, invoice_no, channel, table_id, customer_name, customer_phone,
-          customer_address, status, delivery_fee, guest_count, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+          customer_address, status, delivery_fee, guest_count, notes, payment_token
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
       `)
       .run(
         restaurant.id,
@@ -387,7 +425,8 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
         cleanAddress,
         deliveryFee,
         Number(guestCount) || 2,
-        notes.trim()
+        notes.trim(),
+        generatePaymentToken()
       );
     billId = Number(bRes.lastInsertRowid);
   }
@@ -419,8 +458,8 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
       INSERT INTO orders (
         restaurant_id, order_no, bill_id, channel, source, table_id,
         customer_name, customer_phone, customer_address, delivery_instructions,
-        delivery_status, kitchen_status, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
+        delivery_status, kitchen_status, notes, client_request_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)
     `)
     .run(
       restaurant.id,
@@ -434,7 +473,8 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
       customerAddress.trim(),
       deliveryInstructions.trim(),
       channel === 'dine_in' ? null : 'pending',
-      notes.trim()
+      notes.trim(),
+      requestId
     );
   const orderId = Number(oRes.lastInsertRowid);
 
@@ -460,12 +500,14 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
     );
     // Decrement finite stock count if tracked
     if (v.dbItem.stock_count !== null && v.dbItem.stock_count !== undefined) {
+      const dec = db.prepare(
+        'UPDATE menu_items SET stock_count = stock_count - ?, is_available = CASE WHEN stock_count - ? <= 0 THEN 0 ELSE is_available END WHERE id = ? AND stock_count >= ?'
+      ).run(v.qty, v.qty, v.dbItem.id, v.qty);
+      if (dec.changes === 0) {
+        db.exec('ROLLBACK;');
+        return res.status(409).json({ error: `Only ${v.dbItem.stock_count} portion(s) of ${v.dbItem.name} left.` });
+      }
       const nextStock = Math.max(0, Number(v.dbItem.stock_count) - v.qty);
-      db.prepare('UPDATE menu_items SET stock_count = ?, is_available = CASE WHEN ? = 0 THEN 0 ELSE is_available END WHERE id = ?').run(
-        nextStock,
-        nextStock,
-        v.dbItem.id
-      );
       if (nextStock <= 3) {
         db.prepare('INSERT INTO alerts (restaurant_id, type, message) VALUES (?, ?, ?)').run(
           restaurant.id,
@@ -532,10 +574,15 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
   });
 
   const fullBill = getFullBill(billId, restaurant.id);
+  db.exec('COMMIT;');
   res.status(201).json({
     order: { id: orderId, order_no: orderNo, kitchen_status: 'new', channel, delivery_status: channel === 'dine_in' ? null : 'pending' },
     bill: fullBill,
   });
+  } catch (err) {
+    try { db.exec('ROLLBACK;'); } catch {}
+    throw err;
+  }
 });
 
 // POST /api/public/:slug/table/:tableCode/action — Call waiter or Request bill
@@ -584,9 +631,10 @@ router.post('/:slug/table/:tableCode/action', publicActionLimiter, (req, res) =>
   res.json({ ok: true, message: 'Waiter notified! Someone will be right with you.' });
 });
 
-// GET /api/public/bill/:billId — Public bill/payment page when customer scans Payment QR
-router.get('/bill/:billId', (req, res) => {
-  const bill = getFullBill(req.params.billId);
+// GET /api/public/bill/:paymentToken — Public bill/payment page when customer scans Payment QR
+router.get('/bill/:paymentToken', (req, res) => {
+  const billRow = db.prepare('SELECT id FROM bills WHERE payment_token = ?').get(req.params.paymentToken);
+  const bill = billRow ? getFullBill(billRow.id) : null;
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
   const restaurant = db
     .prepare(`
@@ -595,15 +643,20 @@ router.get('/bill/:billId', (req, res) => {
       FROM restaurants WHERE id = ?
     `)
     .get(bill.restaurant_id);
-  res.json({ bill, restaurant });
+  const { payment_token, ...safeBill } = bill;
+  res.json({ bill: safeBill, restaurant });
 });
 
-// POST /api/public/bill/:billId/pay — Never auto-mark a bill paid from an unauthenticated endpoint.
+// POST /api/public/bill/:paymentToken/pay — Never auto-mark a bill paid from an unauthenticated endpoint.
 // Records a guest payment confirmation alert for staff verification (unless ALLOW_DEMO_PUBLIC_PAY=1).
-router.post('/bill/:billId/pay', publicActionLimiter, (req, res) => {
-  const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.billId);
+router.post('/bill/:paymentToken/pay', publicActionLimiter, (req, res) => {
+  const bill = db.prepare('SELECT * FROM bills WHERE payment_token = ?').get(req.params.paymentToken);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
-  if (bill.status === 'paid') return res.json({ bill: getFullBill(bill.id) });
+  if (bill.status === 'paid') {
+    const fullRow = getFullBill(bill.id);
+    const { payment_token, ...safeBill } = fullRow;
+    return res.json({ bill: safeBill });
+  }
   if (bill.status === 'voided' || bill.status === 'refunded') {
     return res.status(400).json({ error: 'This bill is no longer payable' });
   }
@@ -625,10 +678,12 @@ router.post('/bill/:billId/pay', publicActionLimiter, (req, res) => {
       invoiceNo: bill.invoice_no,
       message: msg,
     });
+    const fullRow = getFullBill(bill.id);
+    const { payment_token, ...safeBill } = fullRow;
     return res.status(202).json({
       pendingVerification: true,
       message: 'Payment confirmation sent to staff. Please wait while they verify receipt.',
-      bill: getFullBill(bill.id),
+      bill: safeBill,
     });
   }
 
@@ -665,7 +720,8 @@ router.post('/bill/:billId/pay', publicActionLimiter, (req, res) => {
     db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
   }
 
-  const full = getFullBill(bill.id);
+  const fullRow = getFullBill(bill.id);
+  const { payment_token, ...full } = fullRow;
   emitToRestaurant(bill.restaurant_id, 'bill_paid', {
     billId: bill.id,
     invoiceNo: bill.invoice_no,

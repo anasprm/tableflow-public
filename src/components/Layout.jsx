@@ -27,6 +27,7 @@ import {
   Keyboard,
   ClipboardCheck,
   Undo2,
+  Video,
 } from 'lucide-react';
 import CommandPalette from './CommandPalette.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -62,6 +63,7 @@ const NAV_GROUPS = [
       { to: '/app/revenue', label: 'Revenue & Expenses', icon: TrendingUp, feature: 'revenue' },
       { to: '/app/customers', label: 'Customers & Promos', icon: Users, feature: 'customers' },
       { to: '/app/settings', label: 'Settings', icon: Settings, feature: 'settings' },
+      { to: '/app/cctv', label: 'CCTV', icon: Video, feature: 'overview', ownerOnly: true },
     ],
   },
 ];
@@ -79,6 +81,7 @@ const ROUTE_TITLES = {
   '/app/qr-studio': 'QR Codes',
   '/app/customers': 'Customers & Promos',
   '/app/settings': 'Settings',
+  '/app/cctv': 'CCTV',
 };
 
 export default function Layout() {
@@ -133,6 +136,14 @@ export default function Layout() {
   useEffect(() => {
     setSidebarOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (user?.role === 'waiter' && location.pathname === '/app') {
+      navigate('/app/waiter', { replace: true });
+    } else if (user?.role === 'kitchen' && location.pathname === '/app') {
+      navigate('/app/kitchen', { replace: true });
+    }
+  }, [user?.role, location.pathname, navigate]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -264,7 +275,11 @@ export default function Layout() {
               </div>
             )}
             <div className="space-y-0.5">
-              {group.items.map(({ to, label, icon: Icon, feature, end }) => {
+              {group.items.map(({ to, label, icon: Icon, feature, end, ownerOnly }) => {
+                if (ownerOnly && user?.role !== 'owner') return null;
+                if (user?.role === 'kitchen' && to !== '/app/kitchen') return null;
+                if (user?.role === 'waiter' && !['/app/waiter', '/app/tables', '/app/delivery'].includes(to)) return null;
+                if (user?.role === 'cashier' && ['/app/revenue', '/app/settings', '/app/cctv'].includes(to)) return null;
                 const locked = !planHasFeature(restaurant?.plan, feature);
                 return (
                   <NavLink

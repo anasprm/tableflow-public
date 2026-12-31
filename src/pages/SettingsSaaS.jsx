@@ -10,11 +10,12 @@ export default function SettingsSaaS() {
   const { restaurant, updateRestaurant } = useAuth();
   const [form, setForm] = useState(null);
   const [savedSnapshot, setSavedSnapshot] = useState('');
-  const [activeSection, setActiveSection] = useState('all');
+  const [activeSection, setActiveSection] = useState('profile');
   const [loadError, setLoadError] = useState('');
   const [staff, setStaff] = useState([]);
   const [savedMsg, setSavedMsg] = useState('');
   const [storage, setStorage] = useState(null);
+  const [cloudBackupMsg, setCloudBackupMsg] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'waiter', pin: '' });
   const [unpaidScBills, setUnpaidScBills] = useState([]);
@@ -23,6 +24,11 @@ export default function SettingsSaaS() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [upiPassword, setUpiPassword] = useState('');
   const [settingsError, setSettingsError] = useState('');
+  const [mfaSecret, setMfaSecret] = useState('');
+  const [mfaUri, setMfaUri] = useState('');
+  const [mfaOtp, setMfaOtp] = useState('');
+  const [mfaPassword, setMfaPassword] = useState('');
+  const [mfaMessage, setMfaMessage] = useState('');
   const [printers, setPrinters] = useState([]);
   const [printJobs, setPrintJobs] = useState([]);
   const [printerMsg, setPrinterMsg] = useState('');
@@ -36,7 +42,9 @@ export default function SettingsSaaS() {
       ]);
       setPrinters(pRes.printers || []);
       setPrintJobs(jRes.jobs || []);
-    } catch {}
+    } catch (err) {
+      setPrinterMsg(err.message);
+    }
   };
 
   const addPrinter = async (e) => {
@@ -123,7 +131,40 @@ export default function SettingsSaaS() {
     try {
       const res = await apiFetch('/api/admin/audit-logs');
       setAuditLogs(res.logs || []);
-    } catch {}
+    } catch (err) {
+      setSettingsError(err.message);
+    }
+  };
+
+  const setupMfa = async () => {
+    try {
+      const res = await apiFetch('/api/auth/totp/setup', { method: 'POST' });
+      setMfaSecret(res.secret);
+      setMfaUri(res.uri);
+      setMfaMessage('Add the secret to your authenticator app, then enter the 6-digit code.');
+    } catch (err) {
+      setMfaMessage(err.message);
+    }
+  };
+  const enableMfa = async () => {
+    try {
+      await apiFetch('/api/auth/totp/enable', { method: 'POST', body: { secret: mfaSecret, otp: mfaOtp } });
+      setMfaSecret('');
+      setMfaUri('');
+      setMfaOtp('');
+      setMfaMessage('Authenticator MFA enabled.');
+    } catch (err) {
+      setMfaMessage(err.message);
+    }
+  };
+  const disableMfa = async () => {
+    try {
+      await apiFetch('/api/auth/totp/disable', { method: 'POST', body: { password: mfaPassword } });
+      setMfaPassword('');
+      setMfaMessage('Authenticator MFA disabled.');
+    } catch (err) {
+      setMfaMessage(err.message);
+    }
   };
 
   const downloadBackup = async () => {
@@ -140,6 +181,26 @@ export default function SettingsSaaS() {
     a.click();
     URL.revokeObjectURL(url);
     load();
+  };
+
+  const cloudBackup = async () => {
+    setCloudBackupMsg('Uploading backup chunks…');
+    try {
+      const res = await apiFetch('/api/admin/cloud-backup', { method: 'POST' });
+      setCloudBackupMsg(`Cloud backup complete · ${res.filename} · ${res.chunks} chunks`);
+    } catch (err) {
+      setCloudBackupMsg(err.message);
+    }
+  };
+
+  const cloudRestore = async () => {
+    setCloudBackupMsg('Downloading latest cloud backup…');
+    try {
+      const res = await apiFetch('/api/admin/cloud-backup/restore', { method: 'POST' });
+      setCloudBackupMsg(`${res.message} · ${res.filename}`);
+    } catch (err) {
+      setCloudBackupMsg(err.message);
+    }
   };
 
   const flushSync = async () => {
@@ -223,7 +284,6 @@ export default function SettingsSaaS() {
       {/* Section Tabs (Section 4.12) */}
       <nav aria-label="Settings sections" className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-[#e5e3dc] pb-2">
         {[
-          ['all', 'All Settings'],
           ['profile', 'Profile'],
           ['tax', 'Tax & Hours'],
           ['licence', 'Licence'],
@@ -272,8 +332,12 @@ export default function SettingsSaaS() {
               <input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="tf-input px-3 py-2 text-sm" />
             </div>
             <div>
-              <label className="mb-1 block font-medium text-zinc-600">Opening Hours</label>
-              <input value={form.open_hours || ''} onChange={(e) => setForm({ ...form, open_hours: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+              <label className="mb-1 block font-medium text-zinc-600">Generated Opening Hours</label>
+              <input
+                value={form.open_time && form.close_time ? `${form.open_time} – ${form.close_time}` : (form.open_hours || '')}
+                readOnly
+                className="tf-input px-3 py-2 text-sm"
+              />
             </div>
           </div>
         </div>
@@ -486,6 +550,12 @@ export default function SettingsSaaS() {
             <button type="button" onClick={downloadBackup} className="tf-btn-dark px-3 py-1.5 text-xs">
               <Download className="h-3.5 w-3.5" /> Backup SQLite
             </button>
+            <button type="button" onClick={cloudBackup} className="tf-btn-primary px-3 py-1.5 text-xs">
+              <Globe className="h-3.5 w-3.5" /> Online Backup
+            </button>
+            <button type="button" onClick={cloudRestore} className="tf-btn-secondary px-3 py-1.5 text-xs">
+              <RefreshCw className="h-3.5 w-3.5" /> Restore Latest
+            </button>
           </div>
         </div>
         <div className="grid min-w-0 gap-3 text-xs sm:grid-cols-2">
@@ -498,6 +568,7 @@ export default function SettingsSaaS() {
             <p className="mt-1 text-xs font-medium text-emerald-800">
               Last backup: {storage?.lastBackupAt ? new Date(storage.lastBackupAt).toLocaleString('en-IN') : 'None yet'}
             </p>
+            {cloudBackupMsg && <p className="mt-2 text-xs font-medium text-violet-700">{cloudBackupMsg}</p>}
           </div>
           <div className="min-w-0 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
             <p className="text-xs font-medium text-[#636b73]">Shop Wi-Fi URL (for kitchen/waiter tablets)</p>
@@ -541,7 +612,7 @@ export default function SettingsSaaS() {
             </p>
           </div>
           <div className="min-w-0 sm:col-span-2">
-            <label className="tf-label">Optional Cloud Sync Webhook (HTTPS)</label>
+            <label className="tf-label">Save Relay / Cloud Backup URL (HTTPS)</label>
             <div className="flex min-w-0 gap-2">
               <input
                 value={form.cloud_sync_endpoint || ''}
@@ -569,6 +640,7 @@ export default function SettingsSaaS() {
             <Lock className="h-4 w-4 shrink-0" />
             Multi-staff accounts and role switching require the <strong>Table Orders</strong> or <strong>Full Suite</strong> package.
           </div>
+
         ) : (
         <>
         <form onSubmit={addStaff} className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
@@ -605,6 +677,29 @@ export default function SettingsSaaS() {
           ))}
         </div>
         </>
+        )}
+      </div>
+
+      <div className="tf-card p-5">
+        <h2 className="text-sm font-semibold text-zinc-900">Owner Authenticator MFA</h2>
+        <p className="mt-1 text-xs text-zinc-600">Optional TOTP protection for Owner login. Works with Google Authenticator, Authy, or similar apps.</p>
+        {mfaMessage && <p className="mt-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-900">{mfaMessage}</p>}
+        {!mfaSecret ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={setupMfa} className="tf-btn-primary px-3 py-2 text-xs">Set up MFA</button>
+            <input type="password" value={mfaPassword} onChange={(e) => setMfaPassword(e.target.value)} placeholder="Owner password to disable" className="tf-input px-3 py-2 text-xs" />
+            <button type="button" onClick={disableMfa} className="tf-btn-secondary px-3 py-2 text-xs">Disable MFA</button>
+          </div>
+        ) : (
+          <div className="mt-3 rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs">
+            <p className="font-semibold text-violet-900">Add this secret to your authenticator app</p>
+            <code className="mt-2 block break-all rounded bg-white px-3 py-2 font-mono text-sm tracking-widest">{mfaSecret}</code>
+            <p className="mt-2 break-all text-violet-700">{mfaUri}</p>
+            <div className="mt-3 flex gap-2">
+              <input inputMode="numeric" value={mfaOtp} onChange={(e) => setMfaOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="6-digit code" className="tf-input px-3 py-2" />
+              <button type="button" onClick={enableMfa} className="tf-btn-primary px-3 py-2">Enable MFA</button>
+            </div>
+          </div>
         )}
       </div>
 

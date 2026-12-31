@@ -416,10 +416,25 @@ router.post('/orders', (req, res) => {
     deliveryInstructions = '',
     guestCount = 2,
     notes = '',
+    clientRequestId = '',
   } = req.body || {};
 
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Add at least one item to the order' });
+  }
+  const requestId = String(clientRequestId || req.headers['x-request-id'] || '').trim().slice(0, 100);
+  if (requestId) {
+    const existing = db.prepare(
+      'SELECT * FROM orders WHERE restaurant_id = ? AND client_request_id = ?'
+    ).get(rid, requestId);
+    if (existing) {
+      return res.json({
+        deduplicated: true,
+        orderId: existing.id,
+        orderNo: existing.order_no,
+        bill: getFullBill(existing.bill_id, rid),
+      });
+    }
   }
 
   let table = null;
@@ -467,8 +482,8 @@ router.post('/orders', (req, res) => {
       INSERT INTO orders (
         restaurant_id, order_no, bill_id, channel, source, table_id,
         customer_name, customer_phone, customer_address, delivery_instructions,
-        delivery_status, kitchen_status, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
+        delivery_status, kitchen_status, notes, client_request_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)
     `)
     .run(
       rid,
@@ -482,7 +497,8 @@ router.post('/orders', (req, res) => {
       customerAddress,
       deliveryInstructions,
       channel === 'dine_in' ? null : 'pending',
-      notes
+      notes,
+      requestId
     );
   const orderId = Number(oRes.lastInsertRowid);
 
@@ -492,22 +508,6 @@ router.post('/orders', (req, res) => {
       quantity, modifiers_json, notes, item_status
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
   `);
-
-  // Prevent double-tap duplicate orders via clientRequestId
-  const clientRequestId = String(req.body?.clientRequestId || '').trim();
-  if (clientRequestId) {
-    const dup = db
-      .prepare('SELECT * FROM orders WHERE restaurant_id = ? AND client_request_id = ?')
-      .get(rid, clientRequestId);
-    if (dup) {
-      return res.json({
-        deduplicated: true,
-        orderId: dup.id,
-        orderNo: dup.order_no,
-        bill: getFullBill(dup.bill_id, rid),
-      });
-    }
-  }
 
   for (const item of items) {
     const dbItem = db.prepare('SELECT * FROM menu_items WHERE id = ? AND restaurant_id = ?').get(item.menuItemId, rid);
@@ -538,8 +538,8 @@ router.post('/orders', (req, res) => {
       item.notes || ''
     );
   }
-  if (clientRequestId) {
-    db.prepare('UPDATE orders SET client_request_id = ? WHERE id = ?').run(clientRequestId, orderId);
+  if (requestId) {
+    db.prepare('UPDATE orders SET client_request_id = ? WHERE id = ?').run(requestId, orderId);
   }
 
   if (table) {
@@ -1678,8 +1678,11 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
   if (nextGstin && !isValidGstin(nextGstin)) {
     return res.status(400).json({ error: 'Invalid GSTIN format. Expected 15 characters (e.g. 32ABCDE1234F1Z5).' });
   }
-  if (req.body?.gst_type === 'regular' && req.body?.gstin !== undefined && !nextGstin && Number(req.body?.tax_rate ?? req.restaurant.tax_rate) > 0) {
-    // Allow clearing if user explicitly edits? Keep non-blocking warning unless non-empty invalid
+  if (req.body?.gst_type === 'regular') {
+    const gstin = String(req.body?.gstin ?? req.restaurant.gstin ?? '').trim().toUpperCase();
+    if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
+      return res.status(400).json({ error: 'A valid 15-character GSTIN is required for Regular GST.' });
+    }
   }
 
   // Paid package ('plan') cannot be freely changed through settings; use /api/admin/plan/activate with a licence key.

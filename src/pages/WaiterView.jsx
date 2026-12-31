@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { UtensilsCrossed, Plus, Minus, Send, Bell, ArrowLeft } from 'lucide-react';
+import { UtensilsCrossed, Plus, Minus, Send, Grid3X3, ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -89,7 +89,7 @@ export default function WaiterView() {
           </button>
         ) : (
           <Link to="/app/tables" className="tf-btn-secondary px-3 py-1.5 text-xs">
-            <Bell className="h-3.5 w-3.5" /> Full POS
+            <Grid3X3 className="h-3.5 w-3.5" /> Full POS
           </Link>
         )}
       </div>

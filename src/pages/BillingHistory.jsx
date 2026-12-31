@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, QrCode, Printer, Ban, ChevronLeft, ChevronRight, X, Filter, Layers, Wallet } from 'lucide-react';
+import { Search, QrCode, Printer, Ban, ChevronLeft, ChevronRight, X, Filter, Layers, Wallet, Download } from 'lucide-react';
 import CustomSelect from '../components/CustomSelect.jsx';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -22,8 +22,9 @@ export default function BillingHistory() {
   const [status, setStatus] = useState(searchParams.get('status') || 'all');
   const [channel, setChannel] = useState('all');
   const [paymentMethod, setPaymentMethod] = useState('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [dateFrom, setDateFrom] = useState(todayIso);
+  const [dateTo, setDateTo] = useState(todayIso);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
   const [qrBill, setQrBill] = useState(null);
@@ -31,6 +32,7 @@ export default function BillingHistory() {
   const [detailBill, setDetailBill] = useState(null);
   const [voidModal, setVoidModal] = useState({ open: false, bill: null, reason: '', managerPin: '', error: '', busy: false });
   const [actionMsg, setActionMsg] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({
@@ -43,17 +45,22 @@ export default function BillingHistory() {
     });
     if (dateFrom) params.set('dateFrom', dateFrom);
     if (dateTo) params.set('dateTo', dateTo);
-    const res = await apiFetch(`/api/admin/bills?${params.toString()}`);
-    setBills(res.bills || []);
-    if (res.summary) setSummary(res.summary);
-    if (res.pagination) setPagination(res.pagination);
+    try {
+      const res = await apiFetch(`/api/admin/bills?${params.toString()}`);
+      setBills(res.bills || []);
+      if (res.summary) setSummary(res.summary);
+      if (res.pagination) setPagination(res.pagination);
+      setLoadError('');
+    } catch (err) {
+      setLoadError(err.message);
+    }
   }, [status, channel, paymentMethod, dateFrom, dateTo, q, page]);
 
   useEffect(() => {
     const billIdParam = searchParams.get('bill');
     if (billIdParam) {
       apiFetch(`/api/admin/bills/${billIdParam}`)
-        .then((r) => r?.bill && setQrBill(r.bill))
+        .then((r) => r?.bill && setDetailBill(r.bill))
         .catch(() => {});
     }
   }, [searchParams]);
@@ -88,6 +95,55 @@ export default function BillingHistory() {
     load();
   };
 
+  const setQuickRange = (range) => {
+    const toIso = (d) => d.toISOString().slice(0, 10);
+    const now = new Date();
+    if (range === 'today') {
+      setDateFrom(toIso(now));
+      setDateTo(toIso(now));
+    } else if (range === 'yesterday') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 1);
+      setDateFrom(toIso(d));
+      setDateTo(toIso(d));
+    } else if (range === '7days') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 6);
+      setDateFrom(toIso(d));
+      setDateTo(toIso(now));
+    } else if (range === 'month') {
+      setDateFrom(toIso(new Date(now.getFullYear(), now.getMonth(), 1)));
+      setDateTo(toIso(now));
+    } else {
+      setDateFrom('');
+      setDateTo('');
+    }
+    setPage(1);
+  };
+
+  const exportCsv = () => {
+    const header = ['Invoice', 'Date', 'Guest', 'Table', 'Channel', 'Status', 'Payment', 'Total'];
+    const rows = bills.map((b) => [
+      b.invoice_no,
+      b.opened_at || '',
+      b.customer_name || '',
+      b.table_code || '',
+      b.channel || '',
+      b.status || '',
+      b.payment_method || '',
+      b.total_amount || 0,
+    ]);
+    const csv = [header, ...rows]
+      .map((row) => row.map((v) => `"${String(v ?? '').replaceAll('"', '""')}"`).join(','))
+      .join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tableflow-bills-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const submitVoid = async (e) => {
     e.preventDefault();
     if (!voidModal.bill) return;
@@ -111,6 +167,7 @@ export default function BillingHistory() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 lg:p-6">
+      {loadError && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{loadError}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">Bills &amp; Invoices</h1>
@@ -170,6 +227,22 @@ export default function BillingHistory() {
           />
           <input type="date" aria-label="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} className="tf-input h-9 w-auto rounded-[10px] border-[#dfddd6] px-2.5 text-xs" />
           <input type="date" aria-label="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} className="tf-input h-9 w-auto rounded-[10px] border-[#dfddd6] px-2.5 text-xs" />
+          <div className="flex w-full flex-wrap gap-1.5 sm:w-auto">
+            {[
+              ['today', 'Today'],
+              ['yesterday', 'Yesterday'],
+              ['7days', '7 days'],
+              ['month', 'Month'],
+              ['all', 'All'],
+            ].map(([range, label]) => (
+              <button key={range} type="button" onClick={() => setQuickRange(range)} className="rounded-lg border border-[#e5e3dc] px-2 py-1.5 text-xs text-zinc-700 hover:bg-[#efede8]">
+                {label}
+              </button>
+            ))}
+            <button type="button" onClick={exportCsv} className="tf-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs">
+              <Download className="h-3.5 w-3.5" /> CSV
+            </button>
+          </div>
         </div>
       </div>
 
