@@ -23,6 +23,31 @@ import {
   verifyAnnualLicenceKey,
   getSubscriptionStatus,
 } from '../auth.js';
+
+function backupEncryptionKey(secret) {
+  return crypto.createHash('sha256').update(String(secret)).digest();
+}
+
+function encryptBackup(data, secret) {
+  const key = backupEncryptionKey(secret);
+  const nonce = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
+  const ciphertext = Buffer.concat([cipher.update(data), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([Buffer.from('TFB1'), nonce, tag, ciphertext]);
+}
+
+function decryptBackup(data, secret) {
+  if (data.subarray(0, 4).toString('ascii') !== 'TFB1') {
+    throw new Error('Cloud backup is not in the expected encrypted format.');
+  }
+  const nonce = data.subarray(4, 16);
+  const tag = data.subarray(16, 32);
+  const ciphertext = data.subarray(32);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', backupEncryptionKey(secret), nonce);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+}
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { emitToRestaurant } from '../sse.js';
@@ -1726,6 +1751,7 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
     'logo_emoji', 'accept_dine_in', 'accept_delivery', 'accept_pickup', 'open_hours',
     'open_time', 'close_time', 'enforce_hours', 'backup_dir', 'cogs_mode',
     'public_qr_url', 'cloud_sync_endpoint', 'cloud_sync_secret',
+    'cloud_backup_endpoint', 'cloud_backup_secret',
   ];
   const updates = [];
   const params = [];
@@ -1952,8 +1978,8 @@ router.post('/backup/verify', requireRole('owner'), (req, res) => {
 });
 
 router.post('/cloud-backup', requireRole('owner'), async (req, res) => {
-    const endpoint = String(process.env.CLOUD_BACKUP_ENDPOINT || '').trim();
-    const secret = String(process.env.CLOUD_BACKUP_SECRET || '').trim();
+    const endpoint = String(req.restaurant.cloud_backup_endpoint || process.env.CLOUD_BACKUP_ENDPOINT || '').trim();
+    const secret = String(req.restaurant.cloud_backup_secret || process.env.CLOUD_BACKUP_SECRET || '').trim();
     if (!endpoint || !secret) {
       return res.status(503).json({ error: 'Cloud backup is not configured. Set CLOUD_BACKUP_ENDPOINT and CLOUD_BACKUP_SECRET.' });
     }
@@ -1961,7 +1987,7 @@ router.post('/cloud-backup', requireRole('owner'), async (req, res) => {
     if (!backup || !fs.existsSync(backup.path)) {
       return res.status(500).json({ error: 'Failed to create local backup.' });
     }
-    const data = fs.readFileSync(backup.path);
+    const data = encryptBackup(fs.readFileSync(backup.path), secret);
     const chunkSize = 3 * 1024 * 1024;
     const chunkCount = Math.ceil(data.length / chunkSize);
     for (let index = 0; index < chunkCount; index += 1) {
@@ -1990,8 +2016,8 @@ router.post('/cloud-backup', requireRole('owner'), async (req, res) => {
 });
 
 router.post('/cloud-backup/restore', requireRole('owner'), async (req, res) => {
-    const endpoint = String(process.env.CLOUD_BACKUP_ENDPOINT || '').trim();
-    const secret = String(process.env.CLOUD_BACKUP_SECRET || '').trim();
+    const endpoint = String(req.restaurant.cloud_backup_endpoint || process.env.CLOUD_BACKUP_ENDPOINT || '').trim();
+    const secret = String(req.restaurant.cloud_backup_secret || process.env.CLOUD_BACKUP_SECRET || '').trim();
     if (!endpoint || !secret) return res.status(503).json({ error: 'Cloud backup is not configured.' });
     const headers = { 'X-TableFlow-Backup-Secret': secret };
     const latestRes = await fetch(`${endpoint}?restaurantId=${encodeURIComponent(req.restaurant.id)}&latest=1`, {
@@ -2016,7 +2042,8 @@ router.post('/cloud-backup/restore', requireRole('owner'), async (req, res) => {
       const chunk = await response.json();
       chunks.push(Buffer.from(String(chunk.data_base64 || ''), 'base64'));
     }
-    fs.writeFileSync(fullPath, Buffer.concat(chunks));
+    const decrypted = decryptBackup(Buffer.concat(chunks), secret);
+    fs.writeFileSync(fullPath, decrypted);
     const header = Buffer.alloc(16);
     const fd = fs.openSync(fullPath, 'r');
     fs.readSync(fd, header, 0, 16, 0);

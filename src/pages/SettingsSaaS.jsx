@@ -636,6 +636,25 @@ export default function SettingsSaaS() {
               Status: {form.cloud_sync_endpoint ? 'Cloud relay configured — Sync pushes queued menu & bill deltas.' : 'Local direct mode — QR pages read directly from this computer over Wi-Fi or tunnel.'}
             </p>
           </div>
+          <div className="rounded-xl border border-[#e2e5ec] bg-[#f8f9fc] p-4">
+            <p className="text-xs font-semibold text-[#18202f]">Free online backup (Neon + Vercel)</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <input
+                value={form.cloud_backup_endpoint || ''}
+                onChange={(e) => setForm({ ...form, cloud_backup_endpoint: e.target.value })}
+                placeholder="https://project.vercel.app/api/cloud-backup"
+                className="tf-input px-3 py-2 text-sm"
+              />
+              <input
+                type="password"
+                value={form.cloud_backup_secret || ''}
+                onChange={(e) => setForm({ ...form, cloud_backup_secret: e.target.value })}
+                placeholder="Backup secret"
+                className="tf-input px-3 py-2 text-sm"
+              />
+            </div>
+            <p className="mt-1 text-xs text-[#667085]">Use the same backup secret configured in Vercel. The database is AES-256-GCM encrypted before upload; keep the secret offline.</p>
+          </div>
         </div>
       </div>
 
