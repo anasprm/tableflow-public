@@ -1,8 +1,15 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { db, dbPath } from './db.js';
 import { hasPlanFeature } from './plans.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let embeddedLicencePublicKey = '';
+try {
+  embeddedLicencePublicKey = fs.readFileSync(path.join(__dirname, 'licence-public-key.pem'), 'utf8').trim();
+} catch {}
 
 function loadOrCreateSecret() {
   if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
@@ -29,6 +36,85 @@ export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
   return `${salt}:${hash}`;
+}
+
+export function hashRecoveryCode(code) {
+  return crypto.createHash('sha256').update(String(code || '').trim().toUpperCase()).digest('hex');
+}
+
+function base32Encode(buffer) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const byte of buffer) bits += byte.toString(2).padStart(8, '0');
+  let out = '';
+  for (let i = 0; i + 5 <= bits.length; i += 5) out += alphabet[parseInt(bits.slice(i, i + 5), 2)];
+  if (bits.length % 5) out += alphabet[parseInt(bits.slice(bits.length - (bits.length % 5)).padEnd(5, '0'), 2)];
+  return out;
+}
+
+function base32Decode(input) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = String(input || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = '';
+  for (const char of clean) bits += alphabet.indexOf(char).toString(2).padStart(5, '0');
+  const bytes = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(bytes);
+}
+
+export function generateTotpSecret() {
+  return base32Encode(crypto.randomBytes(20));
+}
+
+export function totpUri(secret, accountName) {
+  return `otpauth://totp/TableFlow:${encodeURIComponent(accountName)}?secret=${secret}&issuer=TableFlow&digits=6&period=30`;
+}
+
+function totpCode(secret, timeStep) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(timeStep));
+  const digest = crypto.createHmac('sha1', base32Decode(secret)).update(counter).digest();
+  const offset = digest[digest.length - 1] & 0xf;
+  const binary = (digest.readUInt32BE(offset) & 0x7fffffff) % 1000000;
+  return String(binary).padStart(6, '0');
+}
+
+export function verifyTotp(secret, code) {
+  if (!secret || !code) return false;
+  const clean = String(code).replace(/\s/g, '');
+  const step = Math.floor(Date.now() / 30000);
+  for (const delta of [-1, 0, 1]) {
+    if (clean === totpCode(secret, step + delta)) return true;
+  }
+  return false;
+}
+
+export function encryptTotpSecret(secret) {
+  const key = crypto.createHash('sha256').update(SECRET).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(String(secret), 'utf8'), cipher.final()]);
+  return `${iv.toString('base64url')}:${cipher.getAuthTag().toString('base64url')}:${encrypted.toString('base64url')}`;
+}
+
+export function decryptTotpSecret(encrypted) {
+  try {
+    const [ivPart, tagPart, dataPart] = String(encrypted || '').split(':');
+    if (!ivPart || !tagPart || !dataPart) return '';
+    const key = crypto.createHash('sha256').update(SECRET).digest();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivPart, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tagPart, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(dataPart, 'base64url')), decipher.final()]).toString('utf8');
+  } catch {
+    return '';
+  }
+}
+
+export function generateRecoveryCodes(count = 6) {
+  return Array.from({ length: count }, () => {
+    const raw = crypto.randomBytes(5).toString('hex').toUpperCase();
+    return `${raw.slice(0, 5)}-${raw.slice(5)}`;
+  });
 }
 
 export function verifyPassword(password, stored) {
@@ -72,6 +158,51 @@ export function signToken(payload, expiresInSeconds = 60 * 60 * 24 * 7) {
   return `${header}.${body}.${sig}`;
 }
 
+export function getCookie(req, name) {
+  const raw = String(req?.headers?.cookie || '');
+  for (const part of raw.split(';')) {
+    const index = part.indexOf('=');
+    if (index < 0) continue;
+    const key = part.slice(0, index).trim();
+    if (key === name) return decodeURIComponent(part.slice(index + 1).trim());
+  }
+  return '';
+}
+
+export function setAuthCookie(res, token) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `tableflow_auth=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${60 * 60 * 24 * 7}${secure}`);
+}
+
+export function clearAuthCookie(res) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `tableflow_auth=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`);
+}
+
+export function createAuthSession(userId, restaurantId, expiresInSeconds = 60 * 60 * 24 * 7) {
+  const sessionId = crypto.randomBytes(24).toString('base64url');
+  const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
+  db.prepare(`
+    INSERT INTO auth_sessions (session_id, user_id, restaurant_id, expires_at)
+    VALUES (?, ?, ?, ?)
+  `).run(sessionId, userId, restaurantId, expiresAt);
+  return { sessionId, expiresAt };
+}
+
+export function isAuthSessionActive(sessionId) {
+  if (!sessionId) return false;
+  const row = db.prepare(`
+    SELECT session_id FROM auth_sessions
+    WHERE session_id = ? AND revoked_at IS NULL AND expires_at > datetime('now')
+  `).get(sessionId);
+  return Boolean(row);
+}
+
+export function revokeAuthSession(sessionId) {
+  if (!sessionId) return;
+  db.prepare("UPDATE auth_sessions SET revoked_at = datetime('now') WHERE session_id = ?").run(sessionId);
+}
+
 export function verifyToken(token) {
   if (!token) return null;
   const parts = String(token).split('.');
@@ -98,10 +229,14 @@ export function sanitizeUser(user) {
 export function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || '';
   const queryToken = req.query.token;
-  const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : queryToken || '';
+  const cookieToken = getCookie(req, 'tableflow_auth');
+  const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : queryToken || cookieToken || '';
   const payload = verifyToken(rawToken);
   if (!payload) {
     return res.status(401).json({ error: 'Authentication required' });
+  }
+  if (payload.sessionId && !isAuthSessionActive(payload.sessionId)) {
+    return res.status(401).json({ error: 'Session expired or revoked' });
   }
   const user = db.prepare('SELECT * FROM users WHERE id = ? AND active = 1').get(payload.userId);
   if (!user) {
@@ -240,12 +375,13 @@ export function verifyAnnualLicenceKey(restaurantId, plan, key) {
   const rawKey = String(key).trim();
   const cleanKey = rawKey.toUpperCase();
   const signedMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
-  if (signedMatch && process.env.LICENCE_PUBLIC_KEY) {
+  const licencePublicKey = process.env.LICENCE_PUBLIC_KEY || embeddedLicencePublicKey;
+  if (signedMatch && licencePublicKey) {
     const expiryYear = Number(signedMatch[2]);
     const payload = `tableflow:${restaurantId}:${plan}:${expiryYear}`;
     try {
       const signature = Buffer.from(signedMatch[3], 'base64url');
-      const valid = crypto.verify(null, Buffer.from(payload), process.env.LICENCE_PUBLIC_KEY, signature);
+      const valid = crypto.verify(null, Buffer.from(payload), licencePublicKey, signature);
       if (valid) {
         const expiresAt = `${expiryYear}-12-31`;
         return { valid: true, expiresAt, expiryYear };

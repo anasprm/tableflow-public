@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 
 // Run all tests against an explicit DB_PATH when supplied; otherwise isolate.
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tableflow-test-'));
@@ -151,6 +152,23 @@ test('licence key verification rejects invalid keys', () => {
   assert.equal(activeSub.billingCycle, 'annual');
   const expSub = getSubscriptionStatus({ billing_cycle: 'annual', licence_expires_at: '2020-01-01' });
   assert.equal(expSub.state, 'expired');
+});
+
+test('signed Ed25519 licence key verifies with public key and old HMAC remains valid', () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const year = 2027;
+  const payload = `tableflow:1:pro:${year}`;
+  const signature = crypto.sign(null, Buffer.from(payload), privatePem).toString('base64url');
+  const signedKey = `TF-PRO-${year}-${signature}`;
+  process.env.LICENCE_PUBLIC_KEY = publicPem;
+  assert.equal(verifyAnnualLicenceKey(1, 'pro', signedKey).valid, true);
+  const forged = `${signedKey.slice(0, 40)}A${signedKey.slice(41)}`;
+  assert.equal(verifyAnnualLicenceKey(1, 'pro', forged).valid, false);
+  const oldKey = generateAnnualLicenceKey(1, 'pro', year);
+  assert.equal(verifyAnnualLicenceKey(1, 'pro', oldKey).valid, true);
+  delete process.env.LICENCE_PUBLIC_KEY;
 });
 
 test('subscription days-left uses calendar dates and first/last day inclusively', () => {
