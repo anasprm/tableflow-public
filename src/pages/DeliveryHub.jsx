@@ -7,6 +7,7 @@ import { formatMoney, formatElapsed } from '../lib/format.js';
 import { StatusPill } from '../components/Badges.jsx';
 import { buildDeliveryUrl } from '../lib/qr.js';
 import QRModal from '../components/QRModal.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
 const STAGES = [
   { key: 'pending', label: 'New', next: 'preparing', nextLabel: 'Start Prep' },
@@ -25,6 +26,7 @@ export default function DeliveryHub() {
   const [searchQ, setSearchQ] = useState('');
   const [qrBill, setQrBill] = useState(null);
   const [unpaidError, setUnpaidError] = useState('');
+  const [unpaidConfirm, setUnpaidConfirm] = useState(null);
   const [loadError, setLoadError] = useState('');
 
   const load = useCallback(async () => {
@@ -62,8 +64,8 @@ export default function DeliveryHub() {
       load();
     } catch (err) {
       if (err.data?.requiresConfirmation || err.status === 409) {
-        const proceed = window.confirm(`${err.message}\n\nClick OK to mark delivered while unpaid (it will stay visible in Active until paid).`);
-        if (proceed) return moveStage(order, finalStatus, true);
+        setUnpaidConfirm({ order, nextStatus: finalStatus, message: err.message });
+        return;
       } else {
         setUnpaidError(err.message);
       }
@@ -122,6 +124,25 @@ export default function DeliveryHub() {
 
       {unpaidError && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-800">{unpaidError}</div>
+      )}
+
+      {unpaidConfirm && (
+        <PremiumModal
+          open
+          onClose={() => setUnpaidConfirm(null)}
+          title="Mark delivered with unpaid bill?"
+          description={unpaidConfirm.message}
+          tone="danger"
+          size="sm"
+          footer={
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setUnpaidConfirm(null)} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+              <button type="button" onClick={async () => { await moveStage(unpaidConfirm.order, unpaidConfirm.nextStatus, true); setUnpaidConfirm(null); }} className="flex-1 rounded-lg bg-amber-700 py-2 text-xs font-semibold text-white">Mark Delivered Unpaid</button>
+            </div>
+          }
+        >
+          <p className="text-xs leading-relaxed text-zinc-600">The order will remain visible in Active until payment is collected or the staff resolves the payment claim.</p>
+        </PremiumModal>
       )}
 
       <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-5">

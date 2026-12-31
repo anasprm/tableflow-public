@@ -4,6 +4,7 @@ import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney, formatDateTime } from '../lib/format.js';
 import { PremiumDrawer } from '../components/PremiumOverlay.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 import CustomSelect from '../components/CustomSelect.jsx';
 
 export default function CustomersPromos() {
@@ -12,6 +13,7 @@ export default function CustomersPromos() {
   const [customers, setCustomers] = useState([]);
   const [promos, setPromos] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [anonymiseConfirm, setAnonymiseConfirm] = useState(null);
   const [customerBills, setCustomerBills] = useState([]);
   const [q, setQ] = useState('');
   const [form, setForm] = useState({ code: '', type: 'percent', value: 10, min_order: 300, max_discount: 200, channel: 'all', starts_at: '', ends_at: '', usage_limit: '' });
@@ -55,8 +57,14 @@ export default function CustomersPromos() {
   };
 
   const anonymizeCustomer = async (c) => {
-    if (!window.confirm(`Anonymise "${c.name}"? Personal name, phone, and address will be permanently masked while past invoice numbers remain intact.`)) return;
+    setAnonymiseConfirm(c);
+  };
+
+  const confirmAnonymiseCustomer = async () => {
+    const c = anonymiseConfirm;
+    if (!c) return;
     await apiFetch(`/api/admin/customers/${c.id}/anonymize`, { method: 'POST' });
+    setAnonymiseConfirm(null);
     setSelectedCustomer(null);
     load();
   };
@@ -117,15 +125,15 @@ export default function CustomersPromos() {
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[#18202f]">{c.name}</p>
-                      <p className="font-mono-num mt-0.5 truncate text-xs text-[#667085]">{c.phone}</p>
+                      <p className="font-mono-num mt-0.5 break-all text-xs leading-relaxed text-[#667085]">{c.phone}</p>
                     </div>
                   </div>
                   <span className="text-[#98a2b3] transition group-hover:text-[#635bdb]">→</span>
                 </div>
-                <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#eceef4] pt-3 text-xs">
+                <div className="mt-4 grid grid-cols-1 gap-2 border-t border-[#eceef4] pt-3 text-xs sm:grid-cols-3">
                   <div><p className="text-[#98a2b3]">Orders</p><p className="font-mono-num mt-1 font-bold text-[#18202f]">{c.order_count}</p></div>
                   <div><p className="text-[#98a2b3]">Spend</p><p className="font-mono-num mt-1 font-bold text-emerald-700">{formatMoney(c.total_spent, sym)}</p></div>
-                  <div><p className="text-[#98a2b3]">Last</p><p className="mt-1 truncate text-[#667085]">{formatDateTime(c.last_order_at)}</p></div>
+                  <div><p className="text-[#98a2b3]">Last</p><p className="mt-1 text-[#667085]">{formatDateTime(c.last_order_at)}</p></div>
                 </div>
               </button>
             ))}
@@ -259,6 +267,16 @@ export default function CustomersPromos() {
               </div>
             </div>
         </PremiumDrawer>
+      )}
+      {anonymiseConfirm && (
+        <PremiumModal open onClose={() => setAnonymiseConfirm(null)} title={`Anonymise ${anonymiseConfirm.name}?`} description="Personal name, phone, and address will be permanently masked." tone="danger" size="sm" footer={
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setAnonymiseConfirm(null)} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+            <button type="button" onClick={confirmAnonymiseCustomer} className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white">Anonymise Guest</button>
+          </div>
+        }>
+          <p className="text-xs leading-relaxed text-zinc-600">Past invoice numbers and paid totals remain intact for audit/history purposes.</p>
+        </PremiumModal>
       )}
     </div>
   );

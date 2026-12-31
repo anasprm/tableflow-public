@@ -8,6 +8,7 @@ import { buildMenuUrl } from '../lib/qr.js';
 import { planHasFeature } from '../lib/plans.js';
 import CustomSelect from '../components/CustomSelect.jsx';
 import { PremiumDrawer } from '../components/PremiumOverlay.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
 export default function MenuManager() {
   const { restaurant } = useAuth();
@@ -29,6 +30,7 @@ export default function MenuManager() {
   const [formError, setFormError] = useState('');
   const [syncingMenu, setSyncingMenu] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
+  const [deleteDishConfirm, setDeleteDishConfirm] = useState(null);
   const [menuSyncedAt, setMenuSyncedAt] = useState(restaurant?.public_menu_synced_at || '');
 
   const saveInlinePrice = async (item) => {
@@ -110,8 +112,8 @@ export default function MenuManager() {
   };
 
   const deleteItem = async (id) => {
-    if (!window.confirm('Delete this dish from your menu? Past bills stay unchanged.')) return;
     await apiFetch(`/api/admin/menu/items/${id}`, { method: 'DELETE' });
+    setDeleteDishConfirm(null);
     load();
   };
 
@@ -348,7 +350,7 @@ export default function MenuManager() {
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex gap-1">
                         <button onClick={() => openEdit(it)} className="rounded-md border border-[#e5e3dc] bg-white p-1.5 text-zinc-600 hover:bg-zinc-50"><Edit3 className="h-3.5 w-3.5" /></button>
-                        <button onClick={() => deleteItem(it.id)} className="rounded-md border border-transparent p-1.5 text-zinc-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                        <button onClick={() => setDeleteDishConfirm(it)} className="rounded-md border border-transparent p-1.5 text-zinc-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
                       </div>
                     </td>
                   </tr>
@@ -509,6 +511,16 @@ export default function MenuManager() {
                       </div>
                     ))}
                   </div>
+                )}
+                {deleteDishConfirm && (
+                  <PremiumModal open onClose={() => setDeleteDishConfirm(null)} title={`Delete ${deleteDishConfirm.name}?`} description="Past bills stay unchanged. This dish will be removed from the active menu." tone="danger" size="sm" footer={
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setDeleteDishConfirm(null)} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+                      <button type="button" onClick={() => deleteItem(deleteDishConfirm.id)} className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white">Delete Dish</button>
+                    </div>
+                  }>
+                    <p className="text-xs leading-relaxed text-zinc-600">Existing kitchen tickets and bills will keep the dish name, price, and quantity already recorded.</p>
+                  </PremiumModal>
                 )}
               </div>
             </div>

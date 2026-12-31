@@ -3,6 +3,7 @@ import Hls from 'hls.js';
 import { Video, Maximize2, X, Settings, Plus, Trash2, Calendar, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
 function LiveVideo({ camera, fullscreen = false }) {
   const videoRef = useRef(null);
@@ -59,6 +60,7 @@ export default function CCTV() {
   const [start, setStart] = useState(() => new Date(Date.now() - 60 * 60 * 1000).toISOString().slice(0, 16));
   const [end, setEnd] = useState(() => new Date().toISOString().slice(0, 16));
   const [configOpen, setConfigOpen] = useState(false);
+  const [cameraDeleteConfirm, setCameraDeleteConfirm] = useState(null);
   const [form, setForm] = useState({ name: '', location: '', source_url: '', live_url: '', playback_url: '', active: true, sort_order: 0 });
   const [error, setError] = useState('');
 
@@ -93,8 +95,9 @@ export default function CCTV() {
     }
   };
   const removeCamera = async () => {
-    if (!form.id || !window.confirm(`Delete camera "${form.name}"?`)) return;
-    await apiFetch(`/api/admin/cctv/cameras/${form.id}`, { method: 'DELETE' });
+    if (!cameraDeleteConfirm) return;
+    await apiFetch(`/api/admin/cctv/cameras/${cameraDeleteConfirm.id}`, { method: 'DELETE' });
+    setCameraDeleteConfirm(null);
     setConfigOpen(false);
     setSelected(null);
     load();
@@ -175,6 +178,25 @@ export default function CCTV() {
         </div>
       )}
 
+      {cameraDeleteConfirm && (
+        <PremiumModal
+          open
+          onClose={() => setCameraDeleteConfirm(null)}
+          title={`Delete ${cameraDeleteConfirm.name}?`}
+          description="This removes the camera configuration and live/playback links."
+          tone="danger"
+          size="sm"
+          footer={
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setCameraDeleteConfirm(null)} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+              <button type="button" onClick={removeCamera} className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white">Delete Camera</button>
+            </div>
+          }
+        >
+          <p className="text-xs leading-relaxed text-zinc-600">Existing timeline/NVR records outside TableFlow are not deleted.</p>
+        </PremiumModal>
+      )}
+
       {configOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={() => setConfigOpen(false)}>
           <div onClick={(e) => e.stopPropagation()} className="safe-bottom max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-xl">
@@ -187,7 +209,7 @@ export default function CCTV() {
               <input value={form.playback_url} onChange={(e) => setForm({ ...form, playback_url: e.target.value })} placeholder="NVR playback URL with {start}, {end}, {camera}" className="tf-input px-3 py-2 font-mono" />
               <p className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-violet-900"><strong>Unknown camera/NVR:</strong> use the camera brand app/web portal to obtain its RTSP/HLS and playback URL. RTSP sources require a local go2rtc/FFmpeg bridge to become browser HLS.</p>
               <div className="flex items-center justify-between"><label className="flex items-center gap-2"><input type="checkbox" checked={!!form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> Active camera</label><input type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: e.target.value })} className="tf-input w-20 px-2 py-1.5" /></div>
-              <div className="flex gap-2">{form.id && <button type="button" onClick={removeCamera} className="tf-btn-secondary px-3 py-2 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Delete</button>}<button type="submit" className="tf-btn-primary flex-1 py-2">Save Camera</button></div>
+              <div className="flex gap-2">{form.id && <button type="button" onClick={() => setCameraDeleteConfirm(form)} className="tf-btn-secondary px-3 py-2 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Delete</button>}<button type="submit" className="tf-btn-primary flex-1 py-2">Save Camera</button></div>
             </form>
             {form.id && <div className="mt-4 border-t pt-3"><p className="mb-2 text-xs font-semibold text-zinc-600">Configured cameras</p>{cameras.map((c) => <button key={c.id} onClick={() => setForm({ ...c, active: !!c.active })} className="mr-2 mb-2 rounded-lg border px-2 py-1 text-xs hover:bg-zinc-50">{c.name}</button>)}</div>}
           </div>

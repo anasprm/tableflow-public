@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { PLANS, planHasFeature } from '../lib/plans.js';
 import { setPublicQrBaseUrl } from '../lib/qr.js';
 import CustomSelect from '../components/CustomSelect.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
 export default function SettingsSaaS() {
   const { restaurant, updateRestaurant } = useAuth();
@@ -18,6 +19,7 @@ export default function SettingsSaaS() {
   const [cloudBackupMsg, setCloudBackupMsg] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'waiter', pin: '' });
+  const [staffConfirm, setStaffConfirm] = useState(null);
   const [unpaidScBills, setUnpaidScBills] = useState([]);
   const [planForm, setPlanForm] = useState({ plan: 'starter', licenceKey: '', error: '', busy: false });
   const [subscription, setSubscription] = useState(null);
@@ -233,10 +235,15 @@ export default function SettingsSaaS() {
   };
 
   const removeStaff = async (member) => {
-    const ok = window.confirm(`Remove staff member "${member.name}" (${member.role})? This cannot be undone.`);
-    if (!ok) return;
+    setStaffConfirm(member);
+  };
+
+  const confirmRemoveStaff = async () => {
+    const member = staffConfirm;
+    if (!member) return;
     try {
       await apiFetch(`/api/admin/staff/${member.id}`, { method: 'DELETE' });
+      setStaffConfirm(null);
       load();
     } catch (err) {
       setSettingsError(err.message);
@@ -562,7 +569,7 @@ export default function SettingsSaaS() {
         <div className="grid min-w-0 gap-3 text-xs sm:grid-cols-2">
           <div className="min-w-0 rounded-lg border border-[#e5e3dc] bg-[#f5f4f0] p-3">
             <p className="text-xs font-medium text-[#636b73]">Local SQLite Database</p>
-            <p className="font-mono-num mt-1 truncate font-medium text-[#141618]">{storage?.dbPath}</p>
+            <p className="font-mono-num mt-1 break-all font-medium text-[#141618]">{storage?.dbPath}</p>
             <p className="font-mono-num mt-1 text-xs text-[#636b73]">
               Size: {((storage?.sizeBytes || 0) / 1024).toFixed(0)} KB · Backups stored: {storage?.backups?.length || 0}
             </p>
@@ -863,6 +870,25 @@ export default function SettingsSaaS() {
           </div>
         )}
       </div>
+
+      {staffConfirm && (
+        <PremiumModal
+          open
+          onClose={() => setStaffConfirm(null)}
+          title={`Remove ${staffConfirm.name}?`}
+          description={`Remove staff member "${staffConfirm.name}" (${staffConfirm.role})? This cannot be undone.`}
+          tone="danger"
+          size="sm"
+          footer={
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setStaffConfirm(null)} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+              <button type="button" onClick={confirmRemoveStaff} className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white hover:bg-red-800">Remove Staff</button>
+            </div>
+          }
+        >
+          <p className="text-xs leading-relaxed text-zinc-600">The account will lose access immediately. Existing audit entries remain unchanged.</p>
+        </PremiumModal>
+      )}
     </div>
   );
 }

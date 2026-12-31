@@ -32,6 +32,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney, formatMoneyCompact, formatMonthLabel, currentMonthKey, downloadCsv } from '../lib/format.js';
 import { LoadingRows } from '../components/ui.jsx';
 import CustomSelect from '../components/CustomSelect.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
 const PIE_COLORS = ['#d9480f', '#171a1c', '#71717a', '#166534', '#b45309'];
 
@@ -51,6 +52,7 @@ export default function RevenueAnalytics() {
   const [dayForm, setDayForm] = useState({ openingCash: '0', cashPaidOut: '0', countedCash: '', notes: '' });
   const [dayMsg, setDayMsg] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [expenseDeleteConfirm, setExpenseDeleteConfirm] = useState(null);
   const [expForm, setExpForm] = useState({
     expense_date: `${currentMonthKey()}-01`,
     category: 'ingredients',
@@ -111,6 +113,7 @@ export default function RevenueAnalytics() {
 
   const deleteExpense = async (id) => {
     await apiFetch(`/api/admin/expenses/${id}`, { method: 'DELETE' });
+    setExpenseDeleteConfirm(null);
     load();
   };
 
@@ -348,7 +351,7 @@ export default function RevenueAnalytics() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono-num font-semibold text-zinc-900">{formatMoney(ex.amount, sym)}</span>
-                    <button onClick={() => deleteExpense(ex.id)} className="no-print text-zinc-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                    <button onClick={() => setExpenseDeleteConfirm(ex)} className="no-print text-zinc-400 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
                 </div>
               ))
@@ -370,6 +373,24 @@ export default function RevenueAnalytics() {
                 <span className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
                   {dayPreview.openBillCount} open bill(s) still unpaid
                 </span>
+              )}
+              {expenseDeleteConfirm && (
+                <PremiumModal
+                  open
+                  onClose={() => setExpenseDeleteConfirm(null)}
+                  title={`Delete ${expenseDeleteConfirm.description}?`}
+                  description={`${formatMoney(expenseDeleteConfirm.amount, sym)} · ${expenseDeleteConfirm.category.replace('_', ' ')}`}
+                  tone="danger"
+                  size="sm"
+                  footer={
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => setExpenseDeleteConfirm(null)} className="tf-btn-secondary flex-1 py-2 text-xs">Cancel</button>
+                      <button type="button" onClick={() => deleteExpense(expenseDeleteConfirm.id)} className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white">Delete Expense</button>
+                    </div>
+                  }
+                >
+                  <p className="text-xs leading-relaxed text-zinc-600">This removes the expense from the selected month totals and P&amp;L.</p>
+                </PremiumModal>
               )}
               <Link to="/app/day-close" className="tf-btn-secondary px-3 py-1.5 text-xs">
                 Open Full Day Close Page
