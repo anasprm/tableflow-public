@@ -19,6 +19,7 @@ import {
 import { apiFetch } from '../lib/api.js';
 import { formatMoney } from '../lib/format.js';
 import { DietaryDot } from '../components/Badges.jsx';
+import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
 export default function PublicDelivery() {
   const { slug } = useParams();
@@ -244,8 +245,21 @@ export default function PublicDelivery() {
 
   if (placedOrder) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-4">
-        <div className="tf-card-elevated w-full max-w-md p-8 text-center">
+      <main className="grid min-h-screen bg-[#f5f7fb] lg:grid-cols-[1fr_1fr]">
+        <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
+            <span className="text-lg font-bold tracking-tight">{restaurant?.name || 'TableFlow'}</span>
+          </div>
+          <div className="max-w-lg">
+            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Order confirmed</p>
+            <h1 className="text-4xl font-bold leading-[1.08] tracking-tight">The kitchen has your order.</h1>
+            <p className="mt-5 text-base leading-relaxed text-slate-300">Track preparation, delivery progress, and payment status from this confirmation page.</p>
+          </div>
+          <p className="text-xs text-slate-400">Live status · Secure payment · {channel === 'delivery' ? 'Delivery' : 'Pickup'}</p>
+        </div>
+        <div className="flex min-h-screen items-center justify-center p-5 sm:p-8">
+        <div className="w-full max-w-md rounded-2xl border border-[#e5e8ef] bg-white p-6 text-center shadow-[0_24px_70px_-38px_rgba(24,32,47,.28)] sm:p-8">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
             <CheckCircle2 className="h-6 w-6" />
           </div>
@@ -283,6 +297,7 @@ export default function PublicDelivery() {
           </div>
         </div>
       </div>
+      </main>
     );
   }
 
@@ -538,22 +553,20 @@ export default function PublicDelivery() {
         </div>
 
         {/* Sticky Order & Checkout Column (desktop inline, mobile opens as bottom sheet) */}
-        <div
-          className={
-            cartSheetOpen
-              ? 'tf-animate-fade fixed inset-0 z-50 flex items-end justify-center bg-black/50 lg:static lg:z-auto lg:col-span-4 lg:block lg:bg-transparent'
-              : 'hidden lg:col-span-4 lg:block'
-          }
-          onClick={() => cartSheetOpen && setCartSheetOpen(false)}
-        >
+        <div className={cartSheetOpen ? 'lg:col-span-4' : 'hidden lg:col-span-4 lg:block'}>
+          {cartSheetOpen ? (
+            <PremiumModal
+              open
+              onClose={() => setCartSheetOpen(false)}
+              title={channel === 'delivery' ? 'Delivery Order' : 'Pickup Order'}
+              description={`${itemCount} ${itemCount === 1 ? 'item' : 'items'} · ${formatMoney(grandTotal, sym)} estimated total`}
+              size="lg"
+            >
           <form
             onSubmit={(e) => {
               handleCheckout(e);
             }}
-            onClick={(e) => e.stopPropagation()}
-            className={`tf-card-elevated overflow-hidden lg:sticky lg:top-20 ${
-              cartSheetOpen ? 'tf-animate-sheet max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-b-none rounded-t-2xl safe-bottom lg:max-h-none lg:rounded-xl lg:pb-0' : ''
-            }`}
+            className="lg:sticky lg:top-20"
           >
             <div className="border-b border-[#e5e3dc] bg-[#f5f4f0] px-5 py-3.5">
               <div className="flex items-center justify-between gap-2">
@@ -768,6 +781,34 @@ export default function PublicDelivery() {
               )}
             </div>
           </form>
+            </PremiumModal>
+          ) : (
+          <form
+            onSubmit={(e) => {
+              handleCheckout(e);
+            }}
+            className="tf-card-elevated sticky top-20 overflow-hidden"
+          >
+            <div className="border-b border-[#e5e3dc] bg-[#f5f4f0] px-5 py-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-zinc-900">
+                  {channel === 'delivery' ? 'Delivery Order' : 'Pickup Order'}
+                </h2>
+                <span className="font-mono-num rounded-md border border-[#e5e3dc] bg-white px-2 py-0.5 text-xs font-semibold text-zinc-700">
+                  {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+            </div>
+            <div className="p-5">
+              <button type="submit" disabled={submitting || cart.length === 0} className="tf-btn-primary mt-4 w-full py-2.5 text-sm disabled:opacity-45">
+                {submitting ? 'Placing order…' : `Place ${channel === 'delivery' ? 'Delivery' : 'Pickup'} Order · ${formatMoney(grandTotal, sym)}`}
+              </button>
+              {cart.length === 0 && (
+                <p className="mt-2 text-center text-xs font-medium text-zinc-600">Add at least one dish to place this order.</p>
+              )}
+            </div>
+          </form>
+          )}
         </div>
       </div>
 
