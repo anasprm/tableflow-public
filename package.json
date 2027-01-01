@@ -1,6 +1,6 @@
 {
   "name": "tableflow-saas",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "TableFlow SaaS — QR Digital Menu, Table Ordering, Kitchen Display, Hybrid Online Delivery, QR Payment Billing & Monthly Revenue Management",
   "main": "electron/main.cjs",
   "type": "module",
