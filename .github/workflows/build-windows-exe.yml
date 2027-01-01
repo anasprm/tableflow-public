@@ -38,7 +38,7 @@ jobs:
         run: |
           $version = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { '${{ inputs.version }}' } else { $env:GITHUB_REF_NAME.TrimStart('v') }
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Release version must use major.minor.patch format.' }
-          npm version $version --no-git-tag-version
+          npm version $version --no-git-tag-version --allow-same-version
           if ($LASTEXITCODE -ne 0) { throw 'Unable to set the release version.' }
 
       - name: Build production frontend
