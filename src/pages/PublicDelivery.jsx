@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
 import { formatMoney } from '../lib/format.js';
+import { planHasFeature } from '../lib/plans.js';
 import { DietaryDot } from '../components/Badges.jsx';
 import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
@@ -227,7 +228,7 @@ export default function PublicDelivery() {
     );
   }
 
-  if (data?.restaurant && data.restaurant.plan !== 'pro') {
+  if (data?.restaurant && !planHasFeature(data.restaurant.plan, 'delivery')) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-4">
         <div className="tf-card-elevated w-full max-w-md p-8 text-center">

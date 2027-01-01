@@ -23,6 +23,7 @@ import { apiFetch } from '../lib/api.js';
 import { formatMoney } from '../lib/format.js';
 import { DietaryDot, StatusPill } from '../components/Badges.jsx';
 import { PremiumModal } from '../components/PremiumOverlay.jsx';
+import { planHasFeature } from '../lib/plans.js';
 
 export default function PublicMenu() {
   const { slug } = useParams();
@@ -246,8 +247,8 @@ export default function PublicMenu() {
   }
 
   const { restaurant, table, activeBill, categories } = data;
-  const canTableOrder = Boolean(table) && (restaurant.plan === 'growth' || restaurant.plan === 'pro');
-  const canDelivery = restaurant.plan === 'pro';
+  const canTableOrder = Boolean(table) && planHasFeature(restaurant.plan, 'table_qr');
+  const canDelivery = planHasFeature(restaurant.plan, 'delivery');
   const sym = restaurant.currency_symbol || '₹';
   const initials = restaurant.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const modalUnitTotal = selectedItem

@@ -201,10 +201,26 @@ export default function SettingsSaaS() {
   };
 
   const cloudRestore = async () => {
-    setCloudBackupMsg('Downloading latest cloud backup…');
+    setCloudBackupMsg('Downloading latest cloud backup for manual restore…');
     try {
-      const res = await apiFetch('/api/admin/cloud-backup/restore', { method: 'POST' });
-      setCloudBackupMsg(`${res.message} · ${res.filename}`);
+      const res = await fetch('/api/admin/cloud-backup/restore', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Cloud backup download failed.');
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get('content-disposition') || '';
+      const filename = disposition.match(/filename="([^"]+)"/)?.[1] || `hostmesh-cloud-restore-${new Date().toISOString().slice(0, 10)}.sqlite`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setCloudBackupMsg('Latest cloud backup downloaded. To restore: stop HostMesh, keep a copy of the current tableflow.sqlite, replace it with the downloaded file, then restart.');
     } catch (err) {
       setCloudBackupMsg(err.message);
     }
@@ -596,7 +612,7 @@ export default function SettingsSaaS() {
               <Globe className="h-3.5 w-3.5" /> Online Backup
             </button>
             <button type="button" onClick={cloudRestore} className="tf-btn-secondary px-3 py-1.5 text-xs">
-              <RefreshCw className="h-3.5 w-3.5" /> Restore Latest
+              <RefreshCw className="h-3.5 w-3.5" /> Download Latest Backup
             </button>
           </div>
         </div>

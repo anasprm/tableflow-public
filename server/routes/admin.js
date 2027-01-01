@@ -1,4 +1,5 @@
 import express from 'express';
+import { DatabaseSync } from 'node:sqlite';
 import {
   db,
   generateInvoiceNo,
@@ -358,7 +359,15 @@ router.post('/tables/:id/clean', (req, res) => {
   const table = db.prepare('SELECT * FROM dining_tables WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!table) return res.status(404).json({ error: 'Table not found' });
   if (table.active_bill_id) return res.status(400).json({ error: 'Close active bill before resetting table' });
-  db.prepare("UPDATE dining_tables SET status = 'available', current_guests = 0, seated_at = NULL, reserved_for = '', reserved_phone = '', reserved_at = '' WHERE id = ?").run(table.id);
+  db.exec('BEGIN TRANSACTION;');
+  try {
+    db.prepare("UPDATE dining_tables SET status = 'available', current_guests = 0, seated_at = NULL, reserved_for = '', reserved_phone = '', reserved_at = '' WHERE id = ?").run(table.id);
+    db.prepare("UPDATE table_sessions SET closed_at = datetime('now') WHERE table_id = ? AND closed_at IS NULL").run(table.id);
+    db.exec('COMMIT;');
+  } catch (error) {
+    db.exec('ROLLBACK;');
+    return res.status(500).json({ error: error.message || 'Unable to reset table.' });
+  }
   emitToRestaurant(rid, 'table_updated', { tableId: table.id });
   res.json({ table: db.prepare('SELECT * FROM dining_tables WHERE id = ?').get(table.id) });
 });
@@ -861,12 +870,16 @@ router.patch('/order-items/:id', (req, res) => {
       details: { billId: item.bill_id, itemName: item.name, reason: void_reason || '' },
     });
   } else {
-    // Check if all non-voided items in order are ready
-    const remaining = db
-      .prepare("SELECT COUNT(*) as c FROM order_items WHERE order_id = ? AND item_status NOT IN ('ready', 'served', 'voided')")
-      .get(item.order_id);
-    if (remaining.c === 0 && item_status === 'ready') {
-      db.prepare("UPDATE orders SET kitchen_status = 'ready', ready_at = COALESCE(ready_at, datetime('now')), updated_at = datetime('now') WHERE id = ? AND kitchen_status != 'served'").run(item.order_id);
+    const activeStatuses = db
+      .prepare("SELECT item_status FROM order_items WHERE order_id = ? AND item_status NOT IN ('voided', 'cancelled')")
+      .all(item.order_id)
+      .map((row) => row.item_status);
+    const order = db.prepare('SELECT kitchen_status FROM orders WHERE id = ?').get(item.order_id);
+    const allDone = activeStatuses.length > 0 && activeStatuses.every((status) => ['ready', 'served'].includes(status));
+    if (allDone && order?.kitchen_status !== 'served' && order?.kitchen_status !== 'cancelled') {
+      db.prepare("UPDATE orders SET kitchen_status = 'ready', ready_at = COALESCE(ready_at, datetime('now')), updated_at = datetime('now') WHERE id = ?").run(item.order_id);
+    } else if (order?.kitchen_status === 'ready' && activeStatuses.some((status) => ['pending', 'preparing'].includes(status))) {
+      db.prepare("UPDATE orders SET kitchen_status = 'preparing', ready_at = NULL, updated_at = datetime('now') WHERE id = ?").run(item.order_id);
     }
   }
 
@@ -2115,19 +2128,24 @@ router.post('/backup/verify', requireRole('owner'), (req, res) => {
   if (!fs.existsSync(fullPath)) {
     return res.status(404).json({ error: 'Backup file not found.' });
   }
-  const header = Buffer.alloc(16);
-  const fd = fs.openSync(fullPath, 'r');
-  fs.readSync(fd, header, 0, 16, 0);
-  fs.closeSync(fd);
-  if (!header.toString('ascii').startsWith('SQLite format 3')) {
-    return res.status(400).json({ error: 'File is not a valid SQLite database.' });
+  let candidate;
+  try {
+    candidate = new DatabaseSync(fullPath, { readOnly: true });
+    const integrity = candidate.prepare('PRAGMA integrity_check').all();
+    if (integrity.length !== 1 || String(integrity[0].integrity_check).toLowerCase() !== 'ok') {
+      return res.status(400).json({ error: 'SQLite integrity check failed for this backup.' });
+    }
+  } catch (error) {
+    return res.status(400).json({ error: error.message || 'File is not a valid SQLite database.' });
+  } finally {
+    try { candidate?.close(); } catch {}
   }
   res.json({
     ok: true,
     filename,
     path: fullPath,
     sizeBytes: fs.statSync(fullPath).size,
-    message: 'Backup integrity header verified. To restore cleanly, stop HostMesh, keep a copy of the current DB, and replace tableflow.sqlite with this file.',
+    message: 'SQLite integrity check passed. To restore, stop HostMesh, keep a copy of the current DB, replace tableflow.sqlite with this file, then restart.',
   });
 });
 
@@ -2200,16 +2218,24 @@ router.post('/cloud-backup/restore', requireRole('owner'), async (req, res) => {
     }
     const decrypted = decryptBackup(Buffer.concat(chunks), secret);
     fs.writeFileSync(fullPath, decrypted);
-    const header = Buffer.alloc(16);
-    const fd = fs.openSync(fullPath, 'r');
-    fs.readSync(fd, header, 0, 16, 0);
-    fs.closeSync(fd);
-    if (!header.toString('ascii').startsWith('SQLite format 3')) {
+    let candidate;
+    try {
+      candidate = new DatabaseSync(fullPath, { readOnly: true });
+      const integrity = candidate.prepare('PRAGMA integrity_check').all();
+      if (integrity.length !== 1 || String(integrity[0].integrity_check).toLowerCase() !== 'ok') {
+        fs.unlinkSync(fullPath);
+        return res.status(502).json({ error: 'Downloaded cloud backup failed SQLite integrity check.' });
+      }
+    } catch (error) {
       fs.unlinkSync(fullPath);
-      return res.status(502).json({ error: 'Downloaded cloud backup is not a valid SQLite database.' });
+      return res.status(502).json({ error: error.message || 'Downloaded cloud backup is not a valid SQLite database.' });
+    } finally {
+      try { candidate?.close(); } catch {}
     }
-    logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cloud_backup_restored', entity: 'backup', entityId: filename, details: { sizeBytes: fs.statSync(fullPath).size, chunks: chunkCount } });
-    res.json({ ok: true, filename, path: fullPath, sizeBytes: fs.statSync(fullPath).size, message: 'Cloud backup downloaded. Stop HostMesh and replace tableflow.sqlite only after keeping a copy of the current database.' });
+    logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cloud_backup_downloaded', entity: 'backup', entityId: filename, details: { sizeBytes: fs.statSync(fullPath).size, chunks: chunkCount } });
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    fs.createReadStream(fullPath).pipe(res);
 });
 
 router.post('/sync/flush', requireRole('owner', 'manager'), async (req, res) => {
@@ -2252,7 +2278,7 @@ router.post('/menu/import', requireRole('owner', 'manager'), (req, res) => {
     INSERT INTO menu_items (
       restaurant_id, category_id, short_code, name, name_ml, description, price, cost_price,
       dietary, station, prep_minutes, stock_count, allergens, is_available
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   db.exec('BEGIN TRANSACTION;');
   try {
@@ -2282,7 +2308,8 @@ router.post('/menu/import', requireRole('owner', 'manager'), (req, res) => {
         String(row.station || 'main').trim(),
         Number(row.prep_minutes || 12),
         row.stock_count === '' || row.stock_count === null || row.stock_count === undefined ? null : Number(row.stock_count),
-        String(row.allergens || '').trim()
+        String(row.allergens || '').trim(),
+        String(row.available ?? row.is_available ?? '1').trim() === '0' ? 0 : 1
       );
       created += 1;
     });

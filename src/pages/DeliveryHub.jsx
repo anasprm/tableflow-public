@@ -63,7 +63,7 @@ export default function DeliveryHub() {
       });
       load();
     } catch (err) {
-      if (err.data?.requiresConfirmation || err.status === 409) {
+      if (err.data?.requiresConfirmation === true) {
         setUnpaidConfirm({ order, nextStatus: finalStatus, message: err.message });
         return;
       } else {

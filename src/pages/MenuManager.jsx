@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Edit3, X, ExternalLink, Download, Check, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Plus, Trash2, Edit3, X, ExternalLink, Download, Upload, Check, RefreshCw } from 'lucide-react';
 import { apiFetch, getToken } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatMoney } from '../lib/format.js';
@@ -32,6 +32,7 @@ export default function MenuManager() {
   const [syncMessage, setSyncMessage] = useState('');
   const [deleteDishConfirm, setDeleteDishConfirm] = useState(null);
   const [menuSyncedAt, setMenuSyncedAt] = useState(restaurant?.public_menu_synced_at || '');
+  const csvInputRef = useRef(null);
 
   const saveInlinePrice = async (item) => {
     const num = Number(inlinePrice.value);
@@ -167,6 +168,70 @@ export default function MenuManager() {
     URL.revokeObjectURL(url);
   };
 
+  const parseCsv = (csvText) => {
+    const rows = [];
+    let row = [];
+    let field = '';
+    let quoted = false;
+    for (let i = 0; i < csvText.length; i += 1) {
+      const char = csvText[i];
+      const next = csvText[i + 1];
+      if (char === '"' && quoted && next === '"') {
+        field += '"';
+        i += 1;
+      } else if (char === '"') {
+        quoted = !quoted;
+      } else if (char === ',' && !quoted) {
+        row.push(field);
+        field = '';
+      } else if ((char === '\n' || char === '\r') && !quoted) {
+        if (char === '\r' && next === '\n') i += 1;
+        row.push(field);
+        if (row.some((value) => value !== '')) rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += char;
+      }
+    }
+    row.push(field);
+    if (row.some((value) => value !== '')) rows.push(row);
+    if (rows.length < 2) throw new Error('CSV must include a header row and at least one menu row.');
+    const headers = rows[0].map((h) => h.trim());
+    return rows.slice(1).map((values) => Object.fromEntries(headers.map((h, index) => [h, values[index] ?? ''])));
+  };
+
+  const importCsv = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setFormError('');
+    try {
+      const parsed = parseCsv(await file.text());
+      const items = parsed.map((row) => ({
+        short_code: row.Code,
+        name: row.Name,
+        name_ml: row.MalayalamName,
+        category: row.Category,
+        price: row.Price,
+        cost_price: row.Cost,
+        dietary: row.Dietary,
+        station: row.Station,
+        prep_minutes: row.PrepMinutes,
+        stock_count: row.Stock,
+        allergens: row.Allergens,
+        available: row.Available,
+        description: row.Description,
+      }));
+      const res = await apiFetch('/api/admin/menu/import', { method: 'POST', body: { items } });
+      setFormError('');
+      setSyncMessage(`Imported ${res.created || 0} menu rows.${res.errors?.length ? ` ${res.errors.length} rows skipped.` : ''}`);
+      load();
+    } catch (err) {
+      setFormError(err.message || 'Unable to import CSV.');
+    }
+  };
+
   const syncPublicMenu = async () => {
     setSyncingMenu(true);
     setSyncMessage('');
@@ -210,6 +275,10 @@ export default function MenuManager() {
           <button onClick={exportCsv} className="tf-btn-secondary px-3 py-2 text-xs">
             <Download className="h-3.5 w-3.5" /> CSV
           </button>
+          <button type="button" onClick={() => csvInputRef.current?.click()} className="tf-btn-secondary px-3 py-2 text-xs">
+            <Upload className="h-3.5 w-3.5" /> Import CSV
+          </button>
+          <input ref={csvInputRef} type="file" accept=".csv,text/csv" onChange={importCsv} className="hidden" />
           <a href={buildMenuUrl(restaurant?.slug || '')} target="_blank" rel="noreferrer" className="tf-btn-secondary px-3 py-2 text-xs">
             Preview Menu <ExternalLink className="h-3.5 w-3.5" />
           </a>
