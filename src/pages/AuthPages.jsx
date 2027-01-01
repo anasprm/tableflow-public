@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { PLANS } from '../lib/plans.js';
+import { resolveSignupSelection } from '../lib/plans.js';
 
 export function LoginPage() {
   const { login, loginDemo } = useAuth();
@@ -111,7 +111,8 @@ export function SignupPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const requestedPaidPlan = ['growth', 'pro'].includes(searchParams.get('plan')) ? searchParams.get('plan') : '';
+  const signupSelection = resolveSignupSelection(searchParams.get('plan'));
+  const { selectedPlan, requiresLicence } = signupSelection;
   const [form, setForm] = useState({
     restaurantName: '',
     ownerName: '',
@@ -121,7 +122,7 @@ export function SignupPage() {
     currencySymbol: '₹',
     upiId: '',
     phone: '',
-    plan: 'starter',
+    plan: signupSelection.workspacePlan,
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -187,10 +188,10 @@ export function SignupPage() {
           <span className="text-base font-bold tracking-tight">TableFlow</span>
         </Link>
         <h1 className="text-xl font-bold tracking-tight text-zinc-950">Create restaurant account</h1>
-        <p className="mt-1 text-sm text-zinc-500">Starts with 6 tables, QR menus, kitchen display, and billing.</p>
-        {requestedPaidPlan && (
+        <p className="mt-1 text-sm text-zinc-500">Create a Starter workspace with six tables, local POS, and recovery codes.</p>
+        {requiresLicence && (
           <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900">
-            {requestedPaidPlan.toUpperCase()} requires a valid annual licence after Starter signup. You can create your Starter workspace now and activate the paid package in Settings.
+            {selectedPlan.name} ({selectedPlan.priceLabel}/year) is selected. Your workspace starts on Menu &amp; Billing; activate the {selectedPlan.name} licence in Settings to unlock it.
           </div>
         )}
 
@@ -231,23 +232,12 @@ export function SignupPage() {
             <input value={form.upiId} onChange={(e) => setForm({ ...form, upiId: e.target.value })} placeholder="name@okaxis" className="tf-input px-3 py-2 text-sm" />
           </div>
           <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-medium text-zinc-700">Package</label>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {PLANS.filter((p) => p.id === 'starter').map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setForm({ ...form, plan: p.id })}
-                  className={`rounded-lg border p-2.5 text-left transition ${
-                    form.plan === p.id ? 'border-[#d9480f] bg-[#fff4ee]' : 'border-[#e5e3dc] bg-white hover:bg-zinc-50'
-                  }`}
-                >
-                  <p className="text-xs font-semibold text-zinc-900">{p.name}</p>
-                  <p className="font-mono-num text-xs font-medium text-zinc-600">{p.priceLabel}/year</p>
-                </button>
-              ))}
+            <label className="mb-1.5 block text-xs font-medium text-zinc-700">Selected package</label>
+            <div className="rounded-lg border border-[#d9480f] bg-[#fff4ee] p-2.5">
+              <p className="text-xs font-semibold text-zinc-900">{selectedPlan.name}</p>
+              <p className="font-mono-num text-xs font-medium text-zinc-600">{selectedPlan.priceLabel}/year</p>
             </div>
-            </div>
+          </div>
           <div className="sm:col-span-2">
             <button type="submit" disabled={loading} className="tf-btn-primary w-full py-2.5 text-sm">
               {loading ? 'Creating…' : 'Create Account'} <ArrowRight className="h-4 w-4" />

@@ -40,9 +40,21 @@ const { signToken, hashRecoveryCode } = await import('../server/auth.js');
 const { default: express } = await import('express');
 const { deliveryStatusForKitchen, kitchenStatusForDelivery, isValidStatusTransition } = await import('../server/order-status.js');
 const { preserveKitchenCardPositions } = await import('../src/lib/kitchenQueue.js');
+const { resolveSignupSelection } = await import('../src/lib/plans.js');
 
 initSchema();
 seedIfEmpty();
+
+test('signup retains the requested paid package while creating a starter workspace until licence activation', () => {
+  const selection = resolveSignupSelection('pro');
+  assert.equal(selection.selectedPlan.id, 'pro');
+  assert.equal(selection.workspacePlan, 'starter');
+  assert.equal(selection.requiresLicence, true);
+
+  const defaultSelection = resolveSignupSelection(null);
+  assert.equal(defaultSelection.selectedPlan.id, 'starter');
+  assert.equal(defaultSelection.requiresLicence, false);
+});
 
 test('seeded demo restaurant uses harbour-road-kitchen slug and 0% default service charge', () => {
   const r = db.prepare('SELECT * FROM restaurants LIMIT 1').get();

@@ -75,6 +75,15 @@ export const PLANS = [
   },
 ];
 
+export function resolveSignupSelection(planId) {
+  const selectedPlan = PLANS.find((plan) => plan.id === planId) || PLANS[0];
+  return {
+    selectedPlan,
+    workspacePlan: 'starter',
+    requiresLicence: selectedPlan.id !== 'starter',
+  };
+}
+
 export const COMPARISON_ROWS = [
   { label: 'Annual licence (2 months free vs monthly)', starter: true, growth: true, pro: true },
   { label: 'Offline SQLite storage & daily backups', starter: true, growth: true, pro: true },
