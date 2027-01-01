@@ -15,6 +15,7 @@ import { getSubscriptionStatus, rateLimit } from '../auth.js';
 import { computeBillPaise, fromPaise, toPaise } from '../money.js';
 import { validateContactDetails } from '../validation.js';
 import { isWithinOpeningHours } from '../time.js';
+import { hasPlanFeature } from '../plans.js';
 
 const router = express.Router();
 const publicOrderLimiter = rateLimit({ windowMs: 60000, max: 15, message: 'Too many orders submitted. Please wait a minute.' });
@@ -332,10 +333,10 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
       });
     }
   }
-  if (channel === 'dine_in' && restaurant.plan === 'starter') {
+  if (channel === 'dine_in' && !hasPlanFeature(restaurant.plan, 'table_qr')) {
     return res.status(403).json({ error: 'Table-based QR ordering requires the Table Orders or Full Suite package' });
   }
-  if ((channel === 'delivery' || channel === 'pickup') && restaurant.plan !== 'pro') {
+  if ((channel === 'delivery' || channel === 'pickup') && !hasPlanFeature(restaurant.plan, 'delivery')) {
     return res.status(403).json({ error: 'Online delivery and pickup require the Full Suite package' });
   }
 

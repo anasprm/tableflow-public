@@ -107,7 +107,7 @@ app.use((req, res, next) => {
 
 // Health check
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'tableflow-saas', time: new Date().toISOString() });
+  res.json({ ok: true, service: 'hostmesh-saas', time: new Date().toISOString() });
 });
 
 // Real-time Server-Sent Events stream (authenticated via query token)

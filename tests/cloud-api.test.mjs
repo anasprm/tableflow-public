@@ -49,6 +49,15 @@ function makeTenantSql(tenants = [tenantA, tenantB], orders = [], snapshots = []
       const snapshot = snapshots.find((row) => row.slug === String(values[0]));
       return snapshot ? [{ snapshot_json: snapshot.snapshot_json }] : [];
     }
+    if (text.includes('FROM tableflow_public_sessions')) {
+      return values[0] ? [{ session_token: values[0] }] : [];
+    }
+    if (text.includes('SELECT request_id, order_no, status, created_at, updated_at')) {
+      const [slug, requestId] = values;
+      return orders
+        .filter((row) => row.restaurant_slug === slug && row.request_id === requestId)
+        .map((row) => ({ request_id: row.request_id, order_no: row.order_no, status: row.status, created_at: row.created_at, updated_at: row.updated_at }));
+    }
     if (text.includes('UPDATE tableflow_public_orders')) {
       if (text.includes('request_id = ANY')) {
         const [restaurantId, requestIds] = values;
@@ -198,6 +207,78 @@ test('expired public storefront snapshots cannot accept new orders', async () =>
   assert.equal(res.statusCode, 402);
   assert.equal(res.body.code, 'SUBSCRIPTION_EXPIRED');
   assert.equal(sql.calls.some((call) => call.text.includes('INSERT INTO tableflow_public_orders')), false);
+});
+
+test('cloud order status lookup requires the opaque request ID and never returns payload JSON', async () => {
+  const order = {
+    request_id: 'opaque-tracking-token',
+    restaurant_slug: tenantA.slug,
+    order_no: 'KOT-101',
+    status: 'received',
+    payload_json: JSON.stringify({ customerName: 'Private Guest', customerPhone: '9876543210', customerAddress: 'Private Address' }),
+    created_at: '2027-01-01T00:00:00Z',
+    updated_at: '2027-01-01T00:00:00Z',
+  };
+  const snapshot = {
+    restaurant: {
+      public_tenant_id: tenantA.tenant_id,
+      plan: 'pro',
+      billing_cycle: 'annual',
+      licence_expires_at: '2999-12-31',
+    },
+    items: [],
+  };
+  const sql = makeTenantSql(undefined, [order], [{ slug: tenantA.slug, snapshot_json: snapshot }]);
+  const res = responseRecorder();
+
+  await handlePublicStorefront(request({
+    method: 'GET',
+    url: `/api/public-storefront/${tenantA.slug}/order/opaque-tracking-token`,
+  }), res, () => sql);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.order.request_id, 'opaque-tracking-token');
+  assert.equal('payload_json' in res.body.order, false);
+  assert.equal(JSON.stringify(res.body).includes('Private Guest'), false);
+
+  const orderNoResponse = responseRecorder();
+  await handlePublicStorefront(request({
+    method: 'GET',
+    url: `/api/public-storefront/${tenantA.slug}/order/KOT-101`,
+  }), orderNoResponse, () => sql);
+  assert.equal(orderNoResponse.statusCode, 404);
+});
+
+test('cloud order creation enforces package channel capabilities', async () => {
+  const snapshotFor = (plan) => ({
+    restaurant: {
+      public_tenant_id: tenantA.tenant_id,
+      plan,
+      billing_cycle: 'annual',
+      licence_expires_at: '2999-12-31',
+    },
+    items: [],
+  });
+  const postOrder = async (plan, channel) => {
+    const sql = makeTenantSql(undefined, [], [{ slug: tenantA.slug, snapshot_json: snapshotFor(plan) }]);
+    const res = responseRecorder();
+    await handlePublicStorefront(request({
+      url: `/api/public-storefront/${tenantA.slug}/orders`,
+      body: {
+        clientRequestId: `${plan}-${channel}`,
+        channel,
+        ...(channel === 'dine_in' ? { tableCode: 'T-01', tableToken: 'valid-table-session' } : {}),
+      },
+    }), res, () => sql);
+    return res;
+  };
+
+  assert.equal((await postOrder('starter', 'delivery')).statusCode, 403);
+  assert.equal((await postOrder('growth', 'delivery')).statusCode, 403);
+  assert.equal((await postOrder('pro', 'delivery')).statusCode, 201);
+  assert.equal((await postOrder('starter', 'dine_in')).statusCode, 403);
+  assert.equal((await postOrder('growth', 'dine_in')).statusCode, 201);
+  assert.equal((await postOrder('enterprise', 'dine_in')).statusCode, 201);
 });
 
 test('cloud backup requires the matching tenant secret and scopes stored data by tenant', async () => {

@@ -1,13 +1,54 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { Writable } = require('node:stream');
+const { spawn } = require('node:child_process');
+
+const logPath = path.win32.join(
+  process.env.TEMP || process.env.USERPROFILE || 'C:\\Windows\\Temp',
+  'hostmesh-electron.log',
+);
+function writeStartupLog(message) {
+  try {
+    fs.appendFileSync(logPath, `${new Date().toISOString()} ${message}\n`);
+  } catch {}
+}
+process.on('uncaughtException', (error) => {
+  writeStartupLog(`uncaughtException ${error?.stack || error}`);
+});
+process.on('unhandledRejection', (error) => {
+  writeStartupLog(`unhandledRejection ${error?.stack || error}`);
+});
+
+writeStartupLog(`stdout configurable=${Object.getOwnPropertyDescriptor(process, 'stdout')?.configurable}`);
+writeStartupLog(`stderr configurable=${Object.getOwnPropertyDescriptor(process, 'stderr')?.configurable}`);
+
+for (const name of ['stderr']) {
+  const descriptor = Object.getOwnPropertyDescriptor(process, name);
+  if (!descriptor?.configurable) continue;
+  const stream = new Writable({
+    write(_chunk, _encoding, callback) {
+      callback();
+    },
+  });
+  stream.fd = 2;
+  stream.isTTY = false;
+  stream.columns = 80;
+  stream.rows = 24;
+  Object.defineProperty(process, name, {
+    configurable: true,
+    enumerable: true,
+    value: stream,
+  });
+}
+
 const { app, BrowserWindow, Tray, Menu, shell, nativeImage, dialog, ipcMain } = require('electron');
 const { autoUpdater } = require('electron-updater');
-const path = require('node:path');
-const fs = require('node:fs');
-const { pathToFileURL } = require('node:url');
 
 const PORT = Number(process.env.PORT || 3010);
 const APP_URL = `http://127.0.0.1:${PORT}`;
 let mainWindow = null;
 let tray = null;
+let serverProcess = null;
 let updateState = { status: 'idle', version: '', message: '' };
 
 function setUpdateState(status, version = '', message = '') {
@@ -105,8 +146,48 @@ async function startEmbeddedServer() {
   // Fresh shop installs launch the First-Run Setup Wizard with zero demo clutter
   process.env.TABLEFLOW_FRESH = '1';
 
+  const stdoutDescriptor = Object.getOwnPropertyDescriptor(process, 'stdout');
+  if (stdoutDescriptor?.configurable) {
+    const stdoutStream = new Writable({
+      write(_chunk, _encoding, callback) {
+        callback();
+      },
+    });
+    stdoutStream.fd = 1;
+    stdoutStream.isTTY = false;
+    stdoutStream.columns = 80;
+    stdoutStream.rows = 24;
+    Object.defineProperty(process, 'stdout', {
+      configurable: true,
+      enumerable: true,
+      value: stdoutStream,
+    });
+  }
+
   const serverEntry = path.join(__dirname, '..', 'server', 'bootstrap.js');
-  await import(pathToFileURL(serverEntry).href);
+  serverProcess = spawn(process.execPath, [serverEntry], {
+    cwd: path.join(__dirname, '..'),
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  serverProcess.stdout.resume();
+  serverProcess.stderr.resume();
+  serverProcess.stdout.on('data', (chunk) => writeStartupLog(`child stdout ${chunk.toString().trim()}`));
+  serverProcess.stderr.on('data', (chunk) => writeStartupLog(`child stderr ${chunk.toString().trim()}`));
+  serverProcess.on('error', (error) => {
+    writeStartupLog(`child error ${error?.stack || error}`);
+    dialog.showErrorBox('HostMesh Server Error', String(error?.stack || error));
+  });
+  serverProcess.on('exit', (code, signal) => {
+    writeStartupLog(`child exit code=${code ?? 'unknown'} signal=${signal ?? 'none'}`);
+    if (code !== 0 && signal !== 'SIGTERM') {
+      dialog.showErrorBox('HostMesh Server Error', `Server exited with code ${code ?? 'unknown'} (${signal ?? 'no signal'}).`);
+    }
+  });
   const ready = await waitForServer();
   if (!ready) {
     dialog.showErrorBox('HostMesh Startup Error', `Local server did not respond on ${APP_URL}.`);
@@ -193,6 +274,7 @@ app.whenReady().then(async () => {
       }, 10_000);
     }
   } catch (err) {
+    writeStartupLog(`startup catch ${err?.stack || err}`);
     dialog.showErrorBox('HostMesh Startup Error', String(err?.stack || err));
     app.quit();
   }
@@ -200,6 +282,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   app.isQuiting = true;
+  serverProcess?.kill();
 });
 
 app.on('window-all-closed', () => {

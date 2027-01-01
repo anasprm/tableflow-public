@@ -100,6 +100,7 @@ function hasActiveSubscription(snapshot) {
       new Date(expiryTime).toISOString() === expiryValue &&
       expiryTime > Date.now();
   }
+
   const expiryDate = expiryValue.slice(0, 10);
   const expiryTime = Date.parse(`${expiryDate}T00:00:00.000Z`);
   if (
@@ -109,7 +110,15 @@ function hasActiveSubscription(snapshot) {
   ) {
     return false;
   }
+
   return expiryDate >= new Date().toISOString().slice(0, 10);
+}
+
+function canAcceptChannel(snapshot, channel) {
+  const plan = String(snapshot?.restaurant?.plan || '').toLowerCase();
+  if (channel === 'dine_in') return ['growth', 'pro', 'enterprise'].includes(plan);
+  if (channel === 'delivery' || channel === 'pickup') return ['pro', 'enterprise'].includes(plan);
+  return false;
 }
 
 function safePublicSnapshot(snapshot) {
@@ -265,13 +274,22 @@ export async function handlePublicStorefront(req, res, getSql = getDatabase) {
     }
     if (req.method === 'GET' && pathParts[1] === 'order' && pathParts[2]) {
       const orderRows = await sql`
-        SELECT request_id, order_no, status, payload_json, created_at, updated_at
+        SELECT request_id, order_no, status, created_at, updated_at
         FROM tableflow_public_orders
-        WHERE restaurant_slug = ${slug} AND (request_id = ${pathParts[2]} OR order_no = ${pathParts[2]})
+        WHERE restaurant_slug = ${slug} AND request_id = ${pathParts[2]}
         LIMIT 1
       `;
       if (!orderRows[0]) return send(res, 404, { error: 'Order not found' });
-      return send(res, 200, { order: orderRows[0] });
+      const order = orderRows[0];
+      return send(res, 200, {
+        order: {
+          request_id: order.request_id,
+          order_no: order.order_no,
+          status: order.status,
+          created_at: order.created_at,
+          updated_at: order.updated_at,
+        },
+      });
     }
     if (req.method === 'POST' && pathParts[1] === 'quote') {
       return send(res, 200, quote(snapshot, req.body || {}));
@@ -301,6 +319,14 @@ export async function handlePublicStorefront(req, res, getSql = getDatabase) {
         return send(res, 402, {
           error: 'Online ordering is unavailable because this restaurant subscription has expired.',
           code: 'SUBSCRIPTION_EXPIRED',
+        });
+      }
+      if (!canAcceptChannel(snapshot, body.channel)) {
+        return send(res, 403, {
+          error: body.channel === 'dine_in'
+            ? 'Table-based QR ordering requires Table Orders, Full Suite, or Enterprise.'
+            : 'Online delivery and pickup require Full Suite or Enterprise.',
+          code: 'PACKAGE_FEATURE_UNAVAILABLE',
         });
       }
       await sql`

@@ -1,7 +1,7 @@
 module.exports = {
   appId: 'com.tableflow.pos',
-  productName: 'TableFlow',
-  copyright: 'Copyright © 2026 TableFlow',
+  productName: 'HostMesh',
+  copyright: 'Copyright © 2026 HostMesh',
   asar: false,
   directories: {
     output: 'release',
@@ -25,7 +25,7 @@ module.exports = {
   win: {
     icon: 'build/icon.png',
     target: [{ target: 'nsis', arch: ['x64'] }],
-    artifactName: 'TableFlow-Setup-${version}.exe',
+    artifactName: 'HostMesh-Setup-${version}.exe',
   },
   nsis: {
     oneClick: true,
@@ -33,9 +33,9 @@ module.exports = {
     allowToChangeInstallationDirectory: false,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
-    shortcutName: 'TableFlow POS',
+    shortcutName: 'HostMesh POS',
     deleteAppDataOnUninstall: false,
     runAfterFinish: true,
-    menuCategory: 'TableFlow',
+    menuCategory: 'HostMesh',
   },
 };

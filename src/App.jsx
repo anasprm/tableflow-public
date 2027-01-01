@@ -107,7 +107,7 @@ export default function App() {
               <Route path="qr-studio" element={<QRStudio />} />
               <Route path="customers" element={<PlanGate feature="customers" featureLabel="Customers & Promos"><CustomersPromos /></PlanGate>} />
               <Route path="settings" element={<RoleRoute allowedRoles={['owner', 'manager']}><SettingsSaaS /></RoleRoute>} />
-              <Route path="cctv" element={<RoleRoute allowedRoles={['owner']}><PlanGate feature="cctv" featureLabel="CCTV Overview"><CCTV /></PlanGate></RoleRoute>} />
+              <Route path="cctv" element={<RoleRoute allowedRoles={['owner']}><CCTV /></RoleRoute>} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

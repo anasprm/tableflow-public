@@ -12,6 +12,7 @@ import {
   recalculateBill,
 } from './db.js';
 import { emitToRestaurant } from './sse.js';
+import { hasPlanFeature } from './plans.js';
 
 export function getLanUrls(port = 3010) {
   const entries = [];
@@ -195,7 +196,7 @@ export async function pushPublicSnapshot(restaurantId) {
 }
 
 export async function pollCloudOrders(restaurantId) {
-  const r = db.prepare('SELECT id, slug, public_tenant_id, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
+  const r = db.prepare('SELECT id, slug, plan, public_tenant_id, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
   if (!r?.cloud_sync_endpoint) return { accepted: 0, remaining: 0 };
   const secret = String(r.cloud_sync_secret || '').trim();
   if (!secret) return { accepted: 0, remaining: 0, error: 'Cloud relay secret is required for this tenant.' };
@@ -214,6 +215,12 @@ export async function pollCloudOrders(restaurantId) {
       continue;
     }
     const channel = payload.channel === 'dine_in' ? 'dine_in' : payload.channel === 'pickup' ? 'pickup' : 'delivery';
+    if (
+      (channel === 'dine_in' && !hasPlanFeature(r.plan, 'table_qr')) ||
+      ((channel === 'delivery' || channel === 'pickup') && !hasPlanFeature(r.plan, 'delivery'))
+    ) {
+      continue;
+    }
     let table = null;
     let tableSession = null;
     if (channel === 'dine_in') {

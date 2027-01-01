@@ -208,6 +208,7 @@ test('plan feature matrix enforces starter/growth/pro/enterprise boundaries', ()
   assert.equal(hasPlanFeature('pro', 'revenue'), true);
   assert.equal(hasPlanFeature('pro', 'cctv'), false);
   assert.equal(hasPlanFeature('enterprise', 'cctv'), true);
+  assert.equal(hasPlanFeature('enterprise', 'delivery'), true);
 });
 
 test('licence key verification rejects invalid keys', () => {
@@ -1111,6 +1112,23 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     });
     assert.equal(okDelRes.status, 201);
     const okDel = await okDelRes.json();
+
+    // Enterprise includes Full Suite delivery/pickup capability.
+    const originalPlan = r.plan;
+    db.prepare('UPDATE restaurants SET plan = ? WHERE id = ?').run('enterprise', r.id);
+    const enterpriseDelRes = await fetch(`${baseUrl}/api/public/${r.slug}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'delivery',
+        customerName: 'Enterprise Guest',
+        customerPhone: '9876543211',
+        customerAddress: '25 Princess Street, Fort Kochi',
+        items: [{ menuItemId: item.id, quantity: 1 }],
+      }),
+    });
+    assert.equal(enterpriseDelRes.status, 201);
+    db.prepare('UPDATE restaurants SET plan = ? WHERE id = ?').run(originalPlan, r.id);
 
     // H7: Quote matches actual order bill total with round_off
     const quoteRes = await fetch(`${baseUrl}/api/public/${r.slug}/quote`, {

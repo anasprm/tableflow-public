@@ -1,7 +1,7 @@
 {
-  "name": "tableflow-saas",
+  "name": "hostmesh-saas",
   "version": "1.0.2",
-  "description": "TableFlow SaaS — QR Digital Menu, Table Ordering, Kitchen Display, Hybrid Online Delivery, QR Payment Billing & Monthly Revenue Management",
+  "description": "HostMesh — QR Digital Menu, Table Ordering, Kitchen Display, Hybrid Online Delivery, QR Payment Billing & Monthly Revenue Management",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
