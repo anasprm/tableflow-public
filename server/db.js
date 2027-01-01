@@ -449,7 +449,7 @@ export function initSchema() {
     "ALTER TABLE restaurants ADD COLUMN round_off_enabled INTEGER DEFAULT 1;",
     "ALTER TABLE restaurants ADD COLUMN licence_expires_at TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN licence_started_at TEXT DEFAULT '';",
-    "ALTER TABLE restaurants ADD COLUMN billing_cycle TEXT DEFAULT 'annual';",
+    "ALTER TABLE restaurants ADD COLUMN billing_cycle TEXT DEFAULT 'trial';",
     "ALTER TABLE restaurants ADD COLUMN open_time TEXT DEFAULT '11:30';",
     "ALTER TABLE restaurants ADD COLUMN close_time TEXT DEFAULT '23:00';",
     "ALTER TABLE restaurants ADD COLUMN enforce_hours INTEGER DEFAULT 1;",
@@ -606,21 +606,21 @@ export function initSchema() {
     `);
   } catch {}
 
-  // Ensure existing restaurants have an annual subscription window recorded
+  // Give legacy restaurants without an expiry the same one-time trial as new workspaces.
   try {
     const missingSub = db
       .prepare("SELECT id FROM restaurants WHERE licence_expires_at IS NULL OR licence_expires_at = ''")
       .all();
-    const updSub = db.prepare(
-      "UPDATE restaurants SET billing_cycle = 'annual', licence_started_at = ?, licence_expires_at = ? WHERE id = ?"
-    );
+    const updSub = db.prepare("UPDATE restaurants SET billing_cycle = 'trial', licence_started_at = ?, licence_expires_at = ? WHERE id = ?");
     const now = new Date();
-    const startDate = now.toISOString().slice(0, 10);
-    const endDate = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const startDate = now.toISOString();
+    const endDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
     for (const row of missingSub) {
       updSub.run(startDate, endDate, row.id);
     }
-  } catch {}
+  } catch (error) {
+    console.error('Failed to migrate legacy restaurant subscription dates:', error);
+  }
 
   // Ensure every existing dining table has an unguessable QR token
   try {

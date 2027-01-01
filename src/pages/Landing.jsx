@@ -11,12 +11,13 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { PLANS, COMPARISON_ROWS } from '../lib/plans.js';
+import { PLANS, COMPARISON_ROWS, getPlanPrice } from '../lib/plans.js';
 
 export default function Landing() {
   const { loginDemo, user } = useAuth();
   const navigate = useNavigate();
   const [loadingDemo, setLoadingDemo] = useState(false);
+  const [billingCycle, setBillingCycle] = useState('annual');
 
   const handleDemo = async (role = 'owner', redirect = '/app') => {
     setLoadingDemo(true);
@@ -194,8 +195,26 @@ export default function Landing() {
       </section>
 
       <section id="pricing" className="mx-auto max-w-6xl px-6 py-16">
-        <h2 className="text-2xl font-bold tracking-tight text-zinc-950">Annual Packages</h2>
-        <p className="mt-1 text-sm text-zinc-600">Billed annually — includes 2 months free compared to monthly billing. Renew or upgrade anytime with an annual licence key in Settings.</p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-950">Plans &amp; Pricing</h2>
+            <p className="mt-1 text-sm text-zinc-600">Every workspace includes a 7-day trial. Choose paid monthly or annual billing; annual includes 2 months free.</p>
+          </div>
+          <div className="inline-flex rounded-lg border border-[#e5e3dc] bg-white p-1" role="group" aria-label="Billing cycle">
+            {['monthly', 'annual'].map((cycle) => (
+              <button
+                key={cycle}
+                type="button"
+                aria-pressed={billingCycle === cycle}
+                onClick={() => setBillingCycle(cycle)}
+                className={`rounded-md px-3 py-2 text-xs font-semibold capitalize ${billingCycle === cycle ? 'bg-[#18202f] text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}
+              >
+                {cycle}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-zinc-500">Payment is arranged manually with TableFlow; an activation key is issued after payment. Online recurring payments are not enabled.</p>
         <div className="mt-8 grid gap-5 lg:grid-cols-3">
           {PLANS.map((p) => (
             <div key={p.id} className={`flex flex-col rounded-xl bg-white p-6 ${p.recommended ? 'border-2 border-[#d9480f]' : 'border border-[#e5e3dc]'}`}>
@@ -204,18 +223,22 @@ export default function Landing() {
                 {p.recommended ? (
                   <span className="rounded-md bg-[#fff4ee] px-2 py-0.5 text-xs font-semibold text-[#d9480f]">Recommended</span>
                 ) : (
-                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">{p.annualSavings}</span>
+                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                    {billingCycle === 'annual' ? p.annualSavings : 'Monthly billing'}
+                  </span>
                 )}
               </div>
               <p className="mt-1 text-xs text-zinc-600">{p.shortDesc}</p>
               <div className="mt-4">
                 <div className="font-mono-num flex items-baseline gap-1.5">
-                  <span className="text-3xl font-bold text-zinc-950">{p.priceLabel}</span>
-                  <span className="text-xs font-medium text-zinc-600">/ year</span>
+                  <span className="text-3xl font-bold text-zinc-950">{getPlanPrice(p, billingCycle).label}</span>
+                  <span className="text-xs font-medium text-zinc-600">/ {getPlanPrice(p, billingCycle).period}</span>
                 </div>
-                <p className="mt-1 text-xs text-zinc-500">
-                  Equals <span className="font-mono-num font-semibold text-zinc-700">{p.monthlyEquivalent}</span> · billed annually · {p.annualSavings}
-                </p>
+                {billingCycle === 'annual' && (
+                  <p className="mt-1 text-xs text-zinc-500">
+                    Equals <span className="font-mono-num font-semibold text-zinc-700">{p.monthlyEquivalent}</span> · {p.annualSavings}
+                  </p>
+                )}
               </div>
               <ul className="mt-5 flex-1 space-y-2 text-sm text-zinc-700">
                 {p.highlights.map((it) => (
@@ -225,8 +248,8 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-              <Link to={`/signup?plan=${p.id}${p.id !== 'starter' ? '&licence=required' : ''}`} className={`mt-6 block py-2.5 text-center text-sm ${p.recommended ? 'tf-btn-primary' : 'tf-btn-dark'}`}>
-                {p.id === 'starter' ? 'Choose Starter' : `Create Starter + Activate ${p.name}`}
+              <Link to={`/signup?plan=${p.id}&billingCycle=${billingCycle}${p.id !== 'starter' ? '&licence=required' : ''}`} className={`mt-6 block py-2.5 text-center text-sm ${p.recommended ? 'tf-btn-primary' : 'tf-btn-dark'}`}>
+                Create Starter + Activate {billingCycle} {p.name}
               </Link>
             </div>
           ))}

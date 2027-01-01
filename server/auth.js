@@ -278,15 +278,48 @@ export function requirePlanFeature(feature) {
     if (!req.restaurant) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    if (!hasPlanFeature(req.restaurant.plan, feature)) {
+    const expired = getSubscriptionStatus(req.restaurant).state === 'expired';
+    const paidDataExport = req.method === 'GET' && req.path === '/analytics/revenue/export';
+    if ((expired && !paidDataExport) || !hasPlanFeature(req.restaurant.plan, feature)) {
       return res.status(403).json({
-        error: 'This feature is not included in your current package.',
+        error: expired
+          ? 'Your subscription has expired. Activate a current licence to restore restaurant operations.'
+          : 'This feature is not included in your current package.',
         feature,
         plan: req.restaurant.plan,
+        ...(expired ? { subscriptionExpired: true } : {}),
       });
     }
     next();
   };
+}
+
+const SUBSCRIPTION_RECOVERY_ROUTES = new Set([
+  'GET /settings',
+  'PATCH /settings',
+  'GET /storage',
+  'POST /backup',
+  'POST /backup/verify',
+  'POST /cloud-backup',
+  'POST /cloud-backup/restore',
+  'POST /plan/activate',
+  'GET /menu/export',
+  'GET /analytics/revenue/export',
+]);
+
+export function requireActiveSubscription(req, res, next) {
+  if (!req.restaurant) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+  if (getSubscriptionStatus(req.restaurant).state !== 'expired') return next();
+
+  const route = `${req.method.toUpperCase()} ${req.path}`;
+  if (SUBSCRIPTION_RECOVERY_ROUTES.has(route)) return next();
+  return res.status(402).json({
+    error: 'Your subscription has expired. Restaurant operations are locked; renew in Settings.',
+    code: 'SUBSCRIPTION_EXPIRED',
+    subscriptionExpired: true,
+  });
 }
 
 // Lightweight in-memory rate limiter for public and auth routes
@@ -403,15 +436,85 @@ export function generateSignedAnnualLicenceKey(licenceId, plan, expiryYear) {
   return `TF-${plan.toUpperCase().slice(0, 3)}-${expiryYear}-${signature}`;
 }
 
-// Verify either an annual key (TF-PRO-2027-XXXX-XXXX-XXXX) or legacy non-year key (TF-PRO-XXXX-XXXX-XXXX)
+export function generateSignedMonthlyLicenceKey(licenceId, plan, expiresAt) {
+  if (!licenceId || !['starter', 'growth', 'pro'].includes(plan)) {
+    throw new Error('A licence ID and valid package are required.');
+  }
+  const expiryDate = String(expiresAt || '');
+  const parsedExpiry = new Date(`${expiryDate}T00:00:00.000Z`);
+  const today = new Date().toISOString().slice(0, 10);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) ||
+    Number.isNaN(parsedExpiry.getTime()) ||
+    parsedExpiry.toISOString().slice(0, 10) !== expiryDate ||
+    expiryDate < today
+  ) {
+    throw new Error('Monthly licence expiry must be a valid date that is today or later.');
+  }
+  let privateKeyPem = process.env.LICENCE_PRIVATE_KEY?.replace(/\\n/g, '\n') || '';
+  if (!privateKeyPem && process.env.LICENCE_PRIVATE_KEY_PATH) {
+    try {
+      privateKeyPem = fs.readFileSync(process.env.LICENCE_PRIVATE_KEY_PATH, 'utf8');
+    } catch {
+      throw new Error('Configured licence private key file could not be read.');
+    }
+  }
+  if (!privateKeyPem) throw new Error('Licence signing is not configured on this server.');
+  let privateKey;
+  try {
+    privateKey = crypto.createPrivateKey(privateKeyPem);
+  } catch {
+    throw new Error('Configured licence private key is not a valid PEM key.');
+  }
+  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('Licence signing key must use Ed25519.');
+  const payload = `tableflow:${licenceId}:${plan}:monthly:${expiryDate}`;
+  const signature = crypto.sign(null, Buffer.from(payload), privateKey).toString('base64url');
+  return `TF-${plan.toUpperCase().slice(0, 3)}-M-${expiryDate}-${signature}`;
+}
+
+// Verify signed monthly/annual keys and retain support for older HMAC keys.
 export function verifyAnnualLicenceKey(licenceId, plan, key, legacyRestaurantId = licenceId) {
   if (!key || !['starter', 'growth', 'pro'].includes(plan)) {
-    return { valid: false, expiresAt: null, expiryYear: null };
+    return { valid: false, expiresAt: null, expiryYear: null, billingCycle: null };
   }
   const rawKey = String(key).trim();
   const cleanKey = rawKey.toUpperCase();
-  const signedMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
+  const monthlyMatch = /^TF-(STA|GRO|PRO)-M-(\d{4}-\d{2}-\d{2})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
   const licencePublicKey = process.env.LICENCE_PUBLIC_KEY || embeddedLicencePublicKey;
+  if (monthlyMatch && licencePublicKey) {
+    const expiresAt = monthlyMatch[2];
+    const parsedExpiry = new Date(`${expiresAt}T00:00:00.000Z`);
+    const today = new Date().toISOString().slice(0, 10);
+    if (
+      monthlyMatch[1] !== plan.toUpperCase().slice(0, 3) ||
+      Number.isNaN(parsedExpiry.getTime()) ||
+      parsedExpiry.toISOString().slice(0, 10) !== expiresAt ||
+      expiresAt < today
+    ) {
+      return { valid: false, expiresAt: null, expiryYear: null, billingCycle: null };
+    }
+    try {
+      const signature = Buffer.from(monthlyMatch[3], 'base64url');
+      const subjects = [...new Set([String(licenceId), String(legacyRestaurantId)])];
+      const valid = subjects.some((subject) =>
+        crypto.verify(
+          null,
+          Buffer.from(`tableflow:${subject}:${plan}:monthly:${expiresAt}`),
+          licencePublicKey,
+          signature
+        )
+      );
+      if (valid) {
+        return {
+          valid: true,
+          expiresAt,
+          expiryYear: Number(expiresAt.slice(0, 4)),
+          billingCycle: 'monthly',
+        };
+      }
+    } catch {}
+  }
+  const signedMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
   if (signedMatch && licencePublicKey) {
     const expiryYear = Number(signedMatch[2]);
     try {
@@ -420,9 +523,9 @@ export function verifyAnnualLicenceKey(licenceId, plan, key, legacyRestaurantId 
       const valid = subjects.some((subject) =>
         crypto.verify(null, Buffer.from(`tableflow:${subject}:${plan}:${expiryYear}`), licencePublicKey, signature)
       );
-      if (valid && expiryYear >= new Date().getUTCFullYear()) {
+      if (signedMatch[1] === plan.toUpperCase().slice(0, 3) && valid && expiryYear >= new Date().getUTCFullYear()) {
         const expiresAt = `${expiryYear}-12-31`;
-        return { valid: true, expiresAt, expiryYear };
+        return { valid: true, expiresAt, expiryYear, billingCycle: 'annual' };
       }
     } catch {}
   }
@@ -437,9 +540,9 @@ export function verifyAnnualLicenceKey(licenceId, plan, key, legacyRestaurantId 
       const base = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
       const oneYearLater = new Date(base.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const yearEnd = `${expiryYear}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(28, now.getUTCDate())).padStart(2, '0')}`;
-      return { valid: true, expiresAt: expiryYear >= now.getUTCFullYear() ? (yearEnd > oneYearLater ? yearEnd : oneYearLater) : yearEnd, expiryYear };
+      return { valid: true, expiresAt: expiryYear >= now.getUTCFullYear() ? (yearEnd > oneYearLater ? yearEnd : oneYearLater) : yearEnd, expiryYear, billingCycle: 'annual' };
     }
-    return { valid: false, expiresAt: null, expiryYear: null };
+    return { valid: false, expiresAt: null, expiryYear: null, billingCycle: null };
   }
 
   // Backward-compatibility with legacy non-year keys
@@ -455,9 +558,9 @@ export function verifyAnnualLicenceKey(licenceId, plan, key, legacyRestaurantId 
   const b = Buffer.from(expected);
   if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
     const oneYearLater = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    return { valid: true, expiresAt: oneYearLater, expiryYear: new Date().getUTCFullYear() + 1 };
+    return { valid: true, expiresAt: oneYearLater, expiryYear: new Date().getUTCFullYear() + 1, billingCycle: 'annual' };
   }
-  return { valid: false, expiresAt: null, expiryYear: null };
+  return { valid: false, expiresAt: null, expiryYear: null, billingCycle: null };
 }
 
 export function verifyLicenceKey(restaurantId, plan, key) {
@@ -467,18 +570,34 @@ export function verifyLicenceKey(restaurantId, plan, key) {
 export function getSubscriptionStatus(restaurant, now = new Date()) {
   const startsAt = restaurant?.licence_started_at || '';
   const expiresAt = restaurant?.licence_expires_at || '';
-  const billingCycle = restaurant?.billing_cycle || 'annual';
-  if (!expiresAt) {
-    return { state: 'active', billingCycle, startsAt, expiresAt: '', daysLeft: 365 };
+  const billingCycle = restaurant?.billing_cycle || 'trial';
+  const expiryValue = String(expiresAt);
+  if (billingCycle === 'trial' && expiryValue.includes('T')) {
+    const expiryTime = Date.parse(expiryValue);
+    if (!Number.isFinite(expiryTime) || new Date(expiryTime).toISOString() !== expiryValue) {
+      return { state: 'expired', billingCycle, startsAt, expiresAt: '', daysLeft: 0 };
+    }
+    const millisecondsLeft = expiryTime - now.getTime();
+    const daysLeft = Math.max(0, Math.ceil(millisecondsLeft / (24 * 60 * 60 * 1000)));
+    const state = millisecondsLeft <= 0 ? 'expired' : daysLeft <= 30 ? 'expiring_soon' : 'active';
+    return { state, billingCycle, startsAt, expiresAt: expiryValue.slice(0, 10), daysLeft };
+  }
+  const expiryDate = expiryValue.slice(0, 10);
+  const expUtc = Date.parse(`${expiryDate}T00:00:00.000Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) ||
+    !Number.isFinite(expUtc) ||
+    new Date(expUtc).toISOString().slice(0, 10) !== expiryDate
+  ) {
+    return { state: 'expired', billingCycle, startsAt, expiresAt: '', daysLeft: 0 };
   }
   const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const expUtc = Date.UTC(
-    Number(expiresAt.slice(0, 4)),
-    Number(expiresAt.slice(5, 7)) - 1,
-    Number(expiresAt.slice(8, 10))
-  );
   const rawDaysLeft = Math.ceil((expUtc - todayUtc) / (24 * 60 * 60 * 1000));
   const daysLeft = Math.max(0, rawDaysLeft);
   const state = rawDaysLeft < 0 ? 'expired' : daysLeft <= 30 ? 'expiring_soon' : 'active';
-  return { state, billingCycle, startsAt, expiresAt: expiresAt.slice(0, 10), daysLeft };
+  return { state, billingCycle, startsAt, expiresAt: expiryDate, daysLeft };
+}
+
+export function dateAfterUtcDays(days, now = new Date()) {
+  return new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
 }

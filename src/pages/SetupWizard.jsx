@@ -380,7 +380,7 @@ export default function SetupWizard() {
                 })}
               </div>
               <p className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900">
-                Paid packages require an annual licence. First-run setup starts with Starter; activate Growth/Pro in Settings after setup.
+                Every new workspace includes a 7-day trial. Starter and all other packages require a paid monthly or annual licence after the trial. When a licence expires, restaurant operations lock until renewal; Settings and backups remain available.
               </p>
               <div className="flex items-center justify-between border-t border-[#efede8] pt-4">
                 <button type="button" onClick={() => setStep(1)} className="tf-btn-secondary px-4 py-2 text-xs">Back</button>

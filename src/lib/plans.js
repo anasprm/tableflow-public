@@ -1,4 +1,4 @@
-export const BILLING_CYCLE = 'annual';
+export const BILLING_CYCLES = ['monthly', 'annual'];
 
 export const PLANS = [
   {
@@ -6,6 +6,8 @@ export const PLANS = [
     name: 'Menu & Billing',
     price: 9990,
     priceLabel: '₹9,990',
+    monthlyPrice: 999,
+    monthlyPriceLabel: '₹999',
     billingPeriod: 'year',
     monthlyEquivalent: '₹833/mo',
     annualSavings: 'Save ₹1,998/yr',
@@ -29,6 +31,8 @@ export const PLANS = [
     name: 'Table Orders',
     price: 24990,
     priceLabel: '₹24,990',
+    monthlyPrice: 2499,
+    monthlyPriceLabel: '₹2,499',
     billingPeriod: 'year',
     monthlyEquivalent: '₹2,083/mo',
     annualSavings: 'Save ₹4,998/yr',
@@ -55,6 +59,8 @@ export const PLANS = [
     name: 'Full Suite',
     price: 39990,
     priceLabel: '₹39,990',
+    monthlyPrice: 3999,
+    monthlyPriceLabel: '₹3,999',
     billingPeriod: 'year',
     monthlyEquivalent: '₹3,333/mo',
     annualSavings: 'Save ₹7,998/yr',
@@ -75,13 +81,41 @@ export const PLANS = [
   },
 ];
 
-export function resolveSignupSelection(planId) {
+export function resolveSignupSelection(planId, billingCycle = 'annual') {
   const selectedPlan = PLANS.find((plan) => plan.id === planId) || PLANS[0];
   return {
     selectedPlan,
+    billingCycle: BILLING_CYCLES.includes(billingCycle) ? billingCycle : 'annual',
     workspacePlan: 'starter',
-    requiresLicence: selectedPlan.id !== 'starter',
+    requiresLicence: selectedPlan.id !== 'starter' || PLANS.some((plan) => plan.id === planId),
   };
+}
+
+export function getPlanPrice(plan, billingCycle = 'annual') {
+  return billingCycle === 'monthly'
+    ? { label: plan.monthlyPriceLabel, period: 'month' }
+    : { label: plan.priceLabel, period: 'year' };
+}
+
+export function isSubscriptionExpired(restaurant, now = new Date()) {
+  const expiryValue = String(restaurant?.licence_expires_at || '');
+  if (!restaurant) return false;
+  if (restaurant.billing_cycle === 'trial' && expiryValue.includes('T')) {
+    const expiryTime = Date.parse(expiryValue);
+    return !Number.isFinite(expiryTime) ||
+      new Date(expiryTime).toISOString() !== expiryValue ||
+      expiryTime <= now.getTime();
+  }
+  const expiresAt = expiryValue.slice(0, 10);
+  const expiryTime = Date.parse(`${expiresAt}T00:00:00.000Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiresAt) ||
+    !Number.isFinite(expiryTime) ||
+    new Date(expiryTime).toISOString().slice(0, 10) !== expiresAt
+  ) {
+    return true;
+  }
+  return expiresAt < now.toISOString().slice(0, 10);
 }
 
 export const COMPARISON_ROWS = [

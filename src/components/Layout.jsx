@@ -36,7 +36,7 @@ import { useRealtime } from '../context/RealtimeContext.jsx';
 import { apiFetch } from '../lib/api.js';
 import { formatElapsed } from '../lib/format.js';
 import { buildMenuUrl, buildDeliveryUrl } from '../lib/qr.js';
-import { getPlan, planHasFeature } from '../lib/plans.js';
+import { getPlan, isSubscriptionExpired, planHasFeature } from '../lib/plans.js';
 import { PremiumModal } from './PremiumOverlay.jsx';
 
 const NAV_GROUPS = [
@@ -107,7 +107,9 @@ export default function Layout() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false);
+  const [subscriptionCheckAt, setSubscriptionCheckAt] = useState(() => new Date());
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  const subscriptionExpired = isSubscriptionExpired(restaurant, subscriptionCheckAt);
 
   useEffect(() => {
     const onOnline = () => setOffline(false);
@@ -118,6 +120,11 @@ export default function Layout() {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setSubscriptionCheckAt(new Date()), 60_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const toggleCollapsed = () => {
@@ -399,6 +406,41 @@ export default function Layout() {
       </div>
     </div>
   );
+
+  if (subscriptionExpired && location.pathname !== '/app/settings') {
+    const canOpenSettings = user?.role === 'owner' || user?.role === 'manager';
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#faf9f7] p-5">
+        <section className="w-full max-w-lg rounded-2xl border border-[#e5e3dc] bg-white p-7 shadow-sm">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-700">
+            <Lock className="h-5 w-5" />
+          </div>
+          <h1 className="mt-4 text-xl font-bold text-[#141618]">Subscription expired</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#636b73]">
+            Restaurant operations are locked. Sign-in remains available, and Settings can still be used to renew the licence and manage backups.
+          </p>
+          {canOpenSettings ? (
+            <Link to="/app/settings" className="tf-btn-primary mt-5 inline-flex px-4 py-2.5 text-sm">
+              Open Settings
+            </Link>
+          ) : (
+            <p className="mt-5 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Contact the restaurant owner to renew the subscription.
+            </p>
+          )}
+          <button
+            onClick={() => {
+              logout();
+              navigate('/');
+            }}
+            className="ml-3 mt-5 rounded-lg px-3 py-2.5 text-sm font-medium text-[#636b73] hover:bg-[#f5f4f0]"
+          >
+            Sign out
+          </button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-[#faf9f7]">

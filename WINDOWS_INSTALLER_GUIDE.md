@@ -36,7 +36,7 @@ Output installer: `release\TableFlow-Setup-1.0.0.exe`
 1. **Run `TableFlow-Setup-1.0.0.exe`** — creates Desktop & Start Menu shortcuts and keeps `%APPDATA%\TableFlow\` data safe across future updates.
 2. **Complete the First-Run Setup Wizard** (`/setup` opens automatically on a fresh install):
    - **Step 1**: Shop name, address, phone, GST/tax rate, UPI ID, owner email & password, initial table count.
-   - **Step 2**: Set up **Menu & Billing (Starter)** at ₹9,990/year. To activate **Table Orders (Growth, ₹24,990/year)** or **Full Suite (₹39,990/year)**, issue an annual licence after setup and enter it in Settings.
+   - **Step 2**: Set up the workspace with its 7-day trial. Starter and every other package require a paid licence after the trial. TableFlow subscriptions are manually billed: Menu & Billing is ₹999/month or ₹9,990/year, Table Orders is ₹2,499/month or ₹24,990/year, and Full Suite is ₹3,999/month or ₹39,990/year. After confirming payment, issue the matching monthly or annual licence in Platform Admin and enter it in Settings. When any licence expires, restaurant operations lock until renewal; sign-in, Settings, licence activation, and backups remain available. Monthly keys require a build with monthly licence support; older installers must be updated first.
    - **Step 3**: Confirm local SQLite database path, enter the one-time online setup code, and optionally enter a custom online QR URL.
    - The code enables the public storefront and expires after 24 hours or first use. Generate one from the deployed API using the protected platform-admin key:
      ```powershell

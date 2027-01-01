@@ -11,7 +11,7 @@ import {
   upsertCustomer,
 } from '../db.js';
 import { emitToRestaurant } from '../sse.js';
-import { rateLimit } from '../auth.js';
+import { getSubscriptionStatus, rateLimit } from '../auth.js';
 import { computeBillPaise, fromPaise, toPaise } from '../money.js';
 import { validateContactDetails } from '../validation.js';
 import { isWithinOpeningHours } from '../time.js';
@@ -65,7 +65,8 @@ function getPublicRestaurant(slug) {
            tax_rate, tax_label, split_tax, service_charge_rate, delivery_fee, free_delivery_min,
            upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
            accept_dine_in, accept_delivery, accept_pickup, open_hours,
-           open_time, close_time, enforce_hours, timezone, round_off_enabled
+           open_time, close_time, enforce_hours, timezone, round_off_enabled,
+           billing_cycle, licence_expires_at
     FROM restaurants
     WHERE slug = ?
   `;
@@ -140,7 +141,10 @@ router.get('/:slug/menu', (req, res) => {
     .prepare('SELECT code, type, value, min_order, max_discount, channel FROM promos WHERE restaurant_id = ? AND active = 1')
     .all(restaurant.id);
 
-  res.json({ restaurant, table, tableSessionToken: table ? tableSession?.session_token || '' : '', activeBill, categories, items, promos: activePromos, openStatus });
+  const publicRestaurant = { ...restaurant };
+  delete publicRestaurant.billing_cycle;
+  delete publicRestaurant.licence_expires_at;
+  res.json({ restaurant: publicRestaurant, table, tableSessionToken: table ? tableSession?.session_token || '' : '', activeBill, categories, items, promos: activePromos, openStatus });
 });
 
 // POST /api/public/:slug/quote — Server-side integer-paise bill preview (matches POS/receipts exactly)
@@ -273,6 +277,12 @@ router.post('/:slug/validate-promo', publicActionLimiter, (req, res) => {
 router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
   const restaurant = getPublicRestaurant(req.params.slug);
   if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
+  if (getSubscriptionStatus(restaurant).state === 'expired') {
+    return res.status(402).json({
+      error: 'Online ordering is unavailable because this restaurant subscription has expired.',
+      code: 'SUBSCRIPTION_EXPIRED',
+    });
+  }
 
   const {
     channel = 'dine_in',
@@ -589,6 +599,12 @@ router.post('/:slug/orders', publicOrderLimiter, (req, res) => {
 router.post('/:slug/table/:tableCode/action', publicActionLimiter, (req, res) => {
   const restaurant = getPublicRestaurant(req.params.slug);
   if (!restaurant) return res.status(404).json({ error: 'Restaurant not found' });
+  if (getSubscriptionStatus(restaurant).state === 'expired') {
+    return res.status(402).json({
+      error: 'Guest service requests are unavailable because this restaurant subscription has expired.',
+      code: 'SUBSCRIPTION_EXPIRED',
+    });
+  }
 
   const table = db
     .prepare('SELECT * FROM dining_tables WHERE restaurant_id = ? AND UPPER(code) = UPPER(?)')

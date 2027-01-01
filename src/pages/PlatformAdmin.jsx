@@ -10,8 +10,18 @@ import {
   Download,
 } from 'lucide-react';
 import appPackage from '../../package.json';
+import { getPlanPrice, PLANS } from '../lib/plans.js';
 
 const currentYear = new Date().getFullYear();
+
+function dateOneMonthFromNow() {
+  const now = new Date();
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + 1;
+  const day = now.getUTCDate();
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
 
 function nextPatchVersion(version) {
   const [major, minor, patch] = version.split('.').map(Number);
@@ -22,7 +32,13 @@ export default function PlatformAdmin() {
   const [adminKey, setAdminKey] = useState('');
   const [unlocked, setUnlocked] = useState(false);
   const [status, setStatus] = useState(null);
-  const [licenseForm, setLicenseForm] = useState({ licenceId: '', plan: 'pro', expiryYear: currentYear + 1 });
+  const [licenseForm, setLicenseForm] = useState({
+    licenceId: '',
+    plan: 'pro',
+    billingCycle: 'annual',
+    expiryYear: currentYear + 1,
+    expiresAt: dateOneMonthFromNow(),
+  });
   const [issuedLicense, setIssuedLicense] = useState(null);
   const [releaseVersion, setReleaseVersion] = useState(nextPatchVersion(appPackage.version));
   const [releaseResult, setReleaseResult] = useState(null);
@@ -33,6 +49,8 @@ export default function PlatformAdmin() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [copied, setCopied] = useState(false);
+  const selectedLicensePlan = PLANS.find((plan) => plan.id === licenseForm.plan) || PLANS[0];
+  const selectedLicensePrice = getPlanPrice(selectedLicensePlan, licenseForm.billingCycle);
 
   const request = async (path, method = 'GET', body) => {
     const response = await fetch(`/api/platform-admin${path}`, {
@@ -83,10 +101,10 @@ export default function PlatformAdmin() {
     try {
       const result = await request('/licences', 'POST', {
         ...licenseForm,
-        expiryYear: Number(licenseForm.expiryYear),
+        ...(licenseForm.billingCycle === 'annual' ? { expiryYear: Number(licenseForm.expiryYear) } : {}),
       });
       setIssuedLicense(result);
-      setMessage('Signed licence key created. Copy it and send it to the customer securely.');
+      setMessage(`${result.billingCycle === 'monthly' ? 'Monthly' : 'Annual'} signed licence key created. Copy it and send it securely after confirming payment.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -196,7 +214,7 @@ export default function PlatformAdmin() {
                 <h2 className="text-base font-semibold">Issue a customer licence</h2>
               </div>
               <p className="mb-4 text-sm text-ink-2">
-                Ask the customer to copy their Licence ID from Settings → Annual Subscription &amp; Licence. The generated key is signed for that shop, package, and expiry year.
+                Ask the customer to copy their Licence ID from Settings → Subscription &amp; Licence. Confirm payment manually before issuing a key. Monthly keys expire on the selected date and cannot be remotely revoked.
               </p>
               <form onSubmit={issueLicense} className="grid gap-3 sm:grid-cols-2">
                 <label className="tf-label sm:col-span-2">
@@ -222,17 +240,46 @@ export default function PlatformAdmin() {
                   </select>
                 </label>
                 <label className="tf-label">
-                  Licence expiry year
+                  Billing cycle
                   <select
-                    value={licenseForm.expiryYear}
-                    onChange={(event) => setLicenseForm((form) => ({ ...form, expiryYear: Number(event.target.value) }))}
+                    value={licenseForm.billingCycle}
+                    onChange={(event) => setLicenseForm((form) => ({ ...form, billingCycle: event.target.value }))}
                     className="tf-input mt-1.5 w-full px-3 py-2 text-sm"
                   >
-                    {Array.from({ length: 10 }, (_, index) => currentYear + index).map((year) => (
-                      <option key={year} value={year}>{year}</option>
-                    ))}
+                    <option value="monthly">Monthly</option>
+                    <option value="annual">Annual</option>
                   </select>
+                  <span className="mt-1 block font-normal text-ink-2">
+                    {selectedLicensePrice.label}/{selectedLicensePrice.period} · confirm payment manually before issuing.
+                  </span>
                 </label>
+                {licenseForm.billingCycle === 'monthly' ? (
+                  <label className="tf-label">
+                    Licence valid through
+                    <input
+                      type="date"
+                      required
+                      min={new Date().toISOString().slice(0, 10)}
+                      value={licenseForm.expiresAt}
+                      onChange={(event) => setLicenseForm((form) => ({ ...form, expiresAt: event.target.value }))}
+                      className="tf-input mt-1.5 w-full px-3 py-2 text-sm"
+                    />
+                    <span className="mt-1 block font-normal text-ink-2">For early renewals, set this to one month after the current expiry.</span>
+                  </label>
+                ) : (
+                  <label className="tf-label">
+                    Licence expiry year
+                    <select
+                      value={licenseForm.expiryYear}
+                      onChange={(event) => setLicenseForm((form) => ({ ...form, expiryYear: Number(event.target.value) }))}
+                      className="tf-input mt-1.5 w-full px-3 py-2 text-sm"
+                    >
+                      {Array.from({ length: 10 }, (_, index) => currentYear + index).map((year) => (
+                        <option key={year} value={year}>{year}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <button type="submit" disabled={busy || !status?.licenseSigningConfigured} className="tf-btn-primary w-fit px-4 py-2 text-sm disabled:opacity-50 sm:col-span-2">
                   <KeyRound className="h-4 w-4" /> Generate signed key
                 </button>
@@ -240,7 +287,7 @@ export default function PlatformAdmin() {
               {issuedLicense && (
                 <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                   <p className="text-sm font-semibold text-emerald-900">
-                    {issuedLicense.plan.toUpperCase()} key · expires {issuedLicense.expiresAt}
+                    {issuedLicense.plan.toUpperCase()} · {issuedLicense.billingCycle} key · expires {issuedLicense.expiresAt}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <code className="min-w-0 flex-1 break-all rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs text-zinc-900">{issuedLicense.licenceKey}</code>

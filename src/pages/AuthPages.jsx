@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { resolveSignupSelection } from '../lib/plans.js';
+import { getPlanPrice, resolveSignupSelection } from '../lib/plans.js';
 
 export function LoginPage() {
   const { login, loginDemo } = useAuth();
@@ -111,8 +111,9 @@ export function SignupPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const signupSelection = resolveSignupSelection(searchParams.get('plan'));
-  const { selectedPlan, requiresLicence } = signupSelection;
+  const signupSelection = resolveSignupSelection(searchParams.get('plan'), searchParams.get('billingCycle'));
+  const { selectedPlan, billingCycle, requiresLicence } = signupSelection;
+  const selectedPrice = getPlanPrice(selectedPlan, billingCycle);
   const [form, setForm] = useState({
     restaurantName: '',
     ownerName: '',
@@ -188,10 +189,10 @@ export function SignupPage() {
           <span className="text-base font-bold tracking-tight">TableFlow</span>
         </Link>
         <h1 className="text-xl font-bold tracking-tight text-zinc-950">Create restaurant account</h1>
-        <p className="mt-1 text-sm text-zinc-500">Create a Starter workspace with six tables, local POS, and recovery codes.</p>
+        <p className="mt-1 text-sm text-zinc-500">Create a workspace with six tables, local POS, and recovery codes. It includes a 7-day trial.</p>
         {requiresLicence && (
           <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900">
-            {selectedPlan.name} ({selectedPlan.priceLabel}/year) is selected. Your workspace starts on Menu &amp; Billing; activate the {selectedPlan.name} licence in Settings to unlock it.
+            {selectedPlan.name} ({selectedPrice.label}/{selectedPrice.period}) is selected. Your workspace starts with a 7-day trial. Payment is handled manually; after payment, enter the {billingCycle} licence key from TableFlow in Settings to continue using restaurant operations.
           </div>
         )}
 
@@ -235,7 +236,7 @@ export function SignupPage() {
             <label className="mb-1.5 block text-xs font-medium text-zinc-700">Selected package</label>
             <div className="rounded-lg border border-[#d9480f] bg-[#fff4ee] p-2.5">
               <p className="text-xs font-semibold text-zinc-900">{selectedPlan.name}</p>
-              <p className="font-mono-num text-xs font-medium text-zinc-600">{selectedPlan.priceLabel}/year</p>
+              <p className="font-mono-num text-xs font-medium text-zinc-600">{selectedPrice.label}/{selectedPrice.period}</p>
             </div>
           </div>
           <div className="sm:col-span-2">

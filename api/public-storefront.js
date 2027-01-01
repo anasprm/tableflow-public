@@ -92,6 +92,34 @@ function quote(snapshot, body) {
   return { subtotal: Math.round(subtotal * 100) / 100, tax: Math.round(tax * 100) / 100, deliveryFee, roundOff: Math.round((total - raw) * 100) / 100, total };
 }
 
+function hasActiveSubscription(snapshot) {
+  const expiryValue = String(snapshot?.restaurant?.licence_expires_at || '');
+  if (snapshot?.restaurant?.billing_cycle === 'trial' && expiryValue.includes('T')) {
+    const expiryTime = Date.parse(expiryValue);
+    return Number.isFinite(expiryTime) &&
+      new Date(expiryTime).toISOString() === expiryValue &&
+      expiryTime > Date.now();
+  }
+  const expiryDate = expiryValue.slice(0, 10);
+  const expiryTime = Date.parse(`${expiryDate}T00:00:00.000Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) ||
+    !Number.isFinite(expiryTime) ||
+    new Date(expiryTime).toISOString().slice(0, 10) !== expiryDate
+  ) {
+    return false;
+  }
+  return expiryDate >= new Date().toISOString().slice(0, 10);
+}
+
+function safePublicSnapshot(snapshot) {
+  const restaurant = { ...(snapshot.restaurant || {}) };
+  delete restaurant.billing_cycle;
+  delete restaurant.licence_started_at;
+  delete restaurant.licence_expires_at;
+  return { ...snapshot, restaurant };
+}
+
 export async function handlePublicStorefront(req, res, getSql = getDatabase) {
   Object.entries(corsHeaders).forEach(([key, value]) => res.setHeader(key, value));
   if (req.method === 'OPTIONS') return res.status(204).end();
@@ -210,9 +238,10 @@ export async function handlePublicStorefront(req, res, getSql = getDatabase) {
     const snapshot = rows[0].snapshot_json;
 
     if (req.method === 'GET' && pathParts[1] === 'menu') {
+      const publicSnapshot = safePublicSnapshot(snapshot);
       const tableCode = String(req.query?.table || '').trim().toUpperCase();
       const providedToken = String(req.query?.t || '').trim();
-      if (!tableCode) return send(res, 200, snapshot);
+      if (!tableCode) return send(res, 200, publicSnapshot);
       const table = (snapshot.tables || []).find((t) => String(t.code).toUpperCase() === tableCode);
       if (!table) return send(res, 404, { error: `Table ${tableCode} not found` });
       let sessionToken = '';
@@ -232,7 +261,7 @@ export async function handlePublicStorefront(req, res, getSql = getDatabase) {
       }
       if (!sessionToken) return send(res, 403, { error: 'Invalid or expired table QR code.' });
       const { qr_token, ...safeTable } = table;
-      return send(res, 200, { ...snapshot, table: safeTable, tableSessionToken: sessionToken, activeBill: null });
+      return send(res, 200, { ...publicSnapshot, table: safeTable, tableSessionToken: sessionToken, activeBill: null });
     }
     if (req.method === 'GET' && pathParts[1] === 'order' && pathParts[2]) {
       const orderRows = await sql`
@@ -268,6 +297,12 @@ export async function handlePublicStorefront(req, res, getSql = getDatabase) {
       }
       const existing = await sql`SELECT request_id FROM tableflow_public_orders WHERE request_id = ${requestId} LIMIT 1`;
       if (existing[0]) return send(res, 200, { requestId, alreadyReceived: true });
+      if (!hasActiveSubscription(snapshot)) {
+        return send(res, 402, {
+          error: 'Online ordering is unavailable because this restaurant subscription has expired.',
+          code: 'SUBSCRIPTION_EXPIRED',
+        });
+      }
       await sql`
         INSERT INTO tableflow_public_orders (request_id, restaurant_slug, restaurant_id, payload_json)
         VALUES (${requestId}, ${slug}, ${String(snapshot.restaurant.public_tenant_id || snapshot.restaurant.id)}, ${JSON.stringify(body)})

@@ -84,6 +84,11 @@ test('first-run setup persists owner configuration and publishes a safe UPI snap
     assert.equal(provisionRequest.backupSecret, restaurant.cloud_backup_secret);
     assert.equal(restaurant.business_email, 'contact@example.com');
     assert.equal(restaurant.email, 'owner@example.com');
+    assert.equal(restaurant.billing_cycle, 'trial');
+    assert.equal(
+      Date.parse(restaurant.licence_expires_at) - Date.parse(restaurant.licence_started_at),
+      7 * 86400000
+    );
     assert.equal(restaurant.gstin, '32ABCDE1234F1Z5');
     assert.equal(restaurant.gst_type, 'regular');
     assert.equal(restaurant.open_time, '09:30');
@@ -100,11 +105,22 @@ test('first-run setup persists owner configuration and publishes a safe UPI snap
     assert.equal(publishedSnapshot.restaurant.upi_id, 'owner@bank');
     assert.equal(publishedSnapshot.restaurant.upi_name, 'Owner Configured Cafe');
     assert.equal(publishedSnapshot.restaurant.business_email, 'contact@example.com');
+    assert.equal(publishedSnapshot.restaurant.licence_expires_at, restaurant.licence_expires_at);
     assert.equal('email' in publishedSnapshot.restaurant, false);
     assert.equal('cloud_sync_secret' in publishedSnapshot.restaurant, false);
     const publicMenuResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/public/${restaurant.slug}/menu`);
     const publicMenu = await publicMenuResponse.json();
     assert.equal(publicMenu.restaurant.business_email, 'contact@example.com');
+    assert.equal('licence_expires_at' in publicMenu.restaurant, false);
+
+    db.prepare("UPDATE restaurants SET licence_expires_at = '2000-01-01' WHERE id = ?").run(restaurant.id);
+    const expiredOrderResponse = await fetch(`http://127.0.0.1:${server.address().port}/api/public/${restaurant.slug}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [] }),
+    });
+    assert.equal(expiredOrderResponse.status, 402);
+    assert.equal((await expiredOrderResponse.json()).code, 'SUBSCRIPTION_EXPIRED');
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     fs.rmSync(tmpDir, { recursive: true, force: true });

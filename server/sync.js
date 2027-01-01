@@ -163,6 +163,7 @@ export async function pushPublicSnapshot(restaurantId) {
            upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
            accept_dine_in, accept_delivery, accept_pickup, open_hours,
            open_time, close_time, enforce_hours, timezone, round_off_enabled, public_tenant_id,
+           billing_cycle, licence_started_at, licence_expires_at,
            cloud_sync_endpoint, cloud_sync_secret
     FROM restaurants WHERE id = ?
   `).get(restaurantId);

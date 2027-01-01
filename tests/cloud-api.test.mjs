@@ -33,7 +33,7 @@ function responseRecorder() {
   };
 }
 
-function makeTenantSql(tenants = [tenantA, tenantB], orders = []) {
+function makeTenantSql(tenants = [tenantA, tenantB], orders = [], snapshots = []) {
   const calls = [];
   const sql = async (strings, ...values) => {
     const text = strings.join('?');
@@ -44,6 +44,10 @@ function makeTenantSql(tenants = [tenantA, tenantB], orders = []) {
     }
     if (text.includes('INSERT INTO tableflow_public_snapshots')) {
       return [{ restaurant_id: values[1] }];
+    }
+    if (text.includes('FROM tableflow_public_snapshots')) {
+      const snapshot = snapshots.find((row) => row.slug === String(values[0]));
+      return snapshot ? [{ snapshot_json: snapshot.snapshot_json }] : [];
     }
     if (text.includes('UPDATE tableflow_public_orders')) {
       if (text.includes('request_id = ANY')) {
@@ -150,6 +154,50 @@ test('a tenant can publish its snapshot only under its provisioned slug and ID',
 
   assert.equal(res.statusCode, 200);
   assert.equal(sql.calls.some((call) => call.text.includes('WHERE tableflow_public_snapshots.restaurant_id = EXCLUDED.restaurant_id')), true);
+});
+
+test('public menu responses do not disclose subscription dates', async () => {
+  const sql = makeTenantSql(undefined, [], [{
+    slug: tenantA.slug,
+    snapshot_json: {
+      restaurant: {
+        public_tenant_id: tenantA.tenant_id,
+        billing_cycle: 'trial',
+        licence_started_at: '2027-01-01',
+        licence_expires_at: '2027-01-08',
+      },
+      items: [],
+    },
+  }]);
+  const res = responseRecorder();
+
+  await handlePublicStorefront(request({
+    method: 'GET',
+    url: `/api/public-storefront/${tenantA.slug}/menu`,
+  }), res, () => sql);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal('licence_expires_at' in res.body.restaurant, false);
+  assert.equal('licence_started_at' in res.body.restaurant, false);
+  assert.equal('billing_cycle' in res.body.restaurant, false);
+});
+
+test('expired public storefront snapshots cannot accept new orders', async () => {
+  const snapshot = {
+    restaurant: { public_tenant_id: tenantA.tenant_id, licence_expires_at: '2000-01-01' },
+    items: [],
+  };
+  const sql = makeTenantSql(undefined, [], [{ slug: tenantA.slug, snapshot_json: snapshot }]);
+  const res = responseRecorder();
+
+  await handlePublicStorefront(request({
+    url: `/api/public-storefront/${tenantA.slug}/orders`,
+    body: { clientRequestId: 'expired-order', channel: 'delivery' },
+  }), res, () => sql);
+
+  assert.equal(res.statusCode, 402);
+  assert.equal(res.body.code, 'SUBSCRIPTION_EXPIRED');
+  assert.equal(sql.calls.some((call) => call.text.includes('INSERT INTO tableflow_public_orders')), false);
 });
 
 test('cloud backup requires the matching tenant secret and scopes stored data by tenant', async () => {

@@ -1,5 +1,5 @@
 import { db, initSchema, generateQrToken, generatePaymentToken, recalculateBill, round2 } from './db.js';
-import { hashPassword } from './auth.js';
+import { hashPassword, dateAfterUtcDays } from './auth.js';
 import crypto from 'node:crypto';
 
 function pad(n) {
@@ -58,7 +58,12 @@ export function seedIfEmpty() {
     '11:30 AM – 11:00 PM'
   );
   const rid = Number(restResult.lastInsertRowid);
-  db.prepare('UPDATE restaurants SET licence_id = ? WHERE id = ?').run(crypto.randomUUID(), rid);
+  const trialStartedAt = new Date();
+  db.prepare(`
+    UPDATE restaurants
+    SET licence_id = ?, billing_cycle = 'trial', licence_started_at = ?, licence_expires_at = ?
+    WHERE id = ?
+  `).run(crypto.randomUUID(), trialStartedAt.toISOString(), dateAfterUtcDays(7, trialStartedAt), rid);
 
   // Staff users
   const demoPass = hashPassword('demo1234');

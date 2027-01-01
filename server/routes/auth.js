@@ -28,6 +28,7 @@ import {
   verifyTotp,
   encryptTotpSecret,
   decryptTotpSecret,
+  dateAfterUtcDays,
 } from '../auth.js';
 import { validatePinStrength } from '../validation.js';
 
@@ -129,7 +130,12 @@ router.post('/register', authLimiter, (req, res) => {
     validPlan
   );
   const rid = Number(restRes.lastInsertRowid);
-  db.prepare('UPDATE restaurants SET licence_id = ? WHERE id = ?').run(crypto.randomUUID(), rid);
+  const startedAt = new Date();
+  db.prepare(`
+    UPDATE restaurants
+    SET licence_id = ?, billing_cycle = 'trial', licence_started_at = ?, licence_expires_at = ?
+    WHERE id = ?
+  `).run(crypto.randomUUID(), startedAt.toISOString(), dateAfterUtcDays(7, startedAt), rid);
 
   // Starter tables & categories so new SaaS workspace is immediately usable
   const insertTable = db.prepare('INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity) VALUES (?, ?, ?, ?, ?)');

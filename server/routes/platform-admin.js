@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateSignedAnnualLicenceKey } from '../auth.js';
+import { generateSignedAnnualLicenceKey, generateSignedMonthlyLicenceKey } from '../auth.js';
 import { rateLimit } from '../auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -85,6 +85,7 @@ router.get('/status', (req, res) => {
 router.post('/licences', (req, res) => {
   const licenceId = String(req.body?.licenceId || '').trim().toLowerCase();
   const plan = String(req.body?.plan || '').trim().toLowerCase();
+  const billingCycle = String(req.body?.billingCycle || 'annual').trim().toLowerCase();
   const expiryYear = Number(req.body?.expiryYear);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(licenceId)) {
     return res.status(400).json({ error: "Enter the customer's valid licence ID." });
@@ -92,18 +93,33 @@ router.post('/licences', (req, res) => {
   if (!['starter', 'growth', 'pro'].includes(plan)) {
     return res.status(400).json({ error: 'Select a valid package.' });
   }
-  if (!Number.isInteger(expiryYear)) {
-    return res.status(400).json({ error: 'Choose a valid expiry year.' });
+  if (!['annual', 'monthly'].includes(billingCycle)) {
+    return res.status(400).json({ error: 'Select a valid billing cycle.' });
+  }
+  const currentYear = new Date().getUTCFullYear();
+  if (billingCycle === 'annual' && (
+    !Number.isInteger(expiryYear) ||
+    expiryYear < currentYear ||
+    expiryYear > currentYear + 10
+  )) {
+    return res.status(400).json({ error: 'Choose an expiry year within the next 10 years.' });
   }
   try {
-    const licenceKey = generateSignedAnnualLicenceKey(licenceId, plan, expiryYear);
+    const expiresAt = billingCycle === 'monthly' ? String(req.body?.expiresAt || '').trim() : `${expiryYear}-12-31`;
+    const licenceKey = billingCycle === 'monthly'
+      ? generateSignedMonthlyLicenceKey(licenceId, plan, expiresAt)
+      : generateSignedAnnualLicenceKey(licenceId, plan, expiryYear);
     res.status(201).json({
       licenceId,
       plan,
-      expiresAt: `${expiryYear}-12-31`,
+      billingCycle,
+      expiresAt,
       licenceKey,
     });
   } catch (error) {
+    if (error.message.startsWith('Monthly licence expiry')) {
+      return res.status(400).json({ error: error.message });
+    }
     const message = error.message.startsWith('Configured licence') || error.message.startsWith('Licence signing')
       ? error.message
       : 'Unable to issue a licence with the configured signing key.';

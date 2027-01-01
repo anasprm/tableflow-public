@@ -16,7 +16,18 @@ process.env.ALLOW_PLAN_SWITCH = '0';
 const { db, initSchema, recalculateBill, generateInvoiceNo, generateOrderNo, currentFinancialYear, logAudit, generateQrToken } = await import('../server/db.js');
 const { toPaise, fromPaise, computeBillPaise } = await import('../server/money.js');
 const { buildReceiptEscPos, buildKotEscPos, buildTestEscPos } = await import('../server/escpos.js');
-const { hashPin, verifyPin, verifyLicenceKey, generateAnnualLicenceKey, generateSignedAnnualLicenceKey, verifyAnnualLicenceKey, getSubscriptionStatus } = await import('../server/auth.js');
+const {
+  hashPin,
+  verifyPin,
+  verifyLicenceKey,
+  generateAnnualLicenceKey,
+  generateSignedAnnualLicenceKey,
+  generateSignedMonthlyLicenceKey,
+  verifyAnnualLicenceKey,
+  getSubscriptionStatus,
+  requireActiveSubscription,
+  requirePlanFeature,
+} = await import('../server/auth.js');
 const { hasPlanFeature } = await import('../server/plans.js');
 const { seedIfEmpty } = await import('../server/seed.js');
 const {
@@ -40,7 +51,7 @@ const { signToken, hashRecoveryCode } = await import('../server/auth.js');
 const { default: express } = await import('express');
 const { deliveryStatusForKitchen, kitchenStatusForDelivery, isValidStatusTransition } = await import('../server/order-status.js');
 const { preserveKitchenCardPositions } = await import('../src/lib/kitchenQueue.js');
-const { resolveSignupSelection } = await import('../src/lib/plans.js');
+const { resolveSignupSelection, getPlanPrice, isSubscriptionExpired } = await import('../src/lib/plans.js');
 
 initSchema();
 seedIfEmpty();
@@ -54,6 +65,12 @@ test('signup retains the requested paid package while creating a starter workspa
   const defaultSelection = resolveSignupSelection(null);
   assert.equal(defaultSelection.selectedPlan.id, 'starter');
   assert.equal(defaultSelection.requiresLicence, false);
+
+  const monthlyStarter = resolveSignupSelection('starter', 'monthly');
+  assert.equal(monthlyStarter.requiresLicence, true);
+  assert.equal(monthlyStarter.billingCycle, 'monthly');
+  assert.equal(getPlanPrice(monthlyStarter.selectedPlan, 'monthly').label, '₹999');
+  assert.equal(resolveSignupSelection('pro', 'unexpected').billingCycle, 'annual');
 });
 
 test('seeded demo restaurant uses harbour-road-kitchen slug and 0% default service charge', () => {
@@ -206,6 +223,12 @@ test('licence key verification rejects invalid keys', () => {
   assert.equal(activeSub.billingCycle, 'annual');
   const expSub = getSubscriptionStatus({ billing_cycle: 'annual', licence_expires_at: '2020-01-01' });
   assert.equal(expSub.state, 'expired');
+
+  const trial = { billing_cycle: 'trial', licence_expires_at: '2027-01-08T12:00:00.000Z' };
+  assert.equal(getSubscriptionStatus(trial, new Date('2027-01-08T11:59:59.999Z')).state, 'expiring_soon');
+  assert.equal(getSubscriptionStatus(trial, new Date('2027-01-08T12:00:00.000Z')).state, 'expired');
+  assert.equal(isSubscriptionExpired(trial, new Date('2027-01-08T11:59:59.999Z')), false);
+  assert.equal(isSubscriptionExpired(trial, new Date('2027-01-08T12:00:00.000Z')), true);
 });
 
 test('signed Ed25519 licence key verifies with public key and old HMAC remains valid', () => {
@@ -225,6 +248,22 @@ test('signed Ed25519 licence key verifies with public key and old HMAC remains v
   const customerKey = generateSignedAnnualLicenceKey(licenceId, 'pro', year);
   assert.equal(verifyAnnualLicenceKey(licenceId, 'pro', customerKey, 1).valid, true);
   assert.equal(verifyAnnualLicenceKey(crypto.randomUUID(), 'pro', customerKey, 1).valid, false);
+  const monthlyExpiresAt = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const monthlyKey = generateSignedMonthlyLicenceKey(licenceId, 'pro', monthlyExpiresAt);
+  const monthlyCheck = verifyAnnualLicenceKey(licenceId, 'pro', monthlyKey, 1);
+  assert.equal(monthlyCheck.valid, true);
+  assert.equal(monthlyCheck.billingCycle, 'monthly');
+  assert.equal(monthlyCheck.expiresAt, monthlyExpiresAt);
+  assert.equal(verifyAnnualLicenceKey(crypto.randomUUID(), 'pro', monthlyKey, 1).valid, false);
+  assert.equal(verifyAnnualLicenceKey(licenceId, 'growth', monthlyKey, 1).valid, false);
+  const expiredAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const expiredSignature = crypto.sign(
+    null,
+    Buffer.from(`tableflow:${licenceId}:pro:monthly:${expiredAt}`),
+    privatePem
+  ).toString('base64url');
+  assert.equal(verifyAnnualLicenceKey(licenceId, 'pro', `TF-PRO-M-${expiredAt}-${expiredSignature}`).valid, false);
+  assert.throws(() => generateSignedMonthlyLicenceKey(licenceId, 'pro', '2020-01-01'), /expiry must be a valid date/);
   const prefix = `TF-PRO-${year}-`;
   const signaturePart = signedKey.slice(prefix.length);
   const forged = `${prefix}${signaturePart[0] === 'A' ? 'B' : 'A'}${signaturePart.slice(1)}`;
@@ -276,6 +315,25 @@ test('platform admin authenticates and issues licences bound to a stable custome
     assert.equal(verifyAnnualLicenceKey(licenceId, 'pro', issued.licenceKey).valid, true);
     assert.equal(verifyAnnualLicenceKey(crypto.randomUUID(), 'pro', issued.licenceKey).valid, false);
 
+    const monthlyExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const monthlyResponse = await fetch(`${baseUrl}/api/platform-admin/licences`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ licenceId, plan: 'pro', billingCycle: 'monthly', expiresAt: monthlyExpiresAt }),
+    });
+    assert.equal(monthlyResponse.status, 201);
+    const monthlyIssued = await monthlyResponse.json();
+    assert.equal(monthlyIssued.billingCycle, 'monthly');
+    assert.equal(monthlyIssued.expiresAt, monthlyExpiresAt);
+    assert.equal(verifyAnnualLicenceKey(licenceId, 'pro', monthlyIssued.licenceKey).billingCycle, 'monthly');
+
+    const invalidMonthlyResponse = await fetch(`${baseUrl}/api/platform-admin/licences`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ licenceId, plan: 'pro', billingCycle: 'monthly', expiresAt: '2027-02-30' }),
+    });
+    assert.equal(invalidMonthlyResponse.status, 400);
+
     process.env.TABLEFLOW_GITHUB_REPOSITORY = 'invalid-repository';
     const invalidRepositoryResponse = await fetch(`${baseUrl}/api/platform-admin/updates/latest`, {
       headers: adminHeaders,
@@ -295,6 +353,61 @@ test('platform admin authenticates and issues licences bound to a stable custome
   }
 });
 
+test('monthly licence activation stores the signed cycle and expiry for its shop', async () => {
+  const previousPrivateKey = process.env.LICENCE_PRIVATE_KEY;
+  const previousPublicKey = process.env.LICENCE_PUBLIC_KEY;
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  process.env.LICENCE_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  process.env.LICENCE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+
+  const restaurant = db.prepare('SELECT * FROM restaurants ORDER BY id LIMIT 1').get();
+  const owner = db.prepare("SELECT * FROM users WHERE restaurant_id = ? AND role = 'owner' ORDER BY id LIMIT 1").get(restaurant.id);
+  const original = {
+    plan: restaurant.plan,
+    billing_cycle: restaurant.billing_cycle,
+    licence_started_at: restaurant.licence_started_at,
+    licence_expires_at: restaurant.licence_expires_at,
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', adminRoutes);
+  const server = await new Promise((resolve) => {
+    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const licenceKey = generateSignedMonthlyLicenceKey(restaurant.licence_id, 'pro', expiresAt);
+  const token = signToken({ userId: owner.id, restaurantId: restaurant.id, role: 'owner' });
+
+  try {
+    const activation = await fetch(`${baseUrl}/api/admin/plan/activate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan: 'pro', billingCycle: 'monthly', licenceKey }),
+    });
+    assert.equal(activation.status, 200);
+    const activated = await activation.json();
+    assert.equal(activated.restaurant.billing_cycle, 'monthly');
+    assert.equal(activated.restaurant.licence_expires_at, expiresAt);
+    assert.equal(activated.subscription.billingCycle, 'monthly');
+
+    const mismatch = await fetch(`${baseUrl}/api/admin/plan/activate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan: 'pro', billingCycle: 'annual', licenceKey }),
+    });
+    assert.equal(mismatch.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    db.prepare('UPDATE restaurants SET plan = ?, billing_cycle = ?, licence_started_at = ?, licence_expires_at = ? WHERE id = ?')
+      .run(original.plan, original.billing_cycle, original.licence_started_at, original.licence_expires_at, restaurant.id);
+    if (previousPrivateKey === undefined) delete process.env.LICENCE_PRIVATE_KEY;
+    else process.env.LICENCE_PRIVATE_KEY = previousPrivateKey;
+    if (previousPublicKey === undefined) delete process.env.LICENCE_PUBLIC_KEY;
+    else process.env.LICENCE_PUBLIC_KEY = previousPublicKey;
+  }
+});
+
 test('subscription days-left uses calendar dates and first/last day inclusively', () => {
   const first = getSubscriptionStatus(
     { billing_cycle: 'annual', licence_started_at: '2026-12-29', licence_expires_at: '2027-12-29' },
@@ -307,6 +420,75 @@ test('subscription days-left uses calendar dates and first/last day inclusively'
   );
   assert.equal(last.daysLeft, 0);
   assert.equal(last.state, 'expiring_soon');
+});
+
+test('expired subscriptions block every plan feature until renewal', () => {
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const restaurant = { plan: 'pro', billing_cycle: 'monthly', licence_expires_at: yesterday };
+  assert.equal(isSubscriptionExpired(restaurant), true);
+  assert.equal(getSubscriptionStatus(restaurant).billingCycle, 'monthly');
+
+  let continued = false;
+  const response = {
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+  requirePlanFeature('delivery')({ restaurant }, response, () => { continued = true; });
+  assert.equal(continued, false);
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.body.subscriptionExpired, true);
+
+  const starterResponse = {
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  requirePlanFeature('billing')({ restaurant }, starterResponse, () => { continued = true; });
+  assert.equal(continued, false);
+  assert.equal(starterResponse.statusCode, 403);
+  assert.equal(starterResponse.body.subscriptionExpired, true);
+  assert.equal(isSubscriptionExpired({ licence_expires_at: '' }), true);
+  assert.equal(getSubscriptionStatus({}).state, 'expired');
+
+  let exported = false;
+  requirePlanFeature('revenue')(
+    { restaurant, method: 'GET', path: '/analytics/revenue/export' },
+    {},
+    () => { exported = true; }
+  );
+  assert.equal(exported, true);
+});
+
+test('expired subscription API middleware permits renewal and backups only', () => {
+  const restaurant = {
+    billing_cycle: 'monthly',
+    licence_expires_at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  };
+  const invoke = (method, path) => {
+    let continued = false;
+    const response = {
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; },
+    };
+    requireActiveSubscription({ method, path, restaurant }, response, () => { continued = true; });
+    return { continued, response };
+  };
+
+  assert.equal(invoke('GET', '/settings').continued, true);
+  assert.equal(invoke('PATCH', '/settings').continued, true);
+  assert.equal(invoke('POST', '/plan/activate').continued, true);
+  assert.equal(invoke('POST', '/backup').continued, true);
+  assert.equal(invoke('GET', '/menu/export').continued, true);
+  assert.equal(invoke('GET', '/analytics/revenue/export').continued, true);
+  const blocked = invoke('GET', '/dashboard');
+  assert.equal(blocked.continued, false);
+  assert.equal(blocked.response.statusCode, 402);
+  assert.equal(blocked.response.body.code, 'SUBSCRIPTION_EXPIRED');
 });
 
 test('financial year invoice numbering uses April-March FY format', () => {
@@ -876,6 +1058,26 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     assert.equal(paidSignup.status, 400);
     const paidSignupBody = await paidSignup.json();
     assert.equal(paidSignupBody.requiresBilling, true);
+
+    const trialSignup = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        restaurantName: 'Trial Signup Probe',
+        ownerName: 'Trial Owner',
+        email: 'trial-signup-probe@example.test',
+        password: 'trial1234',
+        plan: 'starter',
+      }),
+    });
+    assert.equal(trialSignup.status, 201);
+    const trialSignupBody = await trialSignup.json();
+    assert.equal(trialSignupBody.restaurant.billing_cycle, 'trial');
+    assert.equal(
+      Date.parse(trialSignupBody.restaurant.licence_expires_at) -
+        Date.parse(trialSignupBody.restaurant.licence_started_at),
+      7 * 86400000
+    );
 
     const ownerPasswordLogin = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',

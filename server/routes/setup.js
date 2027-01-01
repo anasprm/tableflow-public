@@ -1,7 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { db, generateQrToken } from '../db.js';
-import { hashPassword, hashPin, signToken, sanitizeUser, sanitizeRestaurant, hashRecoveryCode, generateRecoveryCodes, createAuthSession, setAuthCookie, requireAuth } from '../auth.js';
+import { hashPassword, hashPin, signToken, sanitizeUser, sanitizeRestaurant, hashRecoveryCode, generateRecoveryCodes, createAuthSession, setAuthCookie, requireAuth, dateAfterUtcDays } from '../auth.js';
 import { getStorageInfo, pushPublicSnapshot } from '../sync.js';
 import { seedIfEmpty } from '../seed.js';
 import { isValidGstin, validatePinStrength } from '../validation.js';
@@ -196,11 +196,10 @@ router.post('/initialize', async (req, res) => {
     VALUES (?, ?, ?, ?, 'owner', ?)
   `).run(rid, cleanOwnerName, cleanOwnerEmail, hashPassword(cleanPassword), hashPin(pinCheck.pin));
 
-  const today = new Date().toISOString().slice(0, 10);
-  const expiresNextYear = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const startedAt = new Date();
   db.prepare(
-    "UPDATE restaurants SET billing_cycle = 'annual', licence_started_at = ?, licence_expires_at = ? WHERE id = ?"
-  ).run(today, expiresNextYear, rid);
+    "UPDATE restaurants SET billing_cycle = 'trial', licence_started_at = ?, licence_expires_at = ? WHERE id = ?"
+  ).run(startedAt.toISOString(), dateAfterUtcDays(7, startedAt), rid);
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userRes.lastInsertRowid));
   const recoveryCodes = generateRecoveryCodes();

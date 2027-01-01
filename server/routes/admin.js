@@ -16,6 +16,7 @@ import {
   hashPin,
   verifyPassword,
   requireAuth,
+  requireActiveSubscription,
   requireRole,
   requirePlanFeature,
   sanitizeUser,
@@ -52,7 +53,7 @@ function decryptBackup(data, secret) {
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { emitToRestaurant } from '../sse.js';
-import { getStorageInfo, queueQrSync, flushQrSyncQueue } from '../sync.js';
+import { getStorageInfo, queueQrSync, flushQrSyncQueue, pushPublicSnapshot } from '../sync.js';
 import { createLocalBackup, uploadsDir, getEffectiveBackupDir, dbPath } from '../db.js';
 import { toPaise } from '../money.js';
 import { deliveryStatusForKitchen, kitchenStatusForDelivery, isValidStatusTransition } from '../order-status.js';
@@ -70,6 +71,7 @@ import fs from 'node:fs';
 
 const router = express.Router();
 router.use(requireAuth);
+router.use(requireActiveSubscription);
 
 // --- DASHBOARD SUMMARY ---
 router.get('/dashboard', (req, res) => {
@@ -1909,37 +1911,53 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
   res.json({ restaurant: sanitizeRestaurant(restaurant) });
 });
 
-// Activate or renew an annual subscription package with a signed licence key.
-router.post('/plan/activate', requireRole('owner'), (req, res) => {
+// Activate or renew a subscription package with a signed monthly or annual licence key.
+router.post('/plan/activate', requireRole('owner'), async (req, res) => {
   const rid = req.restaurant.id;
   const { plan, licenceKey } = req.body || {};
+  const requestedBillingCycle = String(req.body?.billingCycle || '').trim().toLowerCase();
   if (!['starter', 'growth', 'pro'].includes(plan)) {
     return res.status(400).json({ error: 'Select a valid package.' });
   }
+  if (requestedBillingCycle && !['annual', 'monthly'].includes(requestedBillingCycle)) {
+    return res.status(400).json({ error: 'Select a valid billing cycle.' });
+  }
   const today = new Date().toISOString().slice(0, 10);
   let nextExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  let billingCycle = 'annual';
 
   if (process.env.ALLOW_PLAN_SWITCH !== '1') {
     const check = verifyAnnualLicenceKey(req.restaurant.licence_id || rid, plan, licenceKey, rid);
     if (!check.valid) {
       return res.status(403).json({
-        error: 'Invalid annual licence key for this shop and package.',
+        error: 'Invalid or expired licence key for this shop and package.',
       });
     }
-    // Extend from current expiry if renewing early on the same active subscription
-    const currentExp = req.restaurant.licence_expires_at && req.restaurant.licence_expires_at > today
-      ? new Date(`${req.restaurant.licence_expires_at.slice(0, 10)}T00:00:00Z`)
-      : null;
-    if (req.restaurant.plan === plan && currentExp && !isNaN(currentExp.getTime())) {
-      nextExpiresAt = new Date(currentExp.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    } else if (check.expiresAt) {
+    billingCycle = check.billingCycle || 'annual';
+    if (requestedBillingCycle && requestedBillingCycle !== billingCycle) {
+      return res.status(400).json({ error: 'The licence key billing cycle does not match the selected cycle.' });
+    }
+    if (billingCycle === 'monthly') {
       nextExpiresAt = check.expiresAt;
+    } else {
+      // Extend annual renewals from the existing expiry when activated early.
+      const currentExp = req.restaurant.billing_cycle === 'annual' &&
+        req.restaurant.plan === plan &&
+        req.restaurant.licence_expires_at &&
+        req.restaurant.licence_expires_at > today
+        ? new Date(`${req.restaurant.licence_expires_at.slice(0, 10)}T00:00:00Z`)
+        : null;
+      if (currentExp && !Number.isNaN(currentExp.getTime())) {
+        nextExpiresAt = new Date(currentExp.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      } else if (check.expiresAt) {
+        nextExpiresAt = check.expiresAt;
+      }
     }
   }
 
   db.prepare(
-    "UPDATE restaurants SET plan = ?, billing_cycle = 'annual', licence_started_at = ?, licence_expires_at = ? WHERE id = ?"
-  ).run(plan, today, nextExpiresAt, rid);
+    'UPDATE restaurants SET plan = ?, billing_cycle = ?, licence_started_at = ?, licence_expires_at = ? WHERE id = ?'
+  ).run(plan, billingCycle, today, nextExpiresAt, rid);
   logAudit(rid, {
     actorId: req.user.id,
     actorName: req.user.name,
@@ -1947,13 +1965,23 @@ router.post('/plan/activate', requireRole('owner'), (req, res) => {
     action: 'subscription_activated',
     entity: 'restaurant',
     entityId: rid,
-    details: { plan, billingCycle: 'annual', startsAt: today, expiresAt: nextExpiresAt },
+    details: { plan, billingCycle, startsAt: today, expiresAt: nextExpiresAt },
   });
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
+  let publicStorefrontWarning = '';
+  if (restaurant.cloud_sync_endpoint) {
+    try {
+      await pushPublicSnapshot(rid);
+    } catch (error) {
+      publicStorefrontWarning = 'Licence is active locally, but the online storefront did not receive the renewal yet. Check the connection and sync again.';
+      console.error(`Failed to sync renewed subscription for restaurant ${rid}:`, error);
+    }
+  }
   res.json({
     restaurant: sanitizeRestaurant(restaurant),
     subscription: getSubscriptionStatus(restaurant),
-    message: `Annual package active: ${plan} (valid until ${nextExpiresAt})`,
+    message: `${billingCycle === 'monthly' ? 'Monthly' : 'Annual'} package active: ${plan} (valid until ${nextExpiresAt})`,
+    ...(publicStorefrontWarning ? { warning: publicStorefrontWarning } : {}),
   });
 });
 

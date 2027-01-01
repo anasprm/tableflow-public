@@ -2,13 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Save, Users, Plus, Trash2, Check, HardDrive, Globe, Download, RefreshCw, Lock } from 'lucide-react';
 import { apiFetch, getToken } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { PLANS, planHasFeature } from '../lib/plans.js';
+import { getPlanPrice, isSubscriptionExpired, PLANS, planHasFeature } from '../lib/plans.js';
 import { setPublicQrBaseUrl } from '../lib/qr.js';
 import CustomSelect from '../components/CustomSelect.jsx';
 import { PremiumModal } from '../components/PremiumOverlay.jsx';
 
 export default function SettingsSaaS() {
   const { restaurant, updateRestaurant } = useAuth();
+  const subscriptionExpired = isSubscriptionExpired(restaurant);
   const [form, setForm] = useState(null);
   const [savedSnapshot, setSavedSnapshot] = useState('');
   const [activeSection, setActiveSection] = useState('profile');
@@ -21,7 +22,7 @@ export default function SettingsSaaS() {
   const [newStaff, setNewStaff] = useState({ name: '', email: '', role: 'waiter', pin: '' });
   const [staffConfirm, setStaffConfirm] = useState(null);
   const [unpaidScBills, setUnpaidScBills] = useState([]);
-  const [planForm, setPlanForm] = useState({ plan: 'starter', licenceKey: '', error: '', busy: false });
+  const [planForm, setPlanForm] = useState({ plan: 'starter', billingCycle: 'annual', licenceKey: '', error: '', busy: false });
   const [subscription, setSubscription] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [upiPassword, setUpiPassword] = useState('');
@@ -96,7 +97,11 @@ export default function SettingsSaaS() {
       setForm(res.restaurant);
       setSavedSnapshot(JSON.stringify(res.restaurant));
       setSubscription(res.subscription || null);
-      setPlanForm((pf) => ({ ...pf, plan: res.restaurant?.plan || 'starter' }));
+      setPlanForm((pf) => ({
+        ...pf,
+        plan: res.restaurant?.plan || 'starter',
+        billingCycle: res.subscription?.billingCycle === 'monthly' ? 'monthly' : 'annual',
+      }));
       setStaff(res.staff || []);
       setStorage(st);
       setUnpaidScBills(scRes.bills || []);
@@ -108,8 +113,8 @@ export default function SettingsSaaS() {
 
   useEffect(() => {
     load();
-    loadPrinters();
-  }, []);
+    if (!subscriptionExpired) loadPrinters();
+  }, [subscriptionExpired]);
 
   const saveSettings = async (e) => {
     e?.preventDefault?.();
@@ -251,6 +256,8 @@ export default function SettingsSaaS() {
   };
 
   const isDirty = Boolean(form && savedSnapshot && JSON.stringify(form) !== savedSnapshot);
+  const currentBillingCycle = subscription?.billingCycle || form?.billing_cycle || 'annual';
+  const isCurrentSubscription = planForm.plan === (form?.plan || 'starter') && planForm.billingCycle === currentBillingCycle;
 
   useEffect(() => {
     if (!isDirty) return;
@@ -441,8 +448,8 @@ export default function SettingsSaaS() {
       <div id="settings-licence" className="tf-card scroll-mt-16 p-5">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-900">Annual Subscription &amp; Licence</h2>
-            <p className="text-xs text-zinc-600">All three packages are billed annually for shop ID #{form?.id || restaurant?.id}.</p>
+            <h2 className="text-sm font-semibold text-zinc-900">Subscription &amp; Licence</h2>
+            <p className="text-xs text-zinc-600">Choose a monthly or annual package for shop ID #{form?.id || restaurant?.id}. Payment is handled manually by TableFlow.</p>
             <p className="mt-1 text-xs text-zinc-600">Licence ID: <code className="font-mono-num select-all text-zinc-800">{form?.licence_id || restaurant?.licence_id || 'Not assigned'}</code></p>
           </div>
           {subscription && (
@@ -454,12 +461,29 @@ export default function SettingsSaaS() {
                   : 'border-emerald-200 bg-emerald-50 text-emerald-800'
             }`}>
               <span className="font-semibold capitalize">{subscription.state.replace('_', ' ')}</span>
+            {' · '}{subscription.billingCycle === 'trial' ? '7-day Trial' : subscription.billingCycle === 'monthly' ? 'Monthly' : 'Annual'}
               {subscription.expiresAt && (
                 <> · Valid until <span className="font-mono-num font-semibold">{subscription.expiresAt}</span> ({Math.max(0, subscription.daysLeft)} days left)</>
               )}
             </div>
           )}
         </div>
+        {subscription?.state === 'expired' && (
+          <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            This subscription has expired. Restaurant operations are locked; Settings, licence activation, and backups remain available.
+          </p>
+        )}
+        <label className="mb-3 block max-w-xs tf-label">
+          Billing cycle
+          <select
+            value={planForm.billingCycle}
+            onChange={(e) => setPlanForm((pf) => ({ ...pf, billingCycle: e.target.value, error: '' }))}
+            className="tf-input mt-1.5 w-full px-3 py-2 text-sm"
+          >
+            <option value="monthly">Monthly</option>
+            <option value="annual">Annual (save 2 months)</option>
+          </select>
+        </label>
         <div className="grid gap-3 md:grid-cols-3">
           {PLANS.map((p) => {
             const active = (form.plan || 'starter') === p.id;
@@ -486,9 +510,13 @@ export default function SettingsSaaS() {
                   )}
                 </div>
                 <p className="font-mono-num mt-1.5 text-xl font-bold text-zinc-950">
-                  {p.priceLabel}<span className="text-xs font-medium text-zinc-600"> / year</span>
+                  {getPlanPrice(p, planForm.billingCycle).label}<span className="text-xs font-medium text-zinc-600"> / {getPlanPrice(p, planForm.billingCycle).period}</span>
                 </p>
-                <p className="text-xs text-zinc-500">≈ {p.monthlyEquivalent} · {p.annualSavings}</p>
+                <p className="text-xs text-zinc-500">
+                  {planForm.billingCycle === 'annual'
+                    ? `≈ ${p.monthlyEquivalent} · ${p.annualSavings}`
+                    : 'Manual monthly renewal'}
+                </p>
                 <p className="mt-1.5 text-xs text-zinc-600">{p.shortDesc}</p>
                 <ul className="mt-3 space-y-1 text-xs text-zinc-700">
                   {p.highlights.slice(0, 4).map((h) => (
@@ -509,14 +537,14 @@ export default function SettingsSaaS() {
             try {
               const res = await apiFetch('/api/admin/plan/activate', {
                 method: 'POST',
-                body: { plan: planForm.plan, licenceKey: planForm.licenceKey.trim() },
+                body: { plan: planForm.plan, billingCycle: planForm.billingCycle, licenceKey: planForm.licenceKey.trim() },
               });
               setForm(res.restaurant);
               setSavedSnapshot(JSON.stringify(res.restaurant));
               if (res.subscription) setSubscription(res.subscription);
               updateRestaurant(res.restaurant);
-              setPlanForm((pf) => ({ ...pf, licenceKey: '', busy: false, error: '' }));
-              setSavedMsg(res.message || `Activated annual package: ${res.restaurant.plan}.`);
+              setPlanForm((pf) => ({ ...pf, licenceKey: '', busy: false, error: res.warning || '' }));
+              setSavedMsg(res.message || `Activated ${planForm.billingCycle} package: ${res.restaurant.plan}.`);
               setTimeout(() => setSavedMsg(''), 4000);
             } catch (err) {
               setPlanForm((pf) => ({ ...pf, busy: false, error: err.message }));
@@ -526,24 +554,24 @@ export default function SettingsSaaS() {
         >
           <div className="min-w-[240px] flex-1">
             <label className="tf-label">
-              {planForm.plan === (form.plan || 'starter')
-                ? `Renew ${planForm.plan.toUpperCase()} for +1 year`
-                : `Activate annual ${planForm.plan.toUpperCase()} package`}
+              {isCurrentSubscription
+                ? `Renew ${planForm.plan.toUpperCase()} · ${planForm.billingCycle}`
+                : `Activate ${planForm.billingCycle} ${planForm.plan.toUpperCase()} package`}
             </label>
             <input
               required
               value={planForm.licenceKey}
               onChange={(e) => setPlanForm((pf) => ({ ...pf, licenceKey: e.target.value, error: '' }))}
-              placeholder="TF-PRO-YYYY-signed-key (case-sensitive)"
+              placeholder="Paste the signed licence key (case-sensitive)"
               className="tf-input font-mono-num px-3 py-2 text-xs"
             />
           </div>
           <button type="submit" disabled={planForm.busy} className="tf-btn-primary px-4 py-2 text-xs disabled:opacity-60">
             {planForm.busy
               ? 'Verifying…'
-              : planForm.plan === (form.plan || 'starter')
-                ? 'Renew Annual Plan'
-                : 'Activate Annual Package'}
+              : isCurrentSubscription
+                ? `Renew ${planForm.billingCycle === 'monthly' ? 'Monthly' : 'Annual'} Plan`
+                : `Activate ${planForm.billingCycle === 'monthly' ? 'Monthly' : 'Annual'} Package`}
           </button>
           {planForm.error && <p className="w-full text-xs font-medium text-red-700">{planForm.error}</p>}
         </form>
