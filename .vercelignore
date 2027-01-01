@@ -1,0 +1,8 @@
+crawl/
+release/
+server/data/
+**/*.sqlite*
+**/*.db*
+.env*
+IMPROVEMENT-PLAN.md
+SELL-READY-PLAN.md
