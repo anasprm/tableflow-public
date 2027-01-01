@@ -56,20 +56,20 @@ const { resolveSignupSelection, getPlanPrice, isSubscriptionExpired } = await im
 initSchema();
 seedIfEmpty();
 
-test('signup retains the requested paid package while creating a starter workspace until licence activation', () => {
+test('signup selects a package and starts a 14-day trial', () => {
   const selection = resolveSignupSelection('pro');
   assert.equal(selection.selectedPlan.id, 'pro');
-  assert.equal(selection.workspacePlan, 'starter');
+  assert.equal(selection.workspacePlan, 'pro');
   assert.equal(selection.requiresLicence, true);
 
   const defaultSelection = resolveSignupSelection(null);
   assert.equal(defaultSelection.selectedPlan.id, 'starter');
-  assert.equal(defaultSelection.requiresLicence, false);
+  assert.equal(defaultSelection.requiresLicence, true);
 
-  const monthlyStarter = resolveSignupSelection('starter', 'monthly');
-  assert.equal(monthlyStarter.requiresLicence, true);
-  assert.equal(monthlyStarter.billingCycle, 'monthly');
-  assert.equal(getPlanPrice(monthlyStarter.selectedPlan, 'monthly').label, '₹999');
+  const monthlySelection = resolveSignupSelection('starter', 'monthly');
+  assert.equal(monthlySelection.requiresLicence, true);
+  assert.equal(monthlySelection.billingCycle, 'monthly');
+  assert.equal(getPlanPrice(monthlySelection.selectedPlan, 'monthly').label, '₹399');
   assert.equal(resolveSignupSelection('pro', 'unexpected').billingCycle, 'annual');
 });
 
@@ -198,7 +198,7 @@ test('PIN hashing and verification work securely', () => {
   assert.equal(verifyPin('1111', hashed), false);
 });
 
-test('plan feature matrix enforces starter/growth/pro boundaries', () => {
+test('plan feature matrix enforces starter/growth/pro/enterprise boundaries', () => {
   assert.equal(hasPlanFeature('starter', 'menu'), true);
   assert.equal(hasPlanFeature('starter', 'kitchen'), false);
   assert.equal(hasPlanFeature('starter', 'revenue'), false);
@@ -206,6 +206,8 @@ test('plan feature matrix enforces starter/growth/pro boundaries', () => {
   assert.equal(hasPlanFeature('growth', 'delivery'), false);
   assert.equal(hasPlanFeature('pro', 'delivery'), true);
   assert.equal(hasPlanFeature('pro', 'revenue'), true);
+  assert.equal(hasPlanFeature('pro', 'cctv'), false);
+  assert.equal(hasPlanFeature('enterprise', 'cctv'), true);
 });
 
 test('licence key verification rejects invalid keys', () => {
@@ -1055,9 +1057,9 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
         plan: 'growth',
       }),
     });
-    assert.equal(paidSignup.status, 400);
+    assert.equal(paidSignup.status, 201);
     const paidSignupBody = await paidSignup.json();
-    assert.equal(paidSignupBody.requiresBilling, true);
+    assert.equal(paidSignupBody.restaurant.plan, 'pro');
 
     const trialSignup = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
@@ -1076,7 +1078,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     assert.equal(
       Date.parse(trialSignupBody.restaurant.licence_expires_at) -
         Date.parse(trialSignupBody.restaurant.licence_started_at),
-      7 * 86400000
+      14 * 86400000
     );
 
     const ownerPasswordLogin = await fetch(`${baseUrl}/api/auth/login`, {

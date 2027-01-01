@@ -57,7 +57,7 @@ export function buildReceiptEscPos(restaurant, bill, paperWidth = 80) {
   push(CMD.ALIGN_CENTER);
   push(CMD.BOLD_ON);
   push(CMD.DOUBLE_ON);
-  push(`${restaurant?.name || 'TableFlow'}\n`);
+  push(`${restaurant?.name || 'HostMesh'}\n`);
   push(CMD.DOUBLE_OFF);
   push(CMD.BOLD_OFF);
   if (restaurant?.address) push(`${restaurant.address}\n`);

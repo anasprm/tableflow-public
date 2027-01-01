@@ -133,7 +133,7 @@ export default function SetupWizard() {
                   value={provisioningCode}
                   onChange={(event) => setProvisioningCode(event.target.value)}
                   className="tf-input mt-1 px-3 py-2 text-sm"
-                  placeholder="Get a code from TableFlow support"
+                  placeholder="Get a code from HostMesh support"
                 />
               </label>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -165,7 +165,7 @@ export default function SetupWizard() {
       <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
-          <span className="text-lg font-bold tracking-tight">TableFlow</span>
+          <span className="text-lg font-bold tracking-tight">HostMesh</span>
         </div>
         <div className="max-w-lg">
           <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">One-click client setup</p>
@@ -180,7 +180,7 @@ export default function SetupWizard() {
           <div className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#635bdb] text-xs font-bold text-white">TF</span>
             <div>
-              <h1 className="text-base font-bold tracking-tight text-[#141618]">TableFlow First-Run Setup</h1>
+              <h1 className="text-base font-bold tracking-tight text-[#141618]">HostMesh First-Run Setup</h1>
               <p className="text-xs text-[#636b73]">Offline SQLite primary storage + optional online QR URL</p>
             </div>
           </div>
@@ -380,7 +380,7 @@ export default function SetupWizard() {
                 })}
               </div>
               <p className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900">
-                Every new workspace includes a 7-day trial. Starter and all other packages require a paid monthly or annual licence after the trial. When a licence expires, restaurant operations lock until renewal; Settings and backups remain available.
+                Every new workspace includes a 14-day trial. All four packages require a paid monthly or annual licence after the trial. When a licence expires, restaurant operations lock until renewal; Settings and backups remain available.
               </p>
               <div className="flex items-center justify-between border-t border-[#efede8] pt-4">
                 <button type="button" onClick={() => setStep(1)} className="tf-btn-secondary px-4 py-2 text-xs">Back</button>
@@ -468,7 +468,7 @@ export default function SetupWizard() {
                     value={provisioningCode}
                     onChange={(event) => setProvisioningCode(event.target.value)}
                     className="tf-input mt-2 px-3 py-2 text-sm"
-                    placeholder="Get a code from TableFlow support"
+                    placeholder="Get a code from HostMesh support"
                   />
                 </label>
                 <p className="mt-2 text-xs text-[#636b73]">

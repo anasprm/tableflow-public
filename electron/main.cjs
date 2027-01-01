@@ -68,7 +68,7 @@ app.on('second-instance', () => {
 });
 
 function getUserDataDirs() {
-  const base = path.join(app.getPath('appData'), 'TableFlow');
+  const base = path.join(app.getPath('appData'), 'HostMesh');
   const dataDir = path.join(base, 'data');
   const backupDir = path.join(base, 'backups');
   const uploadsDir = path.join(dataDir, 'uploads');
@@ -109,7 +109,7 @@ async function startEmbeddedServer() {
   await import(pathToFileURL(serverEntry).href);
   const ready = await waitForServer();
   if (!ready) {
-    dialog.showErrorBox('TableFlow Startup Error', `Local server did not respond on ${APP_URL}.`);
+    dialog.showErrorBox('HostMesh Startup Error', `Local server did not respond on ${APP_URL}.`);
   }
 }
 
@@ -126,7 +126,7 @@ async function createWindow() {
     height: 860,
     minWidth: 960,
     minHeight: 640,
-    title: 'TableFlow — Restaurant Ordering, Kitchen Display & Billing',
+    title: 'HostMesh — Restaurant Ordering, Kitchen Display & Billing',
     backgroundColor: '#f6f5f1',
     icon: iconPath,
     autoHideMenuBar: true,
@@ -158,9 +158,9 @@ function createTray() {
   const iconPath = getIconPath();
   const icon = iconPath ? nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
   tray = new Tray(icon);
-  tray.setToolTip(`TableFlow running locally on port ${PORT}`);
+  tray.setToolTip(`HostMesh running locally on port ${PORT}`);
   const menu = Menu.buildFromTemplate([
-    { label: 'Open TableFlow POS', click: () => mainWindow?.show() },
+    { label: 'Open HostMesh POS', click: () => mainWindow?.show() },
     { label: 'Open Kitchen Display', click: () => { mainWindow?.loadURL(`${APP_URL}/app/kitchen`); mainWindow?.show(); } },
     { label: 'Open Settings & QR Setup', click: () => { mainWindow?.loadURL(`${APP_URL}/app/settings`); mainWindow?.show(); } },
     { type: 'separator' },
@@ -168,7 +168,7 @@ function createTray() {
     { label: 'Open Data Folder', click: () => shell.openPath(base) },
     { type: 'separator' },
     {
-      label: 'Quit TableFlow',
+      label: 'Quit HostMesh',
       click: () => {
         app.isQuiting = true;
         app.quit();
@@ -192,7 +192,7 @@ app.whenReady().then(async () => {
       }, 10_000);
     }
   } catch (err) {
-    dialog.showErrorBox('TableFlow Startup Error', String(err?.stack || err));
+    dialog.showErrorBox('HostMesh Startup Error', String(err?.stack || err));
     app.quit();
   }
 });

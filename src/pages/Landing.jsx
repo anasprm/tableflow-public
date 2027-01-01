@@ -70,7 +70,7 @@ export default function Landing() {
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#635bdb] text-xs font-bold text-white">
               TF
             </div>
-            <span className="text-[15px] font-bold tracking-tight text-zinc-950">TableFlow</span>
+            <span className="text-[15px] font-bold tracking-tight text-zinc-950">HostMesh</span>
           </Link>
           <div className="flex items-center gap-4">
             <a href="#features" className="hidden text-sm font-medium text-zinc-600 hover:text-zinc-950 sm:inline">Features</a>
@@ -198,7 +198,7 @@ export default function Landing() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold tracking-tight text-zinc-950">Plans &amp; Pricing</h2>
-            <p className="mt-1 text-sm text-zinc-600">Every workspace includes a 7-day trial. Choose paid monthly or annual billing; annual includes 2 months free.</p>
+            <p className="mt-1 text-sm text-zinc-600">Every workspace includes a 14-day trial. Choose monthly or annual billing across four packages.</p>
           </div>
           <div className="inline-flex rounded-lg border border-[#e5e3dc] bg-white p-1" role="group" aria-label="Billing cycle">
             {['monthly', 'annual'].map((cycle) => (
@@ -214,8 +214,8 @@ export default function Landing() {
             ))}
           </div>
         </div>
-        <p className="mt-2 text-xs text-zinc-500">Payment is arranged manually with TableFlow; an activation key is issued after payment. Online recurring payments are not enabled.</p>
-        <div className="mt-8 grid gap-5 lg:grid-cols-3">
+        <p className="mt-2 text-xs text-zinc-500">Payment is arranged manually with HostMesh; an activation key is issued after payment. Online recurring payments are not enabled.</p>
+        <div className="mt-8 grid gap-5 lg:grid-cols-4">
           {PLANS.map((p) => (
             <div key={p.id} className={`flex flex-col rounded-xl bg-white p-6 ${p.recommended ? 'border-2 border-[#d9480f]' : 'border border-[#e5e3dc]'}`}>
               <div className="flex items-center justify-between">
@@ -248,8 +248,8 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-              <Link to={`/signup?plan=${p.id}&billingCycle=${billingCycle}${p.id !== 'starter' ? '&licence=required' : ''}`} className={`mt-6 block py-2.5 text-center text-sm ${p.recommended ? 'tf-btn-primary' : 'tf-btn-dark'}`}>
-                Create Starter + Activate {billingCycle} {p.name}
+              <Link to={`/signup?plan=${p.id}&billingCycle=${billingCycle}&licence=required`} className={`mt-6 block py-2.5 text-center text-sm ${p.recommended ? 'tf-btn-primary' : 'tf-btn-dark'}`}>
+                Start 14-day trial + Activate {billingCycle} {p.name}
               </Link>
             </div>
           ))}
@@ -289,7 +289,7 @@ export default function Landing() {
       </section>
 
       <footer className="border-t border-[#e5e3dc] py-6 text-center text-xs text-zinc-500">
-        TableFlow — Demo preloaded with sample menu, active orders, and 12 months of sales history.
+        HostMesh — Demo preloaded with sample menu, active orders, and 12 months of sales history.
       </footer>
     </div>
   );

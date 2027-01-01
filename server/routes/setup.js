@@ -79,7 +79,7 @@ router.post('/initialize', async (req, res) => {
     email,
     password,
     pin,
-    plan = 'starter',
+    plan = 'pro',
     tableCount = 6,
     publicQrUrl = 'https://tableflow-public.vercel.app',
     openTime = '10:00',
@@ -133,8 +133,8 @@ router.post('/initialize', async (req, res) => {
     return res.status(400).json({ error: 'Initial table count must be between 1 and 40.' });
   }
 
-  const validPlan = ['starter', 'growth', 'pro'].includes(plan) ? plan : 'starter';
-  if (validPlan !== 'starter') {
+  const validPlan = ['starter', 'growth', 'pro', 'enterprise'].includes(plan) ? plan : 'pro';
+  if (validPlan !== 'pro') {
     return res.status(400).json({ error: 'Paid packages require licence activation. First-run setup starts with Starter.' });
   }
   const slug = slugify(cleanRestaurantName);
@@ -199,7 +199,7 @@ router.post('/initialize', async (req, res) => {
   const startedAt = new Date();
   db.prepare(
     "UPDATE restaurants SET billing_cycle = 'trial', licence_started_at = ?, licence_expires_at = ? WHERE id = ?"
-  ).run(startedAt.toISOString(), dateAfterUtcDays(7, startedAt), rid);
+  ).run(startedAt.toISOString(), dateAfterUtcDays(14, startedAt), rid);
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userRes.lastInsertRowid));
   const recoveryCodes = generateRecoveryCodes();

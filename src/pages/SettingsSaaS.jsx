@@ -449,7 +449,7 @@ export default function SettingsSaaS() {
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-zinc-900">Subscription &amp; Licence</h2>
-            <p className="text-xs text-zinc-600">Choose a monthly or annual package for shop ID #{form?.id || restaurant?.id}. Payment is handled manually by TableFlow.</p>
+            <p className="text-xs text-zinc-600">Choose a monthly or annual package for shop ID #{form?.id || restaurant?.id}. Payment is handled manually by HostMesh.</p>
             <p className="mt-1 text-xs text-zinc-600">Licence ID: <code className="font-mono-num select-all text-zinc-800">{form?.licence_id || restaurant?.licence_id || 'Not assigned'}</code></p>
           </div>
           {subscription && (
@@ -461,7 +461,7 @@ export default function SettingsSaaS() {
                   : 'border-emerald-200 bg-emerald-50 text-emerald-800'
             }`}>
               <span className="font-semibold capitalize">{subscription.state.replace('_', ' ')}</span>
-            {' · '}{subscription.billingCycle === 'trial' ? '7-day Trial' : subscription.billingCycle === 'monthly' ? 'Monthly' : 'Annual'}
+            {' · '}{subscription.billingCycle === 'trial' ? '14-day Trial' : subscription.billingCycle === 'monthly' ? 'Monthly' : 'Annual'}
               {subscription.expiresAt && (
                 <> · Valid until <span className="font-mono-num font-semibold">{subscription.expiresAt}</span> ({Math.max(0, subscription.daysLeft)} days left)</>
               )}
@@ -481,10 +481,10 @@ export default function SettingsSaaS() {
             className="tf-input mt-1.5 w-full px-3 py-2 text-sm"
           >
             <option value="monthly">Monthly</option>
-            <option value="annual">Annual (save 2 months)</option>
+            <option value="annual">Annual (2 months free)</option>
           </select>
         </label>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {PLANS.map((p) => {
             const active = (form.plan || 'starter') === p.id;
             const selected = planForm.plan === p.id;
@@ -642,7 +642,7 @@ export default function SettingsSaaS() {
               <input
                 value={form.backup_dir || ''}
                 onChange={(e) => setForm({ ...form, backup_dir: e.target.value })}
-                placeholder="e.g. D:\\TableFlowBackups or /mnt/backup"
+                placeholder="e.g. D:\\HostMeshBackups or /mnt/backup"
                 className="tf-input min-w-0 font-mono-num px-3 py-2 text-xs"
               />
               <button type="button" onClick={saveSettings} className="tf-btn-secondary shrink-0 px-4 py-2 text-xs">

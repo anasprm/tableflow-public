@@ -1892,7 +1892,7 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
   }
   if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'plan') && req.body.plan !== req.restaurant.plan) {
     if (process.env.ALLOW_PLAN_SWITCH === '1') {
-      const validPlan = ['starter', 'growth', 'pro'].includes(req.body.plan) ? req.body.plan : req.restaurant.plan;
+      const validPlan = ['starter', 'growth', 'pro', 'enterprise'].includes(req.body.plan) ? req.body.plan : req.restaurant.plan;
       updates.push('plan = ?');
       params.push(validPlan);
       changed.push('plan');
@@ -1916,7 +1916,7 @@ router.post('/plan/activate', requireRole('owner'), async (req, res) => {
   const rid = req.restaurant.id;
   const { plan, licenceKey } = req.body || {};
   const requestedBillingCycle = String(req.body?.billingCycle || '').trim().toLowerCase();
-  if (!['starter', 'growth', 'pro'].includes(plan)) {
+  if (!['starter', 'growth', 'pro', 'enterprise'].includes(plan)) {
     return res.status(400).json({ error: 'Select a valid package.' });
   }
   if (requestedBillingCycle && !['annual', 'monthly'].includes(requestedBillingCycle)) {
@@ -2126,7 +2126,7 @@ router.post('/backup/verify', requireRole('owner'), (req, res) => {
     filename,
     path: fullPath,
     sizeBytes: fs.statSync(fullPath).size,
-    message: 'Backup integrity header verified. To restore cleanly, stop TableFlow, keep a copy of the current DB, and replace tableflow.sqlite with this file.',
+    message: 'Backup integrity header verified. To restore cleanly, stop HostMesh, keep a copy of the current DB, and replace tableflow.sqlite with this file.',
   });
 });
 
@@ -2208,7 +2208,7 @@ router.post('/cloud-backup/restore', requireRole('owner'), async (req, res) => {
       return res.status(502).json({ error: 'Downloaded cloud backup is not a valid SQLite database.' });
     }
     logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cloud_backup_restored', entity: 'backup', entityId: filename, details: { sizeBytes: fs.statSync(fullPath).size, chunks: chunkCount } });
-    res.json({ ok: true, filename, path: fullPath, sizeBytes: fs.statSync(fullPath).size, message: 'Cloud backup downloaded. Stop TableFlow and replace tableflow.sqlite only after keeping a copy of the current database.' });
+    res.json({ ok: true, filename, path: fullPath, sizeBytes: fs.statSync(fullPath).size, message: 'Cloud backup downloaded. Stop HostMesh and replace tableflow.sqlite only after keeping a copy of the current database.' });
 });
 
 router.post('/sync/flush', requireRole('owner', 'manager'), async (req, res) => {

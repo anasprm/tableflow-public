@@ -6,12 +6,18 @@ export const PLAN_FEATURES = {
     'table_qr', 'table_orders', 'table_alerts', 'kitchen', 'staff',
     'revenue', 'delivery', 'customers', 'promos', 'inventory',
   ],
+  enterprise: [
+    'overview', 'menu', 'qr', 'tables', 'billing', 'settings',
+    'table_qr', 'table_orders', 'table_alerts', 'kitchen', 'staff',
+    'revenue', 'delivery', 'customers', 'promos', 'inventory', 'cctv',
+  ],
 };
 
 export const PLAN_PRICING_ANNUAL = {
-  starter: { price: 9990, monthlyEquivalent: 833, regularAnnual: 11988, savings: 1998, billingCycle: 'annual' },
-  growth: { price: 24990, monthlyEquivalent: 2083, regularAnnual: 29988, savings: 4998, billingCycle: 'annual' },
-  pro: { price: 39990, monthlyEquivalent: 3333, regularAnnual: 47988, savings: 7998, billingCycle: 'annual' },
+  starter: { price: 3990, monthlyEquivalent: 333, regularAnnual: 4788, savings: 798, billingCycle: 'annual' },
+  growth: { price: 7990, monthlyEquivalent: 666, regularAnnual: 9588, savings: 1598, billingCycle: 'annual' },
+  pro: { price: 12990, monthlyEquivalent: 1083, regularAnnual: 15588, savings: 2598, billingCycle: 'annual' },
+  enterprise: { price: 21990, monthlyEquivalent: 1833, regularAnnual: 26388, savings: 4398, billingCycle: 'annual' },
 };
 
 export function hasPlanFeature(planId, feature) {

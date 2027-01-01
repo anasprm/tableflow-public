@@ -88,17 +88,11 @@ router.post('/demo', authLimiter, (req, res) => {
 // POST /api/auth/register — SaaS workspace signup
 router.post('/register', authLimiter, (req, res) => {
   const { restaurantName, ownerName, email, password, cuisine, currencySymbol, upiId, phone, plan } = req.body || {};
-  const requestedPlan = ['starter', 'growth', 'pro'].includes(plan) ? plan : 'starter';
-  if (plan !== undefined && !['starter', 'growth', 'pro'].includes(plan)) {
+  const requestedPlan = ['starter', 'growth', 'pro', 'enterprise'].includes(plan) ? plan : 'pro';
+  if (plan !== undefined && !['starter', 'growth', 'pro', 'enterprise'].includes(plan)) {
     return res.status(400).json({ error: 'Invalid package.' });
   }
-  if (requestedPlan !== 'starter') {
-    return res.status(400).json({
-      error: 'Paid packages require billing activation. Start with the Starter package or activate a valid licence.',
-      requiresBilling: true,
-    });
-  }
-  const validPlan = 'starter';
+  const validPlan = 'pro';
   if (!restaurantName || !ownerName || !email || !password) {
     return res.status(400).json({ error: 'Restaurant name, your name, email, and password are required' });
   }
@@ -135,7 +129,7 @@ router.post('/register', authLimiter, (req, res) => {
     UPDATE restaurants
     SET licence_id = ?, billing_cycle = 'trial', licence_started_at = ?, licence_expires_at = ?
     WHERE id = ?
-  `).run(crypto.randomUUID(), startedAt.toISOString(), dateAfterUtcDays(7, startedAt), rid);
+  `).run(crypto.randomUUID(), startedAt.toISOString(), dateAfterUtcDays(14, startedAt), rid);
 
   // Starter tables & categories so new SaaS workspace is immediately usable
   const insertTable = db.prepare('INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity) VALUES (?, ?, ?, ?, ?)');

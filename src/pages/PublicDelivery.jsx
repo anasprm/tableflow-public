@@ -249,7 +249,7 @@ export default function PublicDelivery() {
         <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
-            <span className="text-lg font-bold tracking-tight">{restaurant?.name || 'TableFlow'}</span>
+            <span className="text-lg font-bold tracking-tight">{restaurant?.name || 'HostMesh'}</span>
           </div>
           <div className="max-w-lg">
             <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Order confirmed</p>

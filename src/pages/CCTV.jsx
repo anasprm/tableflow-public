@@ -193,7 +193,7 @@ export default function CCTV() {
             </div>
           }
         >
-          <p className="text-xs leading-relaxed text-zinc-600">Existing timeline/NVR records outside TableFlow are not deleted.</p>
+          <p className="text-xs leading-relaxed text-zinc-600">Existing timeline/NVR records outside HostMesh are not deleted.</p>
         </PremiumModal>
       )}
 

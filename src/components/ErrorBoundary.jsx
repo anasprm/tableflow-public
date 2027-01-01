@@ -12,7 +12,7 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    console.error('TableFlow UI ErrorBoundary caught:', error, info);
+    console.error('HostMesh UI ErrorBoundary caught:', error, info);
   }
 
   render() {

@@ -67,7 +67,7 @@ export function generateTotpSecret() {
 }
 
 export function totpUri(secret, accountName) {
-  return `otpauth://totp/TableFlow:${encodeURIComponent(accountName)}?secret=${secret}&issuer=TableFlow&digits=6&period=30`;
+  return `otpauth://totp/HostMesh:${encodeURIComponent(accountName)}?secret=${secret}&issuer=HostMesh&digits=6&period=30`;
 }
 
 function totpCode(secret, timeStep) {
@@ -394,8 +394,8 @@ export function verifyManagerPin(restaurantId, pin, lockKey = null) {
 // Generate a deterministic offline-verifiable annual licence key (HMAC-SHA256)
 // Format: TF-<PLAN>-<EXPIRY_YEAR>-XXXX-XXXX-XXXX
 export function generateAnnualLicenceKey(restaurantId, plan, expiryYear = new Date().getUTCFullYear() + 1) {
-  if (!['starter', 'growth', 'pro'].includes(plan)) {
-    throw new Error('Invalid plan. Use starter, growth, or pro.');
+  if (!['starter', 'growth', 'pro', 'enterprise'].includes(plan)) {
+    throw new Error('Invalid plan. Use starter, growth, pro, or enterprise.');
   }
   const master = process.env.LICENCE_SECRET || SECRET;
   const yr = String(expiryYear);
@@ -409,7 +409,7 @@ export function generateAnnualLicenceKey(restaurantId, plan, expiryYear = new Da
 }
 
 export function generateSignedAnnualLicenceKey(licenceId, plan, expiryYear) {
-  if (!licenceId || !['starter', 'growth', 'pro'].includes(plan)) {
+  if (!licenceId || !['starter', 'growth', 'pro', 'enterprise'].includes(plan)) {
     throw new Error('A licence ID and valid package are required.');
   }
   if (!Number.isInteger(expiryYear) || expiryYear < new Date().getUTCFullYear() || expiryYear > new Date().getUTCFullYear() + 10) {
@@ -437,7 +437,7 @@ export function generateSignedAnnualLicenceKey(licenceId, plan, expiryYear) {
 }
 
 export function generateSignedMonthlyLicenceKey(licenceId, plan, expiresAt) {
-  if (!licenceId || !['starter', 'growth', 'pro'].includes(plan)) {
+  if (!licenceId || !['starter', 'growth', 'pro', 'enterprise'].includes(plan)) {
     throw new Error('A licence ID and valid package are required.');
   }
   const expiryDate = String(expiresAt || '');
@@ -474,13 +474,13 @@ export function generateSignedMonthlyLicenceKey(licenceId, plan, expiresAt) {
 
 // Verify signed monthly/annual keys and retain support for older HMAC keys.
 export function verifyAnnualLicenceKey(licenceId, plan, key, legacyRestaurantId = licenceId) {
-  if (!key || !['starter', 'growth', 'pro'].includes(plan)) {
+  if (!key || !['starter', 'growth', 'pro', 'enterprise'].includes(plan)) {
     return { valid: false, expiresAt: null, expiryYear: null, billingCycle: null };
   }
   const rawKey = String(key).trim();
   const cleanKey = rawKey.toUpperCase();
-  const monthlyMatch = /^TF-(STA|GRO|PRO)-M-(\d{4}-\d{2}-\d{2})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
   const licencePublicKey = process.env.LICENCE_PUBLIC_KEY || embeddedLicencePublicKey;
+  const monthlyMatch = /^TF-(STA|GRO|PRO|ENT)-M-(\d{4}-\d{2}-\d{2})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
   if (monthlyMatch && licencePublicKey) {
     const expiresAt = monthlyMatch[2];
     const parsedExpiry = new Date(`${expiresAt}T00:00:00.000Z`);
@@ -514,7 +514,7 @@ export function verifyAnnualLicenceKey(licenceId, plan, key, legacyRestaurantId 
       }
     } catch {}
   }
-  const signedMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
+  const signedMatch = /^TF-(STA|GRO|PRO|ENT)-(\d{4})-([A-Za-z0-9_-]{86})$/.exec(rawKey);
   if (signedMatch && licencePublicKey) {
     const expiryYear = Number(signedMatch[2]);
     try {
@@ -529,7 +529,7 @@ export function verifyAnnualLicenceKey(licenceId, plan, key, legacyRestaurantId 
       }
     } catch {}
   }
-  const annualMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([0-9A-F]{4})-([0-9A-F]{4})-([0-9A-F]{4})$/.exec(cleanKey);
+  const annualMatch = /^TF-(STA|GRO|PRO|ENT)-(\d{4})-([0-9A-F]{4})-([0-9A-F]{4})-([0-9A-F]{4})$/.exec(cleanKey);
   if (annualMatch) {
     const expiryYear = Number(annualMatch[2]);
     const expected = generateAnnualLicenceKey(legacyRestaurantId, plan, expiryYear);

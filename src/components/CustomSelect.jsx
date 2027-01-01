@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useId } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 
 /**
- * Accessible custom dropdown select styled to match TableFlow's design system.
+ * Accessible custom dropdown select styled to match HostMesh's design system.
  * Eliminates harsh native OS select triangles and black-bordered popups.
  */
 export default function CustomSelect({

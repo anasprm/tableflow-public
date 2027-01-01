@@ -258,7 +258,7 @@ export default function Layout() {
       <div className={`flex h-14 items-center border-b border-[#2f3439] ${isCompact ? 'justify-center px-2' : 'justify-between px-4'}`}>
         <button
           onClick={() => navigate('/app')}
-          title={restaurant?.name || 'TableFlow'}
+          title={restaurant?.name || 'HostMesh'}
           className="flex min-w-0 items-center gap-2.5 text-left"
         >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold tracking-tight text-white">
@@ -267,7 +267,7 @@ export default function Layout() {
           {!isCompact && (
             <div className="min-w-0">
               <div className="truncate text-[13px] font-semibold tracking-tight text-white">
-                {restaurant?.name || 'TableFlow'}
+                {restaurant?.name || 'HostMesh'}
               </div>
               <div className="truncate text-xs text-[#98a0a8]">
                 {currentPlan.name}
@@ -658,7 +658,7 @@ export default function Layout() {
         <main className="min-w-0 flex-1 pb-16 lg:pb-0">
           {offline && (
             <div role="status" className="sticky top-0 z-20 border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-semibold text-amber-900">
-              You are offline. TableFlow can keep the open screen visible; changes will not be sent until the connection returns.
+              You are offline. HostMesh can keep the open screen visible; changes will not be sent until the connection returns.
             </div>
           )}
           <Outlet />

@@ -87,7 +87,7 @@ test('first-run setup persists owner configuration and publishes a safe UPI snap
     assert.equal(restaurant.billing_cycle, 'trial');
     assert.equal(
       Date.parse(restaurant.licence_expires_at) - Date.parse(restaurant.licence_started_at),
-      7 * 86400000
+      14 * 86400000
     );
     assert.equal(restaurant.gstin, '32ABCDE1234F1Z5');
     assert.equal(restaurant.gst_type, 'regular');

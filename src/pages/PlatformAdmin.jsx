@@ -174,7 +174,7 @@ export default function PlatformAdmin() {
           <div className="rounded-xl bg-accent-soft p-2.5 text-accent"><ShieldCheck className="h-5 w-5" /></div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-accent">Restricted tools</p>
-            <h1 className="text-2xl font-bold">TableFlow Platform Admin</h1>
+            <h1 className="text-2xl font-bold">HostMesh Platform Admin</h1>
             <p className="mt-1 text-sm text-ink-2">Issue customer licences and publish unsigned Windows updates.</p>
           </div>
         </header>
@@ -234,9 +234,10 @@ export default function PlatformAdmin() {
                     onChange={(event) => setLicenseForm((form) => ({ ...form, plan: event.target.value }))}
                     className="tf-input mt-1.5 w-full px-3 py-2 text-sm"
                   >
-                    <option value="starter">Menu &amp; Billing</option>
+                    <option value="starter">Starter</option>
                     <option value="growth">Table Orders</option>
                     <option value="pro">Full Suite</option>
+                    <option value="enterprise">Enterprise</option>
                   </select>
                 </label>
                 <label className="tf-label">
@@ -307,7 +308,7 @@ export default function PlatformAdmin() {
                 <h2 className="text-base font-semibold">Publish a Windows update</h2>
               </div>
               <p className="mb-4 text-sm text-ink-2">
-                Publishing starts an unsigned Windows build in GitHub Actions. Installed TableFlow apps check the release feed at startup, download updates in the background, and install on exit.
+                Publishing starts an unsigned Windows build in GitHub Actions. Installed HostMesh apps check the release feed at startup, download updates in the background, and install on exit.
               </p>
               <p role="note" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 These installers are unsigned, so Windows may show a SmartScreen warning. Updates use GitHub over HTTPS and verify the package hash, but do not verify publisher identity. Only publish from your trusted repository.

@@ -35,7 +35,7 @@ export function LoginPage() {
       <div className="hidden min-h-screen flex-col justify-between overflow-hidden bg-[#18202f] p-10 text-white lg:flex">
         <Link to="/" className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
-          <span className="text-lg font-bold tracking-tight">TableFlow</span>
+          <span className="text-lg font-bold tracking-tight">HostMesh</span>
         </Link>
         <div className="max-w-xl">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-200">
@@ -51,7 +51,7 @@ export function LoginPage() {
         <div className="w-full max-w-md rounded-2xl border border-[#e5e8ef] bg-white p-6 shadow-[0_24px_70px_-38px_rgba(24,32,47,.28)] sm:p-8">
           <Link to="/" className="mb-7 flex items-center gap-2.5 lg:hidden">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#18202f] text-xs font-bold text-white">TF</span>
-            <span className="text-base font-bold tracking-tight">TableFlow</span>
+            <span className="text-base font-bold tracking-tight">HostMesh</span>
           </Link>
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#635bdb]">Workspace login</p>
@@ -173,7 +173,7 @@ export function SignupPage() {
       <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
         <Link to="/" className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
-          <span className="text-lg font-bold tracking-tight">TableFlow</span>
+          <span className="text-lg font-bold tracking-tight">HostMesh</span>
         </Link>
         <div className="max-w-xl">
           <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Create a restaurant workspace</p>
@@ -186,13 +186,13 @@ export function SignupPage() {
       <div className="w-full max-w-lg rounded-2xl border border-[#e5e8ef] bg-white p-6 shadow-[0_24px_70px_-38px_rgba(24,32,47,.28)] sm:p-8">
         <Link to="/" className="mb-5 flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#d9480f] text-xs font-bold text-white">TF</span>
-          <span className="text-base font-bold tracking-tight">TableFlow</span>
+          <span className="text-base font-bold tracking-tight">HostMesh</span>
         </Link>
         <h1 className="text-xl font-bold tracking-tight text-zinc-950">Create restaurant account</h1>
-        <p className="mt-1 text-sm text-zinc-500">Create a workspace with six tables, local POS, and recovery codes. It includes a 7-day trial.</p>
+        <p className="mt-1 text-sm text-zinc-500">Create a workspace with six tables, local POS, and recovery codes. It includes a 14-day trial.</p>
         {requiresLicence && (
           <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900">
-            {selectedPlan.name} ({selectedPrice.label}/{selectedPrice.period}) is selected. Your workspace starts with a 7-day trial. Payment is handled manually; after payment, enter the {billingCycle} licence key from TableFlow in Settings to continue using restaurant operations.
+            {selectedPlan.name} ({selectedPrice.label}/{selectedPrice.period}) is selected. Your workspace starts with a 14-day trial. Payment is handled manually; after payment, enter the {billingCycle} licence key from HostMesh in Settings to continue using restaurant operations.
           </div>
         )}
 
@@ -289,7 +289,7 @@ export function RecoveryPage() {
       <div className="hidden min-h-screen flex-col justify-between bg-[#18202f] p-10 text-white lg:flex">
         <Link to="/" className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-sm font-bold text-[#18202f]">TF</span>
-          <span className="text-lg font-bold tracking-tight">TableFlow</span>
+          <span className="text-lg font-bold tracking-tight">HostMesh</span>
         </Link>
         <div className="max-w-lg">
           <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Offline recovery</p>
@@ -302,7 +302,7 @@ export function RecoveryPage() {
       <div className="w-full max-w-md rounded-2xl border border-[#e5e8ef] bg-white p-6 shadow-[0_24px_70px_-38px_rgba(24,32,47,.28)] sm:p-8">
         <Link to="/" className="mb-6 flex items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-xs font-bold text-white">TF</span>
-          <span className="text-base font-bold tracking-tight">TableFlow</span>
+          <span className="text-base font-bold tracking-tight">HostMesh</span>
         </Link>
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-100 text-violet-700"><KeyRound className="h-5 w-5" /></div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-zinc-950">Recover your workspace</h1>

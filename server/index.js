@@ -175,7 +175,7 @@ app.use((err, req, res, next) => {
 const PORT = Number(process.env.PORT || 3010);
 const HOST = process.env.HOST || '0.0.0.0';
 app.listen(PORT, HOST, () => {
-  console.log(`TableFlow local server running at http://localhost:${PORT}`);
+  console.log(`HostMesh local server running at http://localhost:${PORT}`);
   const lans = getLanUrls(PORT);
   if (lans.length > 0) {
     console.log(`LAN URL for shop tablets/KDS: ${lans.join(', ')}`);
