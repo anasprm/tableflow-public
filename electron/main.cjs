@@ -118,6 +118,7 @@ async function createWindow() {
   try {
     const status = await fetch(`${APP_URL}/api/setup/status`).then((r) => r.json());
     if (status?.needsSetup) initialUrl = `${APP_URL}/setup`;
+    else initialUrl = `${APP_URL}/login`;
   } catch {}
 
   const iconPath = getIconPath();

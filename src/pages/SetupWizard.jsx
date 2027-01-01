@@ -174,7 +174,7 @@ export default function SetupWizard() {
         </div>
         <p className="text-xs text-slate-400">Local-first · Free public setup · Offline recovery</p>
       </div>
-      <div className="flex min-h-screen items-center justify-center p-5 sm:p-8">
+      <div className="flex min-h-screen items-start justify-center p-5 sm:p-8">
       <div className="mx-auto w-full max-w-2xl">
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -349,8 +349,8 @@ export default function SetupWizard() {
           {step === 2 && (
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-[#141618]">Select Shop Package</h2>
-              <div className="grid gap-3 md:grid-cols-3">
-                {PLANS.filter((p) => p.id === 'starter').map((p) => {
+              <div className="grid gap-3 md:grid-cols-2">
+                {PLANS.map((p) => {
                   const selected = form.plan === p.id;
                   return (
                     <button
