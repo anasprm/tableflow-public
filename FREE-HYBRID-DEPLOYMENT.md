@@ -14,15 +14,23 @@ This deployment keeps restaurant operations on the local Windows computer, serve
 
 1. Deploy this repository to a free Vercel project and create a free Neon database.
 2. Set `NEON_DATABASE_URL` in the Vercel project environment.
-3. Create a Cloudflare Turnstile widget for the setup flow. Add `TURNSTILE_SECRET_KEY` to Vercel and set `TURNSTILE_ALLOWED_HOSTNAMES` to the exact allowed hostnames, including `localhost` and `127.0.0.1` for the desktop setup wizard.
-4. Set the public site key as `VITE_TURNSTILE_SITE_KEY` when building the desktop installer. For GitHub Actions releases, add it as a repository variable with that name. For local builds, add it to `.env.local`.
-5. Optionally set `PUBLIC_APP_URL` in Vercel to the deployed storefront base URL. The default is `https://tableflow-public.vercel.app`.
-
-The Turnstile site key is public; the secret key must stay in Vercel and must never be embedded in the installer or committed.
+3. Set a random `TABLEFLOW_PLATFORM_ADMIN_KEY` of at least 32 characters in Vercel. Keep it private; it is used to issue one-time setup codes.
+4. Optionally set `PUBLIC_APP_URL` in Vercel to the deployed storefront base URL. The default is `https://tableflow-public.vercel.app`.
 
 ## Tenant setup and secrets
 
-First-run setup generates independent 32-byte relay and backup secrets locally, saves them in the local SQLite restaurant record, and registers them with the provisioning API. New tenant creation requires Turnstile verification and is rate-limited per client IP. A retry proves possession of both tenant secrets before the API returns tenant details; knowing a public tenant ID is not sufficient.
+First-run setup generates independent 32-byte relay and backup secrets locally and saves them in SQLite. An operator issues a random one-time code through `/api/provision-invite`; the code expires after 24 hours and is atomically consumed when a new tenant is registered. Tenant provisioning remains rate-limited per client IP. A retry proves possession of both tenant secrets before the API returns tenant details; knowing a public tenant ID is not sufficient.
+
+Issue a code from PowerShell with the platform-admin key:
+
+```powershell
+$secureKey = Read-Host "Platform admin key" -AsSecureString
+$adminKey = [System.Net.NetworkCredential]::new('', $secureKey).Password
+Invoke-RestMethod -Method Post -Uri "https://tableflow-public.vercel.app/api/provision-invite" -Headers @{ "x-platform-admin-key" = $adminKey }
+Remove-Variable adminKey, secureKey
+```
+
+Give the returned code to the installer operator for that first-run setup. Never put the platform-admin key in the installer.
 
 The relay and backup secrets are per-tenant. Do not configure or use shared `TABLEFLOW_RELAY_SECRET` or `CLOUD_BACKUP_SECRET` values. Keep a protected copy of local database backups; losing the local tenant secrets means the remote relay and encrypted cloud backups cannot be accessed.
 
@@ -79,7 +87,7 @@ If the local computer is offline, customers can still see the last menu snapshot
 
 ## Before selling
 
-- Configure and verify the Vercel and Turnstile environment values.
+- Configure and verify `NEON_DATABASE_URL` and `TABLEFLOW_PLATFORM_ADMIN_KEY` in Vercel.
 - Create a clean test tenant through the desktop setup wizard.
 - Test public ordering, order import, status tracking, backup upload, and restore end-to-end.
 - Test cross-tenant access is refused.

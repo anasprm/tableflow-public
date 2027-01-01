@@ -16,12 +16,15 @@ function slugify(text) {
     .replace(/^-+|-+$/g, '') || 'restaurant';
 }
 
-async function provisionCloud(restaurantName, slug, publicTenantId, ownerEmail, relaySecret, backupSecret, turnstileToken = '') {
+async function provisionCloud(restaurantName, slug, publicTenantId, ownerEmail, relaySecret, backupSecret, provisioningCode = '') {
   const publicApiUrl = String(process.env.TABLEFLOW_PUBLIC_API_URL || 'https://tableflow-public.vercel.app/api/client-provision').trim();
   const provisionRes = await fetch(publicApiUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ restaurantName, slug, publicTenantId, ownerEmail, relaySecret, backupSecret, turnstileToken }),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(provisioningCode ? { 'X-TableFlow-Provisioning-Code': provisioningCode } : {}),
+    },
+    body: JSON.stringify({ restaurantName, slug, publicTenantId, ownerEmail, relaySecret, backupSecret }),
     signal: AbortSignal.timeout(15000),
   });
   if (!provisionRes.ok) {
@@ -214,40 +217,43 @@ router.post('/initialize', async (req, res) => {
     UPDATE restaurants SET cloud_sync_secret = ?, cloud_backup_secret = ? WHERE id = ?
   `).run(relaySecret, backupSecret, rid);
 
-  let cloudProvision = null;
-  try {
-    cloudProvision = await provisionCloud(
-      cleanRestaurantName,
-      slug,
-      publicTenantId,
-      cleanOwnerEmail,
-      relaySecret,
-      backupSecret,
-      String(req.body?.turnstileToken || '').trim()
-    );
-    if (cloudProvision.ok) {
-      db.prepare(`
-        UPDATE restaurants
-        SET public_qr_url = ?, cloud_sync_endpoint = ?, cloud_sync_secret = ?,
-            cloud_backup_endpoint = ?, cloud_backup_secret = ?
-        WHERE id = ?
-      `).run(
-        cloudProvision.publicUrl,
-        `${cloudProvision.publicUrl}/api/public-storefront`,
-        cloudProvision.relaySecret,
-        `${cloudProvision.publicUrl}/api/cloud-backup`,
-        cloudProvision.backupSecret,
-        rid
+  const provisioningCode = String(req.body?.provisioningCode || '').trim();
+  let cloudProvision = { ok: false, skipped: true, error: 'Enter a one-time online setup code to enable the public storefront.' };
+  if (provisioningCode) {
+    try {
+      cloudProvision = await provisionCloud(
+        cleanRestaurantName,
+        slug,
+        publicTenantId,
+        cleanOwnerEmail,
+        relaySecret,
+        backupSecret,
+        provisioningCode
       );
-      await pushPublicSnapshot(rid);
+      if (cloudProvision.ok) {
+        db.prepare(`
+          UPDATE restaurants
+          SET public_qr_url = ?, cloud_sync_endpoint = ?, cloud_sync_secret = ?,
+              cloud_backup_endpoint = ?, cloud_backup_secret = ?
+          WHERE id = ?
+        `).run(
+          cloudProvision.publicUrl,
+          `${cloudProvision.publicUrl}/api/public-storefront`,
+          cloudProvision.relaySecret,
+          `${cloudProvision.publicUrl}/api/cloud-backup`,
+          cloudProvision.backupSecret,
+          rid
+        );
+        await pushPublicSnapshot(rid);
+      }
+    } catch (err) {
+      cloudProvision = { ok: false, error: err.message };
     }
-  } catch (err) {
-    cloudProvision = { ok: false, error: err.message };
   }
   const setupRestaurant = sanitizeRestaurant(db.prepare('SELECT * FROM restaurants WHERE id=?').get(rid));
   const cloudProvisionStatus = cloudProvision?.ok
     ? { ok: true, publicUrl: cloudProvision.publicUrl, slug: cloudProvision.slug }
-    : { ok: false, error: cloudProvision?.error || 'Cloud setup failed.' };
+    : { ok: false, skipped: Boolean(cloudProvision?.skipped), error: cloudProvision?.error || 'Cloud setup failed.' };
   res.status(201).json({
     token,
     user: sanitizeUser(user),
@@ -275,7 +281,7 @@ router.post('/provision-cloud', requireAuth, async (req, res) => {
       r.email,
       relaySecret,
       backupSecret,
-      String(req.body?.turnstileToken || '').trim()
+      String(req.body?.provisioningCode || '').trim()
     );
     db.prepare(`
       UPDATE restaurants

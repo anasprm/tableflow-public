@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, HardDrive, Globe, ShieldCheck } from 'lucide-react';
 import { apiFetch, setToken } from '../lib/api.js';
@@ -11,65 +11,6 @@ const COMMON_WEAK_PINS = new Set([
   '1234', '4321', '1212', '2580', '0852', '1000', '2000', '123456', '654321', '000000', '111111',
 ]);
 
-let turnstileScriptPromise;
-
-function loadTurnstile() {
-  if (window.turnstile) return Promise.resolve();
-  if (!turnstileScriptPromise) {
-    turnstileScriptPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.async = true;
-      script.defer = true;
-      script.onload = resolve;
-      script.onerror = () => reject(new Error('Could not load the anti-abuse verification service.'));
-      document.head.appendChild(script);
-    });
-  }
-  return turnstileScriptPromise;
-}
-
-function TurnstileChallenge({ siteKey, onToken }) {
-  const containerRef = useRef(null);
-  const onTokenRef = useRef(onToken);
-  const [loadError, setLoadError] = useState(false);
-
-  useEffect(() => {
-    onTokenRef.current = onToken;
-  }, [onToken]);
-
-  useEffect(() => {
-    let active = true;
-    let widgetId;
-    loadTurnstile().then(() => {
-      if (!active || !containerRef.current) return;
-      widgetId = window.turnstile.render(containerRef.current, {
-        sitekey: siteKey,
-        action: 'tableflow-provision',
-        callback: (token) => onTokenRef.current(token),
-        'expired-callback': () => onTokenRef.current(''),
-        'error-callback': () => onTokenRef.current(''),
-      });
-    }).catch(() => {
-      if (active) setLoadError(true);
-      onTokenRef.current('');
-    });
-
-    return () => {
-      active = false;
-      if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
-      onTokenRef.current('');
-    };
-  }, [siteKey]);
-
-  return (
-    <div>
-      <div ref={containerRef} className="min-h-[65px]" />
-      {loadError && <p role="alert" className="text-xs text-red-700">Verification could not load. Check the internet connection or continue with local-only setup.</p>}
-    </div>
-  );
-}
-
 export default function SetupWizard() {
   const navigate = useNavigate();
   const { refreshAuth } = useAuth();
@@ -79,8 +20,7 @@ export default function SetupWizard() {
   const [error, setError] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState([]);
   const [cloudStatus, setCloudStatus] = useState(null);
-  const [turnstileToken, setTurnstileToken] = useState('');
-  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+  const [provisioningCode, setProvisioningCode] = useState('');
   const [form, setForm] = useState({
     restaurantName: '',
     address: '',
@@ -115,18 +55,26 @@ export default function SetupWizard() {
     e.preventDefault();
     setError('');
     setSubmitting(true);
-    setCloudStatus({ phase: 'setting' });
+    setCloudStatus(provisioningCode.trim() ? { phase: 'setting' } : { phase: 'skipped' });
     try {
       const { passwordConfirm, ownerPin, ownerPinConfirm, ...setupForm } = form;
       const res = await apiFetch('/api/setup/initialize', {
         method: 'POST',
-        body: { ...setupForm, pin: ownerPin, turnstileToken },
+        body: { ...setupForm, pin: ownerPin, provisioningCode: provisioningCode.trim() },
       });
       setToken(res.token);
       if (form.publicQrUrl) setPublicQrBaseUrl(form.publicQrUrl);
       await refreshAuth();
       setRecoveryCodes(res.recoveryCodes || []);
-      setCloudStatus(res.cloudProvision?.ok ? { phase: 'success', ...res.cloudProvision } : { phase: 'failed', error: res.cloudProvision?.error || 'Cloud setup failed.' });
+      if (res.cloudProvision?.ok) {
+        setProvisioningCode('');
+        setCloudStatus({ phase: 'success', ...res.cloudProvision });
+      } else {
+        setCloudStatus({
+          phase: res.cloudProvision?.skipped ? 'skipped' : 'failed',
+          error: res.cloudProvision?.error || 'Cloud setup failed.',
+        });
+      }
     } catch (err) {
       setError(err.message);
       setCloudStatus({ phase: 'failed', error: err.message });
@@ -138,12 +86,14 @@ export default function SetupWizard() {
   const retryCloud = async () => {
     setCloudStatus({ phase: 'setting' });
     try {
-      const res = await apiFetch('/api/setup/provision-cloud', { method: 'POST', body: { turnstileToken } });
+      const res = await apiFetch('/api/setup/provision-cloud', {
+        method: 'POST',
+        body: { provisioningCode: provisioningCode.trim() },
+      });
+      setProvisioningCode('');
       setCloudStatus({ phase: 'success', ...res });
     } catch (err) {
       setCloudStatus({ phase: 'failed', error: err.message });
-    } finally {
-      setTurnstileToken('');
     }
   };
 
@@ -171,19 +121,31 @@ export default function SetupWizard() {
             {recoveryCodes.map((code) => <code key={code} className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-center text-sm font-bold tracking-widest text-violet-900">{code}</code>)}
           </div>
           {cloudStatus?.phase === 'setting' && <p className="mt-5 rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm font-medium text-violet-900">Setting up online storefront…</p>}
-          {cloudStatus?.phase === 'failed' && (
+          {(cloudStatus?.phase === 'failed' || cloudStatus?.phase === 'skipped') && (
             <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-              <p className="font-semibold">Online storefront setup failed.</p>
+              <p className="font-semibold">{cloudStatus.phase === 'skipped' ? 'Online storefront setup is pending.' : 'Online storefront setup failed.'}</p>
               <p className="mt-1 text-xs">{cloudStatus.error}</p>
-              {turnstileSiteKey && (
-                <div className="mt-3">
-                  <p className="mb-1 text-xs">Verify before retrying online setup:</p>
-                  <TurnstileChallenge siteKey={turnstileSiteKey} onToken={setTurnstileToken} />
-                </div>
-              )}
-              <div className="mt-3 flex gap-2">
-                <button type="button" onClick={retryCloud} className="tf-btn-dark px-3 py-2 text-xs">Retry cloud setup</button>
-                <button type="button" onClick={() => navigate('/app')} className="tf-btn-secondary px-3 py-2 text-xs">Continue local-only</button>
+              <label className="mt-3 block text-xs font-medium">
+                One-time online setup code
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={provisioningCode}
+                  onChange={(event) => setProvisioningCode(event.target.value)}
+                  className="tf-input mt-1 px-3 py-2 text-sm"
+                  placeholder="Get a code from TableFlow support"
+                />
+              </label>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={retryCloud}
+                  disabled={!provisioningCode.trim() || cloudStatus.phase === 'setting'}
+                  className="tf-btn-dark px-3 py-2 text-xs disabled:opacity-60"
+                >
+                  Set up online ordering
+                </button>
+                <button type="button" onClick={() => navigate('/app')} className="tf-btn-secondary px-3 py-2 text-xs">Continue to POS</button>
               </div>
             </div>
           )}
@@ -497,16 +459,22 @@ export default function SetupWizard() {
                 )}
               </div>
 
-              {turnstileSiteKey ? (
-                <div className="rounded-xl border border-[#e5e3dc] bg-white p-4">
-                  <p className="mb-2 text-xs font-medium text-[#344054]">Verify online tenant setup</p>
-                  <TurnstileChallenge siteKey={turnstileSiteKey} onToken={setTurnstileToken} />
-                </div>
-              ) : (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                  Online setup verification is not configured in this build. You can continue with local-only setup and configure online services later.
+              <div className="rounded-xl border border-[#e5e3dc] bg-white p-4">
+                <label className="block text-xs font-medium text-[#344054]">
+                  One-time online setup code
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={provisioningCode}
+                    onChange={(event) => setProvisioningCode(event.target.value)}
+                    className="tf-input mt-2 px-3 py-2 text-sm"
+                    placeholder="Get a code from TableFlow support"
+                  />
+                </label>
+                <p className="mt-2 text-xs text-[#636b73]">
+                  A one-time code enables the public customer menu and online ordering. Leave blank to finish local setup and enable online ordering later.
                 </p>
-              )}
+              </div>
 
               <div className="flex items-center gap-2 text-xs text-[#636b73]">
                 <ShieldCheck className="h-4 w-4 text-[#166534]" />

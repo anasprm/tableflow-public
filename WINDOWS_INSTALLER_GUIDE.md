@@ -36,8 +36,16 @@ Output installer: `release\TableFlow-Setup-1.0.0.exe`
 1. **Run `TableFlow-Setup-1.0.0.exe`** — creates Desktop & Start Menu shortcuts and keeps `%APPDATA%\TableFlow\` data safe across future updates.
 2. **Complete the First-Run Setup Wizard** (`/setup` opens automatically on a fresh install):
    - **Step 1**: Shop name, address, phone, GST/tax rate, UPI ID, owner email & password, initial table count.
-   - **Step 2**: Choose package (**Menu & Billing** ₹999/mo, **Table Orders** ₹2,499/mo, or **Full Suite** ₹3,999/mo).
-   - **Step 3**: Confirm local SQLite database path and optionally enter the online QR URL.
+   - **Step 2**: Set up **Menu & Billing (Starter)** at ₹9,990/year. To activate **Table Orders (Growth, ₹24,990/year)** or **Full Suite (₹39,990/year)**, issue an annual licence after setup and enter it in Settings.
+   - **Step 3**: Confirm local SQLite database path, enter the one-time online setup code, and optionally enter a custom online QR URL.
+   - The code enables the public storefront and expires after 24 hours or first use. Generate one from the deployed API using the protected platform-admin key:
+     ```powershell
+     $secureKey = Read-Host "Platform admin key" -AsSecureString
+     $adminKey = [System.Net.NetworkCredential]::new('', $secureKey).Password
+     Invoke-RestMethod -Method Post -Uri "https://tableflow-public.vercel.app/api/provision-invite" -Headers @{ "x-platform-admin-key" = $adminKey }
+     Remove-Variable adminKey, secureKey
+     ```
+     Give the returned `code` to the installer operator. Do not share the platform-admin key.
 3. **Connect online QR (only if customers scan over 4G/5G)**:
    - Install Cloudflare Tunnel once: `winget install --id Cloudflare.cloudflared`
    - Run `scripts\setup-qr-tunnel.bat` (or set up a permanent named tunnel with `menu.shopdomain.com`).

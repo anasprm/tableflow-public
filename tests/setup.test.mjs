@@ -65,6 +65,7 @@ test('first-run setup persists owner configuration and publishes a safe UPI snap
         enforceHours: false,
         taxRate: 7.5,
         tableCount: 3,
+        provisioningCode: 'a'.repeat(32),
       }),
     });
 

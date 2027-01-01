@@ -5,10 +5,7 @@
 - [ ] Free Vercel project deployed
 - [ ] Free Neon database created
 - [x] `NEON_DATABASE_URL` set (connection test still required)
-- [x] Cloudflare Turnstile `TURNSTILE_SECRET_KEY` set in Vercel (owner confirmed)
-- [x] Turnstile allowed hostnames set, including `localhost` and `127.0.0.1`
-- [x] `VITE_TURNSTILE_SITE_KEY` set in Vercel (owner confirmed)
-- [ ] GitHub Actions `VITE_TURNSTILE_SITE_KEY` repository variable set for release builds
+- [ ] `TABLEFLOW_PLATFORM_ADMIN_KEY` (32+ random characters) set in Vercel
 - [x] Full dependency audit reports zero vulnerabilities
 - [ ] Per-tenant relay and backup secrets provisioned by first-run setup
 - [ ] Public Vercel URL recorded
@@ -16,7 +13,7 @@
 - [ ] Local Settings backup endpoint configured
 - [ ] Public snapshot synced
 - [ ] Cross-tenant snapshot/order/backup isolation tests pass
-- [ ] Provisioning rate-limit and proof-of-possession tests pass
+- [ ] One-time provisioning-code, rate-limit, and proof-of-possession tests pass
 - [ ] Online delivery/pickup storefront tested from a real phone
 - [ ] Online table QR tested from a real phone
 - [ ] Online order appears locally within 15 seconds

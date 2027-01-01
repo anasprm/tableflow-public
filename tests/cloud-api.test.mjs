@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { handleClientProvision } from '../api/client-provision.js';
+import { handleProvisionInvite } from '../api/provision-invite.js';
 import { handlePublicStorefront } from '../api/public-storefront.js';
 import { handleCloudBackup } from '../api/cloud-backup.js';
 
 process.env.NEON_DATABASE_URL = 'postgresql://unit-test.invalid/tableflow';
-process.env.TURNSTILE_SECRET_KEY = 'unit-test-turnstile-secret';
 
 const tenantA = {
   tenant_id: '11111111-1111-4111-8111-111111111111',
@@ -213,9 +214,9 @@ test('cloud backup requires the matching tenant secret and scopes stored data by
   assert.equal(otherTenantResponse.statusCode, 404);
 });
 
-test('new tenant provisioning requires Turnstile, and retries require proof of both tenant secrets', async () => {
+test('new tenant provisioning requires a one-time code, and retries require proof of both tenant secrets', async () => {
   const tenants = [];
-  let turnstileCalls = 0;
+  const inviteHashes = new Set([crypto.createHash('sha256').update('A'.repeat(32)).digest('hex')]);
   const sql = async (strings, ...values) => {
     const text = strings.join('?');
     if (text.includes('SELECT tenant_id, slug, relay_secret, backup_secret')) {
@@ -225,19 +226,19 @@ test('new tenant provisioning requires Turnstile, and retries require proof of b
     if (text.includes('SELECT slug FROM tableflow_public_tenants')) {
       return tenants.some((row) => row.slug === values[0]) ? [{ slug: values[0] }] : [];
     }
-    if (text.includes('INSERT INTO tableflow_public_tenants')) {
-      const [tenant_id, slug, restaurant_name, owner_email, relay_secret, backup_secret] = values;
+    if (text.includes('WITH claimed_invite')) {
+      const [usedByTenantId, codeHash, tenant_id, slug, restaurant_name, owner_email, relay_secret, backup_secret] = values;
+      if (!inviteHashes.has(codeHash)) return [];
+      inviteHashes.delete(codeHash);
       tenants.push({ tenant_id, slug, restaurant_name, owner_email, relay_secret, backup_secret });
+      assert.equal(usedByTenantId, tenant_id);
+      return [{ tenant_id, slug }];
     }
     return [];
   };
   const dependencies = {
     getDatabase: () => sql,
     checkRateLimit: async () => true,
-    verifyTurnstile: async (token) => {
-      turnstileCalls += 1;
-      return token === 'verified-token';
-    },
   };
   const baseRequest = {
     method: 'POST',
@@ -252,38 +253,78 @@ test('new tenant provisioning requires Turnstile, and retries require proof of b
     },
   };
   const blockedResponse = responseRecorder();
-  await handleClientProvision({ ...baseRequest, body: { ...baseRequest.body, turnstileToken: 'invalid' } }, blockedResponse, dependencies);
+  await handleClientProvision({ ...baseRequest, headers: { ...baseRequest.headers, 'x-tableflow-provisioning-code': 'B'.repeat(32) } }, blockedResponse, dependencies);
   assert.equal(blockedResponse.statusCode, 403);
   assert.equal(tenants.length, 0);
 
-  let verifyAfterRateLimit = false;
   const limitedResponse = responseRecorder();
-  await handleClientProvision({ ...baseRequest, body: { ...baseRequest.body, turnstileToken: 'verified-token' } }, limitedResponse, {
+  await handleClientProvision({ ...baseRequest, headers: { ...baseRequest.headers, 'x-tableflow-provisioning-code': 'A'.repeat(32) } }, limitedResponse, {
     ...dependencies,
     checkRateLimit: async () => false,
-    verifyTurnstile: async () => { verifyAfterRateLimit = true; return true; },
   });
   assert.equal(limitedResponse.statusCode, 429);
-  assert.equal(verifyAfterRateLimit, false);
 
   const createdResponse = responseRecorder();
-  await handleClientProvision({ ...baseRequest, body: { ...baseRequest.body, turnstileToken: 'verified-token' } }, createdResponse, dependencies);
+  await handleClientProvision({
+    ...baseRequest,
+    headers: { ...baseRequest.headers, 'x-tableflow-provisioning-code': 'A'.repeat(32) },
+  }, createdResponse, dependencies);
   assert.equal(createdResponse.statusCode, 201);
   assert.equal(tenants.length, 1);
-  assert.equal(turnstileCalls, 2);
 
   const successfulRetry = responseRecorder();
-  await handleClientProvision({ ...baseRequest, body: { ...baseRequest.body, turnstileToken: '' } }, successfulRetry, dependencies);
+  await handleClientProvision(baseRequest, successfulRetry, dependencies);
   assert.equal(successfulRetry.statusCode, 200);
   assert.equal(successfulRetry.body.relaySecret, baseRequest.body.relaySecret);
-  assert.equal(turnstileCalls, 2);
 
   const unauthorizedRetry = responseRecorder();
   await handleClientProvision({
     ...baseRequest,
-    body: { ...baseRequest.body, relaySecret: '1'.repeat(64), turnstileToken: '' },
+    body: { ...baseRequest.body, relaySecret: '1'.repeat(64) },
   }, unauthorizedRetry, dependencies);
   assert.equal(unauthorizedRetry.statusCode, 401);
   assert.equal(unauthorizedRetry.body.relaySecret, undefined);
-  assert.equal(turnstileCalls, 2);
+
+  const reusedCodeRequest = {
+    ...baseRequest,
+    body: { ...baseRequest.body, publicTenantId: '44444444-4444-4444-8444-444444444444' },
+    headers: { ...baseRequest.headers, 'x-tableflow-provisioning-code': 'A'.repeat(32) },
+  };
+  const reusedCodeResponse = responseRecorder();
+  await handleClientProvision(reusedCodeRequest, reusedCodeResponse, dependencies);
+  assert.equal(reusedCodeResponse.statusCode, 403);
+  assert.equal(tenants.length, 1);
+});
+
+test('provisioning invite codes are issued only with the platform admin key and only their hash is stored', async () => {
+  const adminKey = 'test-provision-admin-key'.padEnd(32, '!');
+  process.env.TABLEFLOW_PLATFORM_ADMIN_KEY = adminKey;
+  let insertedHash = '';
+  let databaseCalls = 0;
+  const sql = async (strings, ...values) => {
+    const text = strings.join('?');
+    databaseCalls += 1;
+    if (text.includes('SELECT COUNT(*)')) return [{ count: 0 }];
+    if (text.includes('INSERT INTO tableflow_provision_invites')) {
+      insertedHash = values[0];
+      return [{ expires_at: '2027-01-02T00:00:00Z' }];
+    }
+    return [];
+  };
+  const dependencies = { getDatabase: () => sql };
+  const unauthorizedResponse = responseRecorder();
+  await handleProvisionInvite({ method: 'POST', headers: {} }, unauthorizedResponse, dependencies);
+  assert.equal(unauthorizedResponse.statusCode, 401);
+  assert.equal(databaseCalls, 0);
+
+  const response = responseRecorder();
+  await handleProvisionInvite({
+    method: 'POST',
+    headers: { 'x-platform-admin-key': adminKey },
+  }, response, dependencies);
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.headers['Cache-Control'], 'no-store');
+  assert.equal(response.body.code.length, 32);
+  assert.equal(response.body.expiresAt, '2027-01-02T00:00:00Z');
+  assert.equal(insertedHash, crypto.createHash('sha256').update(response.body.code).digest('hex'));
 });

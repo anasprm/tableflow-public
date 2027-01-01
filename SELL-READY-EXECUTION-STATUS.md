@@ -6,10 +6,10 @@
 - Order acknowledgement and order-status mutations include the authenticated tenant ID in their database predicates.
 - Local queued order-status sync now sends the API's expected top-level payload.
 - Cloud backup upload and restore authenticate against the tenant's stored backup secret and query only that tenant's backup rows.
-- New tenant provisioning requires Cloudflare Turnstile and applies an atomic per-IP hourly rate limit.
+- New tenant provisioning requires an operator-issued, single-use code and applies an atomic per-IP hourly rate limit.
 - Provisioning retries require possession of both locally generated per-tenant secrets; tenant IDs alone cannot retrieve them.
 - Relay and backup secrets are excluded from login, session, settings, and setup responses and cannot be changed through Settings.
-- The installer build can receive the public Turnstile site key without embedding the secret key.
+- Installer builds do not need CAPTCHA keys; one-time provisioning codes are entered during first-run setup.
 - Full and production-only `npm audit` report zero vulnerabilities after the dependency override.
 - Electron was upgraded to patched 42.11.18; vulnerable archive extraction dependencies were replaced.
 - POS financial endpoints now reject direct bill-status edits, settled-bill edits, overpayments, repeated settlement, and unauthorized discounts/item voids; partial-payment refunds require an explicit refund record.
@@ -48,13 +48,12 @@ The Linux cross-build is not a substitute for clean Windows install/upgrade/unin
 
 ## Not complete
 
-- The last deployment investigation found production on commit `2a55f25`; its provisioning code predates the Turnstile and tenant-isolation fixes in this worktree. Verify the live deployment before release.
+- The last deployment investigation found production on commit `2a55f25`; it predates the one-time provisioning-code flow and tenant-isolation fixes in this worktree. Deploy and verify the updated API before release.
 - The last `main` preview inspected was a failed `npm install`; Vercel's detailed build-log panel did not load, so its exact failure cause was unconfirmed.
-- The Cloudflare Turnstile widget allows `tableflow-public.vercel.app`, `localhost`, and `127.0.0.1`. The owner confirms both `TURNSTILE_SECRET_KEY` and `VITE_TURNSTILE_SITE_KEY` are now set in Vercel; secret values were not inspected.
+- Configure `TABLEFLOW_PLATFORM_ADMIN_KEY` in Vercel before issuing online setup codes. Remove the obsolete CAPTCHA environment values after deployment.
 - The worktree contains many unrelated changes and generated crawl output. Publish only reviewed release files; do not push the entire worktree.
 - Vercel has a `NEON_DATABASE_URL` variable, but its connection has not been tested.
 - Real database-backed provisioning, public order, backup, and restore flows still need an end-to-end deployment test.
-- The GitHub Actions repository variable `VITE_TURNSTILE_SITE_KEY` still needs confirmation for installer builds.
 - Full endpoint permission/validation/request/retry audit
 - Full transaction/migration acceptance
 - Full simultaneous payment/stock acceptance

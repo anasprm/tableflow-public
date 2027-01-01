@@ -4,6 +4,7 @@
     { "source": "/api/public-storefront", "destination": "/api/public-storefront.js" },
     { "source": "/api/public-storefront/(.*)", "destination": "/api/public-storefront.js" },
     { "source": "/api/client-provision", "destination": "/api/client-provision.js" },
+    { "source": "/api/provision-invite", "destination": "/api/provision-invite.js" },
     { "source": "/api/public/(.*)", "destination": "/api/public-storefront.js" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

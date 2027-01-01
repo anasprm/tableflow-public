@@ -17,8 +17,6 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
-    env:
-      VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,13 +32,6 @@ jobs:
 
       - name: Audit release dependencies
         run: npm audit --audit-level=moderate
-
-      - name: Validate Turnstile site key
-        shell: pwsh
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:VITE_TURNSTILE_SITE_KEY)) {
-            throw 'Set the VITE_TURNSTILE_SITE_KEY repository variable before building a release.'
-          }
 
       - name: Set release version
         shell: pwsh

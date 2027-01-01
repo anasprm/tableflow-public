@@ -1,6 +1,6 @@
 TableFlow-Setup-1.0.0.exe
-8014e3a5d4729780ce690e7cbfc37fa0e23c933662a681c11d995582a1763da7
-122150844 bytes
+a072bfcd6a9436024a819e7add4ea8d25f5c702d1c44a9c2dc424a06321f7e2f
+131958996 bytes
 
-Built with `npm run dist:win` from the current full-improvement branch.
+Built with `npm run dist:win` from the worktree based on commit `3d9f5b2`; invite-code changes still need to be deployed to Vercel for online provisioning.
 Code signing was skipped because no code-signing certificate is configured.
