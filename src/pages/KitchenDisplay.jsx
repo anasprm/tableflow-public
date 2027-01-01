@@ -217,7 +217,7 @@ export default function KitchenDisplay() {
           <p className="mt-1 text-xs text-zinc-500">New table QR and online orders appear here.</p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visibleOrders.map((order) => {
             const stripe =
               order.kitchen_status === 'new'
@@ -231,7 +231,7 @@ export default function KitchenDisplay() {
             const ChannelIcon = order.channel === 'delivery' ? Bike : order.channel === 'pickup' ? ShoppingBag : UtensilsCrossed;
 
             return (
-              <div key={order.id} className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#2a2f33] border-t-[3px] bg-[#181b1e] ${stripe}`}>
+              <div key={order.id} className={`flex max-h-[34rem] min-w-0 flex-col overflow-hidden rounded-xl border border-[#2a2f33] border-t-[3px] bg-[#181b1e] ${stripe}`}>
                 <div className="border-b border-[#2a2f33]/80 px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -271,7 +271,7 @@ export default function KitchenDisplay() {
                   {order.notes && <span className="mt-0.5 block text-amber-300/90">Note: {order.notes}</span>}
                 </div>
 
-                <div className="flex-1 divide-y divide-zinc-800/60 px-4 py-1">
+                <div className="min-h-0 flex-1 divide-y divide-zinc-800/60 overflow-y-auto px-4 py-1">
                   {(order.items || []).filter((i) => i.item_status !== 'voided').map((item) => {
                     const done = item.item_status === 'ready' || item.item_status === 'served';
                     return (
