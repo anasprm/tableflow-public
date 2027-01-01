@@ -16,7 +16,7 @@ process.env.ALLOW_PLAN_SWITCH = '0';
 const { db, initSchema, recalculateBill, generateInvoiceNo, generateOrderNo, currentFinancialYear, logAudit, generateQrToken } = await import('../server/db.js');
 const { toPaise, fromPaise, computeBillPaise } = await import('../server/money.js');
 const { buildReceiptEscPos, buildKotEscPos, buildTestEscPos } = await import('../server/escpos.js');
-const { hashPin, verifyPin, verifyLicenceKey, generateAnnualLicenceKey, verifyAnnualLicenceKey, getSubscriptionStatus } = await import('../server/auth.js');
+const { hashPin, verifyPin, verifyLicenceKey, generateAnnualLicenceKey, generateSignedAnnualLicenceKey, verifyAnnualLicenceKey, getSubscriptionStatus } = await import('../server/auth.js');
 const { hasPlanFeature } = await import('../server/plans.js');
 const { seedIfEmpty } = await import('../server/seed.js');
 const {
@@ -35,9 +35,11 @@ const { default: publicRoutes } = await import('../server/routes/public.js');
 const { default: adminRoutes } = await import('../server/routes/admin.js');
 const { default: authRoutes } = await import('../server/routes/auth.js');
 const { default: setupRoutes } = await import('../server/routes/setup.js');
+const { default: platformAdminRoutes } = await import('../server/routes/platform-admin.js');
 const { signToken, hashRecoveryCode } = await import('../server/auth.js');
 const { default: express } = await import('express');
 const { deliveryStatusForKitchen, kitchenStatusForDelivery, isValidStatusTransition } = await import('../server/order-status.js');
+const { preserveKitchenCardPositions } = await import('../src/lib/kitchenQueue.js');
 
 initSchema();
 seedIfEmpty();
@@ -47,6 +49,7 @@ test('seeded demo restaurant uses harbour-road-kitchen slug and 0% default servi
   assert.equal(r.name, 'Harbour Road Kitchen');
   assert.equal(r.slug, 'harbour-road-kitchen');
   assert.equal(Number(r.service_charge_rate), 0);
+  assert.match(r.licence_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
 test('historical pickup orders do not have NULL delivery_status', () => {
@@ -144,6 +147,21 @@ test('order lifecycle rejects skipped statuses and requires explicit cancellatio
   assert.equal(isValidStatusTransition('dine_in', 'ready', 'cancelled'), true);
 });
 
+test('kitchen cards keep their positions after status changes while new orders appear first', () => {
+  const current = [{ id: 11 }, { id: 12 }, { id: 13 }];
+  const refreshed = [
+    { id: 14, kitchen_status: 'new' },
+    { id: 12, kitchen_status: 'new' },
+    { id: 11, kitchen_status: 'preparing' },
+    { id: 13, kitchen_status: 'ready' },
+  ];
+
+  assert.deepEqual(
+    preserveKitchenCardPositions(current, refreshed).map((order) => order.id),
+    [14, 11, 12, 13],
+  );
+});
+
 test('PIN hashing and verification work securely', () => {
   const hashed = hashPin('4829');
   assert.ok(hashed.includes(':'));
@@ -179,22 +197,90 @@ test('licence key verification rejects invalid keys', () => {
 });
 
 test('signed Ed25519 licence key verifies with public key and old HMAC remains valid', () => {
+  const previousPrivateKey = process.env.LICENCE_PRIVATE_KEY;
+  const previousPublicKey = process.env.LICENCE_PUBLIC_KEY;
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
   const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-  const year = 2027;
+  const year = new Date().getUTCFullYear() + 1;
   const payload = `tableflow:1:pro:${year}`;
   const signature = crypto.sign(null, Buffer.from(payload), privatePem).toString('base64url');
   const signedKey = `TF-PRO-${year}-${signature}`;
   process.env.LICENCE_PUBLIC_KEY = publicPem;
+  process.env.LICENCE_PRIVATE_KEY = privatePem;
   assert.equal(verifyAnnualLicenceKey(1, 'pro', signedKey).valid, true);
+  const licenceId = crypto.randomUUID();
+  const customerKey = generateSignedAnnualLicenceKey(licenceId, 'pro', year);
+  assert.equal(verifyAnnualLicenceKey(licenceId, 'pro', customerKey, 1).valid, true);
+  assert.equal(verifyAnnualLicenceKey(crypto.randomUUID(), 'pro', customerKey, 1).valid, false);
   const prefix = `TF-PRO-${year}-`;
   const signaturePart = signedKey.slice(prefix.length);
   const forged = `${prefix}${signaturePart[0] === 'A' ? 'B' : 'A'}${signaturePart.slice(1)}`;
   assert.equal(verifyAnnualLicenceKey(1, 'pro', forged).valid, false);
   const oldKey = generateAnnualLicenceKey(1, 'pro', year);
   assert.equal(verifyAnnualLicenceKey(1, 'pro', oldKey).valid, true);
-  delete process.env.LICENCE_PUBLIC_KEY;
+  if (previousPrivateKey === undefined) delete process.env.LICENCE_PRIVATE_KEY;
+  else process.env.LICENCE_PRIVATE_KEY = previousPrivateKey;
+  if (previousPublicKey === undefined) delete process.env.LICENCE_PUBLIC_KEY;
+  else process.env.LICENCE_PUBLIC_KEY = previousPublicKey;
+});
+
+test('platform admin authenticates and issues licences bound to a stable customer ID', async () => {
+  const previousAdminKey = process.env.TABLEFLOW_PLATFORM_ADMIN_KEY;
+  const previousGithubRepository = process.env.TABLEFLOW_GITHUB_REPOSITORY;
+  const previousPrivateKey = process.env.LICENCE_PRIVATE_KEY;
+  const previousPublicKey = process.env.LICENCE_PUBLIC_KEY;
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  process.env.TABLEFLOW_PLATFORM_ADMIN_KEY = crypto.randomBytes(32).toString('base64url');
+  process.env.LICENCE_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  process.env.LICENCE_PUBLIC_KEY = publicPem;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/platform-admin', platformAdminRoutes);
+  const server = await new Promise((resolve) => {
+    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const licenceId = crypto.randomUUID();
+  const adminHeaders = {
+    'Content-Type': 'application/json',
+    'X-Platform-Admin-Key': process.env.TABLEFLOW_PLATFORM_ADMIN_KEY,
+    'X-Forwarded-Proto': 'https',
+  };
+
+  try {
+    const denied = await fetch(`${baseUrl}/api/platform-admin/status`);
+    assert.equal(denied.status, 401);
+
+    const issueResponse = await fetch(`${baseUrl}/api/platform-admin/licences`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ licenceId, plan: 'pro', expiryYear: new Date().getUTCFullYear() + 1 }),
+    });
+    assert.equal(issueResponse.status, 201);
+    const issued = await issueResponse.json();
+    assert.equal(verifyAnnualLicenceKey(licenceId, 'pro', issued.licenceKey).valid, true);
+    assert.equal(verifyAnnualLicenceKey(crypto.randomUUID(), 'pro', issued.licenceKey).valid, false);
+
+    process.env.TABLEFLOW_GITHUB_REPOSITORY = 'invalid-repository';
+    const invalidRepositoryResponse = await fetch(`${baseUrl}/api/platform-admin/updates/latest`, {
+      headers: adminHeaders,
+    });
+    assert.equal(invalidRepositoryResponse.status, 503);
+    assert.match((await invalidRepositoryResponse.json()).error, /owner\/repository/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (previousAdminKey === undefined) delete process.env.TABLEFLOW_PLATFORM_ADMIN_KEY;
+    else process.env.TABLEFLOW_PLATFORM_ADMIN_KEY = previousAdminKey;
+    if (previousGithubRepository === undefined) delete process.env.TABLEFLOW_GITHUB_REPOSITORY;
+    else process.env.TABLEFLOW_GITHUB_REPOSITORY = previousGithubRepository;
+    if (previousPrivateKey === undefined) delete process.env.LICENCE_PRIVATE_KEY;
+    else process.env.LICENCE_PRIVATE_KEY = previousPrivateKey;
+    if (previousPublicKey === undefined) delete process.env.LICENCE_PUBLIC_KEY;
+    else process.env.LICENCE_PUBLIC_KEY = previousPublicKey;
+  }
 });
 
 test('subscription days-left uses calendar dates and first/last day inclusively', () => {
@@ -372,10 +458,16 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
   const app = express();
   app.use(express.json({ limit: '5mb' }));
   let relayBody = null;
+  let statusSyncBody = null;
   let provisionBody = null;
   let backupBody = null;
   let backupQuery = null;
   app.post('/relay', (req, res) => {
+    if (req.body.requestId) statusSyncBody = req.body;
+    else relayBody = req.body;
+    res.json({ ok: true });
+  });
+  app.post('/api/public-storefront', (req, res) => {
     relayBody = req.body;
     res.json({ ok: true });
   });
@@ -384,9 +476,9 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     res.json({
       publicTenantId: req.body.publicTenantId,
       slug: req.body.slug,
-      relaySecret: 'test-relay-secret',
-      backupSecret: 'test-backup-secret',
-      publicUrl: 'https://tableflow-public.vercel.app',
+      relaySecret: req.body.relaySecret,
+      backupSecret: req.body.backupSecret,
+      publicUrl: baseUrl,
     });
     app.post('/cloud-backup', (req, res) => {
       backupBody = req.body;
@@ -418,9 +510,45 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const ownerH = { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' };
     const waiterH = { Authorization: `Bearer ${waiterToken}`, 'Content-Type': 'application/json' };
 
+    db.prepare('UPDATE restaurants SET cloud_sync_secret=?, cloud_backup_secret=? WHERE id=?')
+      .run('a'.repeat(64), 'b'.repeat(64), r.id);
+    const settingsResponse = await fetch(`${baseUrl}/api/admin/settings`, { headers: ownerH });
+    const settings = await settingsResponse.json();
+    assert.equal('cloud_sync_secret' in settings.restaurant, false);
+    assert.equal('cloud_backup_secret' in settings.restaurant, false);
+    const authMeResponse = await fetch(`${baseUrl}/api/auth/me`, { headers: ownerH });
+    const authMe = await authMeResponse.json();
+    assert.equal('cloud_sync_secret' in authMe.restaurant, false);
+    assert.equal('cloud_backup_secret' in authMe.restaurant, false);
+
+    const recallSuffix = Date.now();
+    const recallBill = db.prepare(`
+      INSERT INTO bills (restaurant_id, invoice_no, channel, status)
+      VALUES (?, ?, 'dine_in', 'paid')
+    `).run(r.id, `INV-RECALL-TEST-${recallSuffix}`);
+    const recallOrder = db.prepare(`
+      INSERT INTO orders (restaurant_id, order_no, bill_id, channel, kitchen_status)
+      VALUES (?, ?, ?, 'dine_in', 'served')
+    `).run(r.id, `KOT-RECALL-TEST-${recallSuffix}`, Number(recallBill.lastInsertRowid));
+    const recallItem = db.prepare(`
+      INSERT INTO order_items (order_id, bill_id, restaurant_id, menu_item_id, name, unit_price, quantity, item_status)
+      VALUES (?, ?, ?, ?, 'Recall test item', 100, 1, 'served')
+    `).run(Number(recallOrder.lastInsertRowid), Number(recallBill.lastInsertRowid), r.id, item.id);
+    const rejectedRecall = await fetch(`${baseUrl}/api/admin/orders/${Number(recallOrder.lastInsertRowid)}/status`, {
+      method: 'PATCH', headers: ownerH, body: JSON.stringify({ kitchen_status: 'preparing' }),
+    });
+    assert.equal(rejectedRecall.status, 409);
+    const recalled = await fetch(`${baseUrl}/api/admin/orders/${Number(recallOrder.lastInsertRowid)}/status`, {
+      method: 'PATCH', headers: ownerH, body: JSON.stringify({ kitchen_status: 'preparing', recall: true }),
+    });
+    assert.equal(recalled.status, 200);
+    assert.equal(db.prepare('SELECT kitchen_status FROM orders WHERE id=?').get(Number(recallOrder.lastInsertRowid)).kitchen_status, 'preparing');
+    assert.equal(db.prepare('SELECT item_status FROM order_items WHERE id=?').get(Number(recallItem.lastInsertRowid)).item_status, 'preparing');
+
     // First-run cloud retry uses the existing tenant ID and never creates a second tenant.
     const tenantId = '550e8400-e29b-41d4-a716-446655440099';
-    db.prepare('UPDATE restaurants SET public_tenant_id=? WHERE id=?').run(tenantId, r.id);
+    db.prepare('UPDATE restaurants SET public_tenant_id=?, cloud_sync_secret=?, cloud_backup_secret=? WHERE id=?')
+      .run(tenantId, 'a'.repeat(64), 'b'.repeat(64), r.id);
     process.env.TABLEFLOW_PUBLIC_API_URL = `${baseUrl}/provision`;
     const retryCloud = await fetch(`${baseUrl}/api/setup/provision-cloud`, {
       method: 'POST', headers: ownerH,
@@ -431,10 +559,9 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
 
     // Cloud backup chunks use the unique public tenant ID, never a collidable local restaurant ID.
     const backupTenantId = '550e8400-e29b-41d4-a716-446655440100';
-    db.prepare("UPDATE restaurants SET public_tenant_id=?, cloud_backup_endpoint='', cloud_backup_secret='' WHERE id=?")
-      .run(backupTenantId, r.id);
+    db.prepare("UPDATE restaurants SET public_tenant_id=?, cloud_backup_endpoint='', cloud_backup_secret=? WHERE id=?")
+      .run(backupTenantId, 'test-backup-secret', r.id);
     process.env.CLOUD_BACKUP_ENDPOINT = `${baseUrl}/cloud-backup`;
-    process.env.CLOUD_BACKUP_SECRET = 'test-backup-secret';
     const backupRes = await fetch(`${baseUrl}/api/admin/cloud-backup`, {
       method: 'POST', headers: ownerH,
     });
@@ -450,6 +577,14 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     // Real menu sync pushes the actual categories/items/promos/tables snapshot.
     db.prepare("UPDATE restaurants SET cloud_sync_endpoint=?, cloud_sync_secret=? WHERE id=?")
       .run(`${baseUrl}/relay`, 'test-relay-secret', r.id);
+    db.prepare(`
+      INSERT INTO qr_sync_queue (restaurant_id, entity, entity_id, payload_json, status)
+      VALUES (?, 'order_status', 'request-status-test', ?, 'pending')
+    `).run(r.id, JSON.stringify({
+      requestId: 'request-status-test',
+      orderNo: 'ORD-STATUS-TEST',
+      status: 'ready',
+    }));
     const syncRes = await fetch(`${baseUrl}/api/admin/sync/flush`, {
       method: 'POST', headers: ownerH,
     });
@@ -457,6 +592,9 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     assert.equal(relayBody.restaurantSlug, r.slug);
     assert.ok(relayBody.snapshot.items.length > 0);
     assert.ok(relayBody.snapshot.categories.length > 0);
+    assert.equal(statusSyncBody.requestId, 'request-status-test');
+    assert.equal(statusSyncBody.publicTenantId, backupTenantId);
+    assert.equal(statusSyncBody.status, 'ready');
 
     // B8: Reviewed stale close requires a reason and closes without delete.
     const openBill = db.prepare("SELECT id FROM bills WHERE restaurant_id=? AND status IN ('open','pending_payment') LIMIT 1").get(r.id);
@@ -471,6 +609,100 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     const staleStatus = db.prepare('SELECT kitchen_status,cancel_reason FROM orders WHERE id=?').get(Number(staleRes.lastInsertRowid));
     assert.equal(staleStatus.kitchen_status, 'stale_closed');
     assert.equal(staleStatus.cancel_reason, 'Ticket abandoned after testing');
+
+    // Financial edits cannot bypass payment/refund flows or manager approval.
+    db.prepare('UPDATE users SET pin = ? WHERE id = ?').run(hashPin('4829'), owner.id);
+    const discountBillId = Number(db.prepare(`
+      INSERT INTO bills (restaurant_id, invoice_no, channel, status, subtotal, total_amount)
+      VALUES (?, 'INV-DISCOUNT-GUARD', 'dine_in', 'open', 1000, 1000)
+    `).run(r.id).lastInsertRowid);
+    const forgedStatus = await fetch(`${baseUrl}/api/admin/bills/${discountBillId}`, {
+      method: 'PATCH', headers: waiterH, body: JSON.stringify({ status: 'paid' }),
+    });
+    assert.equal(forgedStatus.status, 400);
+    assert.equal(db.prepare('SELECT status FROM bills WHERE id=?').get(discountBillId).status, 'open');
+
+    const unapprovedDiscount = await fetch(`${baseUrl}/api/admin/bills/${discountBillId}`, {
+      method: 'PATCH', headers: waiterH,
+      body: JSON.stringify({ discount_type: 'percent', discount_value: 10, discount_label: '10% Off' }),
+    });
+    assert.equal(unapprovedDiscount.status, 403);
+    const approvedDiscount = await fetch(`${baseUrl}/api/admin/bills/${discountBillId}`, {
+      method: 'PATCH', headers: waiterH,
+      body: JSON.stringify({ discount_type: 'percent', discount_value: 10, discount_label: '10% Off', managerPin: '4829' }),
+    });
+    assert.equal(approvedDiscount.status, 200);
+    assert.equal(db.prepare('SELECT discount_value FROM bills WHERE id=?').get(discountBillId).discount_value, 10);
+    const discountAudit = db.prepare(`
+      SELECT approver_name FROM audit_logs
+      WHERE restaurant_id = ? AND action = 'bill_updated' AND entity_id = ?
+    `).get(r.id, String(discountBillId));
+    assert.equal(discountAudit.approver_name, owner.name);
+
+    const itemVoidBillId = Number(db.prepare(`
+      INSERT INTO bills (restaurant_id, invoice_no, channel, status, subtotal, total_amount)
+      VALUES (?, 'INV-ITEM-VOID-GUARD', 'dine_in', 'open', 250, 250)
+    `).run(r.id).lastInsertRowid);
+    const itemVoidOrderId = Number(db.prepare(`
+      INSERT INTO orders (restaurant_id, order_no, bill_id, channel, kitchen_status)
+      VALUES (?, 'KOT-ITEM-VOID-GUARD', ?, 'dine_in', 'new')
+    `).run(r.id, itemVoidBillId).lastInsertRowid);
+    const itemVoidId = Number(db.prepare(`
+      INSERT INTO order_items (order_id, bill_id, restaurant_id, menu_item_id, name, unit_price, quantity, item_status)
+      VALUES (?, ?, ?, ?, 'Void approval test', 250, 1, 'pending')
+    `).run(itemVoidOrderId, itemVoidBillId, r.id, item.id).lastInsertRowid);
+    const unapprovedItemVoid = await fetch(`${baseUrl}/api/admin/order-items/${itemVoidId}`, {
+      method: 'PATCH', headers: waiterH,
+      body: JSON.stringify({ item_status: 'voided', void_reason: 'Customer changed order' }),
+    });
+    assert.equal(unapprovedItemVoid.status, 403);
+    assert.equal(db.prepare('SELECT item_status FROM order_items WHERE id=?').get(itemVoidId).item_status, 'pending');
+    const approvedItemVoid = await fetch(`${baseUrl}/api/admin/order-items/${itemVoidId}`, {
+      method: 'PATCH', headers: waiterH,
+      body: JSON.stringify({ item_status: 'voided', void_reason: 'Customer changed order', managerPin: '4829' }),
+    });
+    assert.equal(approvedItemVoid.status, 200);
+    assert.equal(db.prepare('SELECT item_status FROM order_items WHERE id=?').get(itemVoidId).item_status, 'voided');
+    const restoreVoidedItem = await fetch(`${baseUrl}/api/admin/order-items/${itemVoidId}`, {
+      method: 'PATCH', headers: waiterH, body: JSON.stringify({ item_status: 'pending' }),
+    });
+    assert.equal(restoreVoidedItem.status, 409);
+    const itemVoidAudit = db.prepare(`
+      SELECT approver_name FROM audit_logs
+      WHERE restaurant_id = ? AND action = 'order_item_voided' AND entity_id = ?
+    `).get(r.id, String(itemVoidId));
+    assert.equal(itemVoidAudit.approver_name, owner.name);
+
+    const partialBillId = Number(db.prepare(`
+      INSERT INTO bills (restaurant_id, invoice_no, channel, status, total_amount, paid_amount)
+      VALUES (?, 'INV-PARTIAL-REFUND-GUARD', 'dine_in', 'pending_payment', 500, 100)
+    `).run(r.id).lastInsertRowid);
+    const missingPartialRefund = await fetch(`${baseUrl}/api/admin/bills/${partialBillId}/void`, {
+      method: 'POST', headers: ownerH, body: JSON.stringify({ reason: 'Order cancelled' }),
+    });
+    assert.equal(missingPartialRefund.status, 400);
+    assert.equal(db.prepare('SELECT status FROM bills WHERE id=?').get(partialBillId).status, 'pending_payment');
+    const recordedPartialRefund = await fetch(`${baseUrl}/api/admin/bills/${partialBillId}/void`, {
+      method: 'POST', headers: ownerH,
+      body: JSON.stringify({ reason: 'Order cancelled', refundAmount: 100, refundMethod: 'cash', refundReference: 'CASH-PARTIAL-1' }),
+    });
+    assert.equal(recordedPartialRefund.status, 200);
+    assert.equal(db.prepare('SELECT status FROM bills WHERE id=?').get(partialBillId).status, 'refunded');
+    assert.equal(db.prepare('SELECT amount FROM refund_records WHERE bill_id=?').get(partialBillId).amount, 100);
+
+    const overpaidBillId = Number(db.prepare(`
+      INSERT INTO bills (restaurant_id, invoice_no, channel, status, total_amount, paid_amount)
+      VALUES (?, 'INV-OVERPAY-GUARD', 'dine_in', 'open', 100, 0)
+    `).run(r.id).lastInsertRowid);
+    const invalidPaymentMethod = await fetch(`${baseUrl}/api/admin/bills/${overpaidBillId}/pay`, {
+      method: 'POST', headers: ownerH, body: JSON.stringify({ amount: 10, method: 'crypto' }),
+    });
+    assert.equal(invalidPaymentMethod.status, 400);
+    const overpayment = await fetch(`${baseUrl}/api/admin/bills/${overpaidBillId}/pay`, {
+      method: 'POST', headers: ownerH, body: JSON.stringify({ amount: 101, method: 'cash' }),
+    });
+    assert.equal(overpayment.status, 400);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM bill_payments WHERE bill_id=?').get(overpaidBillId).count, 0);
 
     // Paid-bill void/refund requires reason, approval, and an explicit refund record.
     const paidBillRes = db.prepare(`
@@ -489,6 +721,20 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     });
     assert.equal(withRefund.status, 200);
     assert.equal(db.prepare('SELECT status FROM bills WHERE id=?').get(paidBillId).status, 'refunded');
+    const duplicateRefund = await fetch(`${baseUrl}/api/admin/bills/${paidBillId}/void`, {
+      method: 'POST', headers: ownerH,
+      body: JSON.stringify({ reason: 'Wrong item charged', refundAmount: 500, refundMethod: 'cash', refundReference: 'CASH-TEST-1' }),
+    });
+    assert.equal(duplicateRefund.status, 409);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM refund_records WHERE bill_id=?').get(paidBillId).count, 1);
+    const settledBillEdit = await fetch(`${baseUrl}/api/admin/bills/${paidBillId}`, {
+      method: 'PATCH', headers: ownerH, body: JSON.stringify({ tip_amount: 25 }),
+    });
+    assert.equal(settledBillEdit.status, 409);
+    const paymentAfterRefund = await fetch(`${baseUrl}/api/admin/bills/${paidBillId}/pay`, {
+      method: 'POST', headers: ownerH, body: JSON.stringify({ amount: 1, method: 'cash' }),
+    });
+    assert.equal(paymentAfterRefund.status, 409);
     const refundRecord = db.prepare('SELECT * FROM refund_records WHERE bill_id=?').get(paidBillId);
     assert.ok(refundRecord);
     assert.equal(refundRecord.amount, 500);

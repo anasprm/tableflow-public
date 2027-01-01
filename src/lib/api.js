@@ -19,6 +19,7 @@ export async function apiFetch(path, options = {}) {
 
   const res = await fetch(path, {
     ...options,
+    credentials: 'include',
     headers,
     body: options.body !== undefined && typeof options.body !== 'string' ? JSON.stringify(options.body) : options.body,
   });

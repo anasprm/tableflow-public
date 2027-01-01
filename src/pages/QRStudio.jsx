@@ -6,7 +6,7 @@ import { setPublicQrBaseUrl, generateQrDataUrl, buildMenuUrl, buildDeliveryUrl, 
 import { planHasFeature } from '../lib/plans.js';
 import { Link } from 'react-router-dom';
 
-function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', restaurant, onRegenerate, malayalamNote, disableDownload = false }) {
+function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', restaurant, onRegenerate, malayalamNote }) {
   const [dataUrl, setDataUrl] = useState('');
 
   useEffect(() => {
@@ -27,12 +27,12 @@ function QrCard({ title, subtitle, badge, url, filename, accent = '#d9480f', res
       </div>
       <p className="text-xs font-medium text-zinc-700">Scan to open</p>
       {malayalamNote && <p className="mt-0.5 text-xs text-zinc-600">{malayalamNote}</p>}
-      <p className="mt-1 w-full overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs text-zinc-500" title={url}>{url}</p>
+      <p className="mt-1 w-full break-all font-mono text-[11px] leading-relaxed text-zinc-500" title={url}>{url}</p>
       <div className="no-print mt-3 flex w-full gap-1.5">
         <button
-          onClick={() => !disableDownload && dataUrl && downloadDataUrl(dataUrl, filename)}
-          disabled={disableDownload}
-          title={disableDownload ? 'Switch from localhost to your LAN IP or public HTTPS URL before downloading' : undefined}
+          onClick={() => dataUrl && downloadDataUrl(dataUrl, filename)}
+          disabled={!dataUrl}
+          title={!dataUrl ? 'Preparing QR code…' : `Download ${title} as PNG`}
           className="tf-btn-secondary flex-1 py-1.5 text-xs disabled:opacity-40"
         >
           <Download className="h-3 w-3" /> PNG
@@ -58,6 +58,8 @@ export default function QRStudio() {
   const [lanUrls, setLanUrls] = useState([]);
   const [lanIpChanged, setLanIpChanged] = useState(false);
   const [switchingLan, setSwitchingLan] = useState(false);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+  const [downloadMessage, setDownloadMessage] = useState('');
   const [selectedPrintIds, setSelectedPrintIds] = useState({});
 
   useEffect(() => {
@@ -96,6 +98,32 @@ export default function QRStudio() {
   const counterUpiUri = restaurant?.upi_id
     ? `upi://pay?pa=${encodeURIComponent(restaurant.upi_id)}&pn=${encodeURIComponent(restaurant.upi_name || restaurant.name)}&cu=INR`
     : '';
+  const allCardExports = [
+    { url: buildMenuUrl(slug), filename: `${slug}-menu-qr.png` },
+    ...(hasDelivery ? [{ url: buildDeliveryUrl(slug), filename: `${slug}-delivery-qr.png` }] : []),
+    ...(counterUpiUri ? [{ url: counterUpiUri, filename: `${slug}-upi-qr.png` }] : []),
+    ...(hasTableQr ? tables.map((table) => ({
+      url: buildMenuUrl(slug, table.code, table.qr_token),
+      filename: `${slug}-table-${table.code}-qr.png`,
+    })) : []),
+  ];
+
+  const downloadAllCards = async () => {
+    setDownloadingAll(true);
+    setDownloadMessage('');
+    try {
+      const pngs = await Promise.all(allCardExports.map(async ({ url, filename }) => ({
+        filename,
+        dataUrl: await generateQrDataUrl(url, { width: 320, margin: 2 }),
+      })));
+      pngs.forEach(({ dataUrl, filename }) => downloadDataUrl(dataUrl, filename));
+      setDownloadMessage(`Started ${pngs.length} separate PNG downloads. Check your browser’s downloads and allow multiple downloads if prompted.`);
+    } catch (error) {
+      setDownloadMessage(`Could not prepare all QR PNGs: ${error.message}`);
+    } finally {
+      setDownloadingAll(false);
+    }
+  };
 
   return (
     <div className="tf-page-shell mx-auto max-w-7xl space-y-6 p-4 lg:p-6">
@@ -105,15 +133,16 @@ export default function QRStudio() {
           <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#18202f]">QR Codes</h1>
           <p className="mt-1 text-sm text-[#667085]">Create, test, and print table and payment QR codes.</p>
         </div>
-        <button
-          onClick={() => window.print()}
-          disabled={usingLocalhost}
-          title={usingLocalhost ? 'Set your LAN IP or Public QR URL in Settings before printing' : undefined}
-          className="tf-btn-dark px-3.5 py-2 text-xs disabled:opacity-45"
-        >
-          <Printer className="h-3.5 w-3.5" /> Print All Cards
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={downloadAllCards} disabled={downloadingAll} className="tf-btn-secondary px-3.5 py-2 text-xs disabled:opacity-60">
+            <Download className="h-3.5 w-3.5" /> {downloadingAll ? 'Preparing PNGs…' : 'Download All PNGs'}
+          </button>
+          <button onClick={() => window.print()} className="tf-btn-dark px-3.5 py-2 text-xs">
+            <Printer className="h-3.5 w-3.5" /> Print All Cards
+          </button>
+        </div>
       </div>
+      {downloadMessage && <p role="status" className="no-print text-xs font-medium text-[#344054]">{downloadMessage}</p>}
 
       {lanIpChanged && lanUrls[0] && (
         <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-950">
@@ -137,10 +166,10 @@ export default function QRStudio() {
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
             <div>
-              <p className="font-semibold">QR codes currently point to localhost — PNG download and Print All are paused</p>
+              <p className="font-semibold">These QR codes point to localhost</p>
               <p className="mt-0.5 text-amber-900">
-                Guests&apos; phones cannot open <code className="rounded bg-amber-100 px-1">{menuSampleUrl}</code>.
-                A LAN address works only on shop Wi-Fi (reserve the IP in your router so it never changes). Online delivery requires a public HTTPS address.
+                You can print and download them, but other devices cannot open <code className="rounded bg-amber-100 px-1">{menuSampleUrl}</code>.
+                Use a LAN address for shop Wi-Fi or a public HTTPS address for guests and online delivery.
               </p>
             </div>
           </div>
@@ -165,9 +194,9 @@ export default function QRStudio() {
           <QrCode className="h-3.5 w-3.5" /> Storefront &amp; Counter
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <QrCard disableDownload={usingLocalhost} restaurant={restaurant} badge="Digital Menu" title="General Menu QR" subtitle="Browse-only menu" url={buildMenuUrl(slug)} filename={`${slug}-menu-qr.png`} accent="#d9480f" />
+          <QrCard restaurant={restaurant} badge="Digital Menu" title="General Menu QR" subtitle="Browse-only menu" url={buildMenuUrl(slug)} filename={`${slug}-menu-qr.png`} accent="#d9480f" />
           {hasDelivery ? (
-            <QrCard disableDownload={usingLocalhost} restaurant={restaurant} badge="Delivery" title="Online Order QR" subtitle="Flyers, boxes & social" url={buildDeliveryUrl(slug)} filename={`${slug}-delivery-qr.png`} accent="#171a1c" />
+            <QrCard restaurant={restaurant} badge="Delivery" title="Online Order QR" subtitle="Flyers, boxes & social" url={buildDeliveryUrl(slug)} filename={`${slug}-delivery-qr.png`} accent="#171a1c" />
           ) : (
             <div className="tf-card flex flex-col items-center justify-center p-6 text-center text-xs text-zinc-500">
               <Lock className="mb-2 h-6 w-6 text-zinc-300" />
@@ -216,7 +245,6 @@ export default function QRStudio() {
                         </label>
                         <QrCard
                           restaurant={restaurant}
-                          disableDownload={usingLocalhost}
                           badge={t.zone}
                           title={`Table ${t.code}`}
                           subtitle={t.name}

@@ -29,6 +29,7 @@ import { planHasFeature } from '../lib/plans.js';
 export default function TablesPOS() {
   const { restaurant, user } = useAuth();
   const canEditLayout = user?.role === 'owner' || user?.role === 'manager';
+  const canApproveFinancialChanges = user?.role === 'owner' || user?.role === 'manager';
   const { subscribe } = useRealtime();
   const sym = restaurant?.currency_symbol || '₹';
   const hasTableQr = planHasFeature(restaurant?.plan, 'table_qr');
@@ -53,6 +54,7 @@ export default function TablesPOS() {
   const [addTableOpen, setAddTableOpen] = useState(false);
   const [newTable, setNewTable] = useState({ code: '', name: '', zone: 'Main Hall', capacity: 4 });
   const [discountInput, setDiscountInput] = useState({ type: 'percent', value: '' });
+  const [managerPin, setManagerPin] = useState('');
   const [tipInput, setTipInput] = useState('');
   const [payMsg, setPayMsg] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -157,17 +159,24 @@ export default function TablesPOS() {
   const applyDiscount = async () => {
     if (!activeBill) return;
     const val = Number(discountInput.value || 0);
-    await apiFetch(`/api/admin/bills/${activeBill.id}`, {
-      method: 'PATCH',
-      body: {
-        discount_type: discountInput.type,
-        discount_value: val,
-        discount_label: val > 0 ? (discountInput.type === 'percent' ? `${val}% Off` : `${sym}${val} Off`) : '',
-      },
-    });
-    setDiscountInput({ ...discountInput, value: '' });
-    loadData();
-    toast('Discount updated');
+    try {
+      await apiFetch(`/api/admin/bills/${activeBill.id}`, {
+        method: 'PATCH',
+        body: {
+          discount_type: discountInput.type,
+          discount_value: val,
+          discount_label: val > 0 ? (discountInput.type === 'percent' ? `${val}% Off` : `${sym}${val} Off`) : '',
+          ...(!canApproveFinancialChanges && managerPin.trim() ? { managerPin: managerPin.trim() } : {}),
+        },
+      });
+      setDiscountInput({ ...discountInput, value: '' });
+      loadData();
+      toast('Discount updated');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      setManagerPin('');
+    }
   };
 
   const applyTip = async () => {
@@ -185,12 +194,18 @@ export default function TablesPOS() {
     try {
       await apiFetch(`/api/admin/order-items/${itemId}`, {
         method: 'PATCH',
-        body: { item_status: 'voided', void_reason: 'Removed by staff' },
+        body: {
+          item_status: 'voided',
+          void_reason: 'Removed by staff',
+          ...(!canApproveFinancialChanges && managerPin.trim() ? { managerPin: managerPin.trim() } : {}),
+        },
       });
       loadData();
       toast('Item voided');
     } catch (err) {
       toast(err.message);
+    } finally {
+      setManagerPin('');
     }
   };
 
@@ -488,6 +503,21 @@ export default function TablesPOS() {
                       </div>
                     </div>
                   </div>
+                  {!canApproveFinancialChanges && (
+                    <label className="mt-2 block text-xs font-medium text-zinc-600">
+                      Manager PIN for discounts or item voids
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        maxLength={16}
+                        aria-label="Manager PIN for discounts or item voids"
+                        value={managerPin}
+                        onChange={(e) => setManagerPin(e.target.value)}
+                        className="tf-input mt-1 px-2 py-1.5 text-xs"
+                      />
+                    </label>
+                  )}
 
                   <div className="mt-4 space-y-1 border-t border-dashed border-zinc-200 pt-3 text-xs">
                     <div className="flex justify-between text-zinc-600"><span>Subtotal</span><span className="font-mono-num">{formatMoney(activeBill.subtotal, sym)}</span></div>

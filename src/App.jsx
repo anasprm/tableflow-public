@@ -24,6 +24,7 @@ import PublicDelivery from './pages/PublicDelivery.jsx';
 import PublicPay from './pages/PublicPay.jsx';
 import SetupWizard from './pages/SetupWizard.jsx';
 import CCTV from './pages/CCTV.jsx';
+import PlatformAdmin from './pages/PlatformAdmin.jsx';
 import { setPublicQrBaseUrl } from './lib/qr.js';
 
 function ProtectedRoute({ children }) {
@@ -80,6 +81,7 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/recover" element={<RecoveryPage />} />
+            <Route path="/platform-admin" element={<PlatformAdmin />} />
             <Route path="/menu/:slug" element={<PublicMenu />} />
             <Route path="/order/:slug" element={<PublicDelivery />} />
             <Route path="/pay/:paymentToken" element={<PublicPay />} />

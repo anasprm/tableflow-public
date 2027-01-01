@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Tray, Menu, shell, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, nativeImage, dialog, ipcMain } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -7,6 +8,49 @@ const PORT = Number(process.env.PORT || 3010);
 const APP_URL = `http://127.0.0.1:${PORT}`;
 let mainWindow = null;
 let tray = null;
+let updateState = { status: 'idle', version: '', message: '' };
+
+function setUpdateState(status, version = '', message = '') {
+  updateState = { status, version, message };
+  mainWindow?.webContents.send('tableflow:update-status', updateState);
+}
+
+autoUpdater.autoDownload = true;
+autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.on('checking-for-update', () => setUpdateState('checking'));
+autoUpdater.on('update-available', (info) => setUpdateState('available', info.version));
+autoUpdater.on('update-not-available', () => setUpdateState('current'));
+autoUpdater.on('download-progress', (progress) => setUpdateState('downloading', '', `${Math.round(progress.percent)}% downloaded`));
+autoUpdater.on('update-downloaded', (info) => setUpdateState('downloaded', info.version));
+autoUpdater.on('error', () => setUpdateState('error', '', 'Update check failed. Check the connection and release feed.'));
+
+ipcMain.handle('tableflow:desktop-version', () => app.getVersion());
+ipcMain.handle('tableflow:update-status', () => updateState);
+ipcMain.handle('tableflow:update-check', async () => {
+  if (!app.isPackaged) return { status: 'unavailable', message: 'Updates are available in the installed desktop app.' };
+  try {
+    await autoUpdater.checkForUpdates();
+    return updateState;
+  } catch {
+    setUpdateState('error', '', 'Update check failed. Check the connection and release feed.');
+    return updateState;
+  }
+});
+ipcMain.handle('tableflow:update-download', async () => {
+  if (!app.isPackaged) return { status: 'unavailable', message: 'Updates are available in the installed desktop app.' };
+  try {
+    await autoUpdater.downloadUpdate();
+    return updateState;
+  } catch {
+    setUpdateState('error', '', 'Update download failed. Check the connection and release feed.');
+    return updateState;
+  }
+});
+ipcMain.handle('tableflow:update-install', () => {
+  if (updateState.status !== 'downloaded') return { status: updateState.status, message: 'No downloaded update is ready to install.' };
+  setImmediate(() => autoUpdater.quitAndInstall());
+  return { status: 'installing', version: updateState.version };
+});
 
 // Single-instance lock so shop staff never open two conflicting servers
 const gotLock = app.requestSingleInstanceLock();
@@ -61,7 +105,7 @@ async function startEmbeddedServer() {
   // Fresh shop installs launch the First-Run Setup Wizard with zero demo clutter
   process.env.TABLEFLOW_FRESH = '1';
 
-  const serverEntry = path.join(__dirname, '..', 'server', 'index.js');
+  const serverEntry = path.join(__dirname, '..', 'server', 'bootstrap.js');
   await import(pathToFileURL(serverEntry).href);
   const ready = await waitForServer();
   if (!ready) {
@@ -140,6 +184,13 @@ app.whenReady().then(async () => {
     await startEmbeddedServer();
     await createWindow();
     try { createTray(); } catch {}
+    if (app.isPackaged) {
+      setTimeout(() => {
+        autoUpdater.checkForUpdates().catch(() => {
+          setUpdateState('error', '', 'Update check failed. Check the connection and release feed.');
+        });
+      }, 10_000);
+    }
   } catch (err) {
     dialog.showErrorBox('TableFlow Startup Error', String(err?.stack || err));
     app.quit();

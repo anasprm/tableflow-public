@@ -290,7 +290,7 @@ export default function SettingsSaaS() {
       </div>
 
       {/* Section Tabs (Section 4.12) */}
-      <nav aria-label="Settings sections" className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-[#e2e5ec] bg-white p-1.5 shadow-sm">
+      <nav aria-label="Settings sections" className="tf-segment-control no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-[#e2e5ec] bg-white p-1.5 shadow-sm">
         {[
           ['profile', 'Profile'],
           ['tax', 'Tax & Hours'],
@@ -303,6 +303,7 @@ export default function SettingsSaaS() {
           <button
             key={id}
             type="button"
+            aria-pressed={activeSection === id}
             onClick={() => {
               setActiveSection(id);
               const el = document.getElementById(`settings-${id}`);
@@ -338,6 +339,10 @@ export default function SettingsSaaS() {
             <div>
               <label className="mb-1 block font-medium text-zinc-600">Phone</label>
               <input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-zinc-600">Public Business Email</label>
+              <input type="email" value={form.business_email || ''} onChange={(e) => setForm({ ...form, business_email: e.target.value })} className="tf-input px-3 py-2 text-sm" />
             </div>
             <div>
               <label className="mb-1 block font-medium text-zinc-600">Generated Opening Hours</label>
@@ -438,6 +443,7 @@ export default function SettingsSaaS() {
           <div>
             <h2 className="text-sm font-semibold text-zinc-900">Annual Subscription &amp; Licence</h2>
             <p className="text-xs text-zinc-600">All three packages are billed annually for shop ID #{form?.id || restaurant?.id}.</p>
+            <p className="mt-1 text-xs text-zinc-600">Licence ID: <code className="font-mono-num select-all text-zinc-800">{form?.licence_id || restaurant?.licence_id || 'Not assigned'}</code></p>
           </div>
           {subscription && (
             <div className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
@@ -528,8 +534,8 @@ export default function SettingsSaaS() {
               required
               value={planForm.licenceKey}
               onChange={(e) => setPlanForm((pf) => ({ ...pf, licenceKey: e.target.value, error: '' }))}
-              placeholder="TF-PRO-2027-XXXX-XXXX-XXXX"
-              className="tf-input font-mono-num px-3 py-2 text-xs uppercase"
+              placeholder="TF-PRO-YYYY-signed-key (case-sensitive)"
+              className="tf-input font-mono-num px-3 py-2 text-xs"
             />
           </div>
           <button type="submit" disabled={planForm.busy} className="tf-btn-primary px-4 py-2 text-xs disabled:opacity-60">
@@ -625,22 +631,15 @@ export default function SettingsSaaS() {
               <input
                 value={form.cloud_sync_endpoint || ''}
                 onChange={(e) => setForm({ ...form, cloud_sync_endpoint: e.target.value })}
-                placeholder="https://relay.yourshop.com/tableflow-sync"
-                className="tf-input min-w-0 px-3 py-2 text-sm"
-              />
-              <input
-                type="password"
-                value={form.cloud_sync_secret || ''}
-                onChange={(e) => setForm({ ...form, cloud_sync_secret: e.target.value })}
-                placeholder="Relay secret"
-                className="tf-input min-w-0 px-3 py-2 text-sm"
+                placeholder="https://project.vercel.app/api/public-storefront"
+                className="tf-input min-w-0 flex-1 px-3 py-2 text-sm"
               />
               <button type="button" onClick={saveSettings} className="tf-btn-secondary shrink-0 px-4 py-2 text-xs">
                 Save Relay
               </button>
             </div>
             <p className="mt-1 text-xs text-[#5c646c]">
-              Status: {form.cloud_sync_endpoint ? 'Cloud relay configured — Sync pushes queued menu & bill deltas.' : 'Local direct mode — QR pages read directly from this computer over Wi-Fi or tunnel.'}
+              Relay authentication is provisioned per tenant and kept in the local database. Status: {form.cloud_sync_endpoint ? 'Cloud relay configured — Sync publishes this tenant menu and order updates.' : 'Local direct mode — QR pages read directly from this computer over Wi-Fi or tunnel.'}
             </p>
           </div>
           <div className="rounded-xl border border-[#e2e5ec] bg-[#f8f9fc] p-4">
@@ -652,15 +651,8 @@ export default function SettingsSaaS() {
                 placeholder="https://project.vercel.app/api/cloud-backup"
                 className="tf-input px-3 py-2 text-sm"
               />
-              <input
-                type="password"
-                value={form.cloud_backup_secret || ''}
-                onChange={(e) => setForm({ ...form, cloud_backup_secret: e.target.value })}
-                placeholder="Backup secret"
-                className="tf-input px-3 py-2 text-sm"
-              />
             </div>
-            <p className="mt-1 text-xs text-[#667085]">Use the same backup secret configured in Vercel. The database is AES-256-GCM encrypted before upload; keep the secret offline.</p>
+            <p className="mt-1 text-xs text-[#667085]">The per-tenant backup secret is stored locally and is not shown in Settings. Backups are AES-256-GCM encrypted before upload; keep protected copies of your local database backups.</p>
           </div>
         </div>
       </div>

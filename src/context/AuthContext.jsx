@@ -33,10 +33,10 @@ export function AuthProvider({ children }) {
     loadMe();
   }, [loadMe]);
 
-  const login = async (email, password) => {
+  const login = async (email, password, otp = '') => {
     const data = await apiFetch('/api/auth/login', {
       method: 'POST',
-      body: { email, password },
+      body: { email, password, otp },
     });
     setToken(data.token);
     setUser(data.user);
@@ -77,7 +77,10 @@ export function AuthProvider({ children }) {
     return data;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {}
     setToken('');
     setUser(null);
     setRestaurant(null);

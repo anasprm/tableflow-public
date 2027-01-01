@@ -46,9 +46,8 @@ export function RealtimeProvider({ children }) {
       return;
     }
     const token = getToken();
-    if (!token) return;
-
-    const es = new EventSource(`/api/stream?token=${encodeURIComponent(token)}`);
+    const streamUrl = token ? `/api/stream?token=${encodeURIComponent(token)}` : '/api/stream';
+    const es = new EventSource(streamUrl, { withCredentials: true });
 
     const handleEvent = (type) => (evt) => {
       let data = {};

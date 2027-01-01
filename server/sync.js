@@ -110,7 +110,7 @@ export function queueQrSync(restaurantId, entity, entityId, payload) {
 }
 
 export async function flushQrSyncQueue(restaurantId) {
-  const r = db.prepare('SELECT public_qr_url, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
+  const r = db.prepare('SELECT public_qr_url, public_tenant_id, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
   if (r?.cloud_sync_endpoint) {
     await pushPublicSnapshot(restaurantId);
   }
@@ -124,21 +124,21 @@ export async function flushQrSyncQueue(restaurantId) {
   if (r?.cloud_sync_endpoint) {
     let synced = 0;
     for (const item of pending) {
+      if (item.entity !== 'order_status') {
+        db.prepare("UPDATE qr_sync_queue SET status = 'synced', synced_at = datetime('now') WHERE id = ?").run(item.id);
+        synced += 1;
+        continue;
+      }
       try {
-        const action = item.entity === 'order_status' ? 'sync_order_status' : '';
-        const url = action ? `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=${action}` : r.cloud_sync_endpoint;
+        const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=sync_order_status`;
+        const payload = JSON.parse(item.payload_json);
         const res = await fetch(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             ...(r.cloud_sync_secret ? { 'X-TableFlow-Relay-Secret': r.cloud_sync_secret } : {}),
           },
-          body: JSON.stringify({
-            entity: item.entity,
-            entityId: item.entity_id,
-            payload: JSON.parse(item.payload_json),
-            createdAt: item.created_at,
-          }),
+          body: JSON.stringify({ ...payload, publicTenantId: r.public_tenant_id }),
         });
         if (!res.ok) break;
         db.prepare("UPDATE qr_sync_queue SET status = 'synced', synced_at = datetime('now') WHERE id = ?").run(item.id);
@@ -158,7 +158,7 @@ export async function flushQrSyncQueue(restaurantId) {
 
 export async function pushPublicSnapshot(restaurantId) {
   const r = db.prepare(`
-    SELECT id, name, slug, tagline, cuisine, address, phone, email, currency, currency_symbol,
+    SELECT id, name, slug, tagline, cuisine, address, phone, business_email, currency, currency_symbol,
            tax_rate, tax_label, split_tax, service_charge_rate, delivery_fee, free_delivery_min,
            upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
            accept_dine_in, accept_delivery, accept_pickup, open_hours,
@@ -167,13 +167,16 @@ export async function pushPublicSnapshot(restaurantId) {
     FROM restaurants WHERE id = ?
   `).get(restaurantId);
   if (!r?.cloud_sync_endpoint) return { ok: false, mode: 'local-direct' };
-  const secret = r.cloud_sync_secret || process.env.TABLEFLOW_RELAY_SECRET || '';
-  if (!secret) return { ok: false, error: 'Cloud relay secret is required.' };
+  const secret = String(r.cloud_sync_secret || '').trim();
+  if (!secret) return { ok: false, error: 'Cloud relay secret is required for this tenant.' };
   const categories = db.prepare('SELECT * FROM menu_categories WHERE restaurant_id = ? AND active = 1 ORDER BY sort_order, id').all(restaurantId);
   const items = db.prepare('SELECT * FROM menu_items WHERE restaurant_id = ? AND is_available = 1 ORDER BY category_id, sort_order, id').all(restaurantId);
   const tables = db.prepare('SELECT id, code, name, zone, capacity, status, active_bill_id, qr_token FROM dining_tables WHERE restaurant_id = ? ORDER BY code').all(restaurantId);
   const promos = db.prepare("SELECT * FROM promos WHERE restaurant_id = ? AND active = 1").all(restaurantId);
-  const snapshot = { restaurant: r, categories, items, promos, tables };
+  const publicRestaurant = { ...r };
+  delete publicRestaurant.cloud_sync_endpoint;
+  delete publicRestaurant.cloud_sync_secret;
+  const snapshot = { restaurant: publicRestaurant, categories, items, promos, tables };
   const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=sync_snapshot`;
   try {
     const res = await fetch(url, {
@@ -193,8 +196,8 @@ export async function pushPublicSnapshot(restaurantId) {
 export async function pollCloudOrders(restaurantId) {
   const r = db.prepare('SELECT id, slug, public_tenant_id, cloud_sync_endpoint, cloud_sync_secret FROM restaurants WHERE id = ?').get(restaurantId);
   if (!r?.cloud_sync_endpoint) return { accepted: 0, remaining: 0 };
-  const secret = r.cloud_sync_secret || process.env.TABLEFLOW_RELAY_SECRET || '';
-  if (!secret) return { accepted: 0, remaining: 0, error: 'Cloud relay secret is required.' };
+  const secret = String(r.cloud_sync_secret || '').trim();
+  if (!secret) return { accepted: 0, remaining: 0, error: 'Cloud relay secret is required for this tenant.' };
   const url = `${r.cloud_sync_endpoint}${r.cloud_sync_endpoint.includes('?') ? '&' : '?'}action=poll_orders&restaurantId=${encodeURIComponent(r.public_tenant_id || r.id)}`;
   const res = await fetch(url, { headers: { 'X-TableFlow-Relay-Secret': secret } });
   if (!res.ok) throw new Error(`Cloud order poll failed (${res.status})`);

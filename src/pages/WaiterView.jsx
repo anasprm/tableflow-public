@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { UtensilsCrossed, Plus, Minus, Send, Grid3X3, ArrowLeft } from 'lucide-react';
+import { Minus, Send, Grid3X3, ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -78,7 +78,7 @@ export default function WaiterView() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-[#18202f]">
-            <UtensilsCrossed className="h-5 w-5 text-[#d9480f]" />
+            <Send className="h-5 w-5 text-[#d9480f]" />
             {selectedTable ? `Order · ${selectedTable.code}` : 'Waiter Handheld'}
           </h1>
           <p className="text-xs text-[#667085]">{selectedTable ? selectedTable.name : 'Tap a table to take a fast order'}</p>
@@ -143,11 +143,13 @@ export default function WaiterView() {
                   <div className="flex items-center gap-1.5">
                     {inCart && (
                       <>
-                        <button onClick={() => addQty(it, -1)} className="tf-btn-secondary h-9 w-9 p-0"><Minus className="h-4 w-4" /></button>
+                        <button type="button" aria-label={`Remove one ${it.name}`} onClick={() => addQty(it, -1)} className="tf-btn-secondary h-9 w-9 p-0"><Minus className="h-4 w-4" /></button>
                         <span className="font-mono-num w-6 text-center text-sm font-bold">{inCart.quantity}</span>
                       </>
                     )}
-                    <button onClick={() => addQty(it, 1)} className="tf-btn-primary h-9 w-9 p-0"><Plus className="h-4 w-4" /></button>
+                    <button type="button" aria-label={`Add ${it.name} to order`} onClick={() => addQty(it, 1)} className="tf-btn-primary h-9 w-9 shrink-0 p-0 text-white">
+                      <span aria-hidden="true" className="text-xl font-medium leading-none">+</span>
+                    </button>
                   </div>
                 </div>
               );

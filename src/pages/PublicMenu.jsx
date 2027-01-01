@@ -16,6 +16,7 @@ import {
   Utensils,
   MapPin,
   Phone,
+  Mail,
   Flame,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api.js';
@@ -280,6 +281,11 @@ export default function PublicMenu() {
                       <Phone className="h-3.5 w-3.5" /> {restaurant.phone}
                     </span>
                   )}
+                  {restaurant.business_email && (
+                    <a href={`mailto:${restaurant.business_email}`} className="inline-flex items-center gap-1.5 text-white/90 hover:text-white">
+                      <Mail className="h-3.5 w-3.5" /> {restaurant.business_email}
+                    </a>
+                  )}
                 </div>
               </div>
             </div>
@@ -378,7 +384,7 @@ export default function PublicMenu() {
                 </button>
               )}
             </div>
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+            <div role="group" aria-label="Filter dishes" className="tf-segment-control no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
               {[
                 ['all', 'All'],
                 ['veg', 'Veg'],
@@ -389,6 +395,7 @@ export default function PublicMenu() {
               ].map(([val, label]) => (
                 <button
                   key={val}
+                  aria-pressed={dietFilter === val}
                   onClick={() => setDietFilter(val)}
                   className={`min-h-9 shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                     dietFilter === val

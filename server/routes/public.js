@@ -61,7 +61,7 @@ const SLUG_ALIASES = {
 
 function getPublicRestaurant(slug) {
   const selectSql = `
-    SELECT id, name, slug, tagline, cuisine, address, phone, currency, currency_symbol,
+    SELECT id, name, slug, tagline, cuisine, address, phone, business_email, currency, currency_symbol,
            tax_rate, tax_label, split_tax, service_charge_rate, delivery_fee, free_delivery_min,
            upi_id, upi_name, accent_color, logo_emoji, plan, public_qr_url,
            accept_dine_in, accept_delivery, accept_pickup, open_hours,

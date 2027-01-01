@@ -52,8 +52,8 @@ export function buildDeliveryUrl(slug) {
   return `${getAppBaseUrl()}/order/${slug}`;
 }
 
-export function buildPayUrl(billId) {
-  return `${getAppBaseUrl()}/pay/${billId}`;
+export function buildPayUrl(paymentToken) {
+  return `${getAppBaseUrl()}/pay/${paymentToken}`;
 }
 
 export function downloadDataUrl(dataUrl, filename) {

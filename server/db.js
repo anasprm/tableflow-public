@@ -38,6 +38,7 @@ export function initSchema() {
       address TEXT DEFAULT '',
       phone TEXT DEFAULT '',
       email TEXT DEFAULT '',
+      business_email TEXT DEFAULT '',
       currency TEXT DEFAULT 'INR',
       currency_symbol TEXT DEFAULT '₹',
       tax_rate REAL DEFAULT 5,
@@ -51,6 +52,7 @@ export function initSchema() {
       accent_color TEXT DEFAULT '#c2410c',
       monthly_target REAL DEFAULT 450000,
       plan TEXT DEFAULT 'growth',
+      licence_id TEXT DEFAULT '',
       logo_emoji TEXT DEFAULT '',
       accept_dine_in INTEGER DEFAULT 1,
       accept_delivery INTEGER DEFAULT 1,
@@ -438,6 +440,7 @@ export function initSchema() {
 
   // Safe additive migrations for existing offline databases
   const alterStmts = [
+    "ALTER TABLE restaurants ADD COLUMN business_email TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN public_qr_url TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN cloud_sync_endpoint TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN gstin TEXT DEFAULT '';",
@@ -457,6 +460,7 @@ export function initSchema() {
     "ALTER TABLE restaurants ADD COLUMN cloud_backup_endpoint TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN cloud_backup_secret TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN public_tenant_id TEXT DEFAULT '';",
+    "ALTER TABLE restaurants ADD COLUMN licence_id TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN public_menu_synced_at TEXT DEFAULT '';",
     "ALTER TABLE restaurants ADD COLUMN public_menu_sync_error TEXT DEFAULT '';",
     "ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT '';",
@@ -505,6 +509,10 @@ export function initSchema() {
   for (const sql of alterStmts) {
     try { db.exec(sql); } catch {}
   }
+
+  const missingLicenceIds = db.prepare("SELECT id FROM restaurants WHERE licence_id IS NULL OR licence_id = ''").all();
+  const setLicenceId = db.prepare("UPDATE restaurants SET licence_id = ? WHERE id = ?");
+  for (const restaurant of missingLicenceIds) setLicenceId.run(crypto.randomUUID(), restaurant.id);
 
   // Backfill integer-paise columns for existing records where paise is 0 but REAL > 0
   try {

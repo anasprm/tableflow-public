@@ -1,0 +1,41 @@
+module.exports = {
+  appId: 'com.tableflow.pos',
+  productName: 'TableFlow',
+  copyright: 'Copyright © 2026 TableFlow',
+  asar: false,
+  directories: {
+    output: 'release',
+    buildResources: 'build',
+  },
+  publish: {
+    provider: 'github',
+    owner: 'anasprm',
+    repo: 'tableflow-public',
+    releaseType: 'release',
+  },
+  files: [
+    'dist/**/*',
+    'server/**/*',
+    '!server/data/**/*',
+    'electron/**/*',
+    'build/icon.png',
+    'package.json',
+    'node_modules/**/*',
+  ],
+  win: {
+    icon: 'build/icon.png',
+    target: [{ target: 'nsis', arch: ['x64'] }],
+    artifactName: 'TableFlow-Setup-${version}.exe',
+  },
+  nsis: {
+    oneClick: true,
+    perMachine: false,
+    allowToChangeInstallationDirectory: false,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
+    shortcutName: 'TableFlow POS',
+    deleteAppDataOnUninstall: false,
+    runAfterFinish: true,
+    menuCategory: 'TableFlow',
+  },
+};

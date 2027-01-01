@@ -1,5 +1,6 @@
-import { db, initSchema, generateQrToken, recalculateBill, round2 } from './db.js';
+import { db, initSchema, generateQrToken, generatePaymentToken, recalculateBill, round2 } from './db.js';
 import { hashPassword } from './auth.js';
+import crypto from 'node:crypto';
 
 function pad(n) {
   return String(n).padStart(2, '0');
@@ -57,6 +58,7 @@ export function seedIfEmpty() {
     '11:30 AM – 11:00 PM'
   );
   const rid = Number(restResult.lastInsertRowid);
+  db.prepare('UPDATE restaurants SET licence_id = ? WHERE id = ?').run(crypto.randomUUID(), rid);
 
   // Staff users
   const demoPass = hashPassword('demo1234');
@@ -241,8 +243,8 @@ export function seedIfEmpty() {
       restaurant_id, invoice_no, channel, table_id, customer_name, customer_phone, customer_address,
       status, subtotal, discount_type, discount_value, discount_amount, discount_label,
       tax_amount, apply_service_charge, service_charge, delivery_fee, tip_amount,
-      total_amount, paid_amount, payment_method, guest_count, opened_at, closed_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      total_amount, paid_amount, payment_method, guest_count, opened_at, closed_at, payment_token
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertOrder = db.prepare(`
     INSERT INTO orders (
@@ -370,7 +372,8 @@ export function seedIfEmpty() {
         method,
         guests,
         toSqlDateTime(opened),
-        toSqlDateTime(closed)
+        toSqlDateTime(closed),
+        generatePaymentToken()
       );
       const bId = Number(billRes.lastInsertRowid);
 
@@ -453,8 +456,8 @@ export function seedIfEmpty() {
     const bRes = db.prepare(`
       INSERT INTO bills (
         restaurant_id, invoice_no, channel, table_id, customer_name, customer_phone, customer_address,
-        status, delivery_fee, guest_count, opened_at, bill_requested_at, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        status, delivery_fee, guest_count, opened_at, bill_requested_at, notes, payment_token
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       rid,
       invNo,
@@ -468,7 +471,8 @@ export function seedIfEmpty() {
       guests || 1,
       openedAt,
       billRequested ? minsAgo(2) : null,
-      notes
+      notes,
+      generatePaymentToken()
     );
     const bId = Number(bRes.lastInsertRowid);
 

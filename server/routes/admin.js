@@ -22,6 +22,7 @@ import {
   verifyManagerPin,
   verifyAnnualLicenceKey,
   getSubscriptionStatus,
+  sanitizeRestaurant,
 } from '../auth.js';
 
 function backupEncryptionKey(secret) {
@@ -674,9 +675,14 @@ router.patch('/orders/:id/status', (req, res) => {
   const order = db.prepare('SELECT * FROM orders WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!order) return res.status(404).json({ error: 'Order not found' });
 
-  const { kitchen_status, delivery_status, cancel_reason, rider_name, confirmUnpaid } = req.body || {};
+  const { kitchen_status, delivery_status, cancel_reason, rider_name, confirmUnpaid, recall } = req.body || {};
   let nextKitchen = kitchen_status || order.kitchen_status;
   let nextDelivery = delivery_status !== undefined ? delivery_status : order.delivery_status;
+  const isRecall = recall === true;
+
+  if (isRecall && (order.kitchen_status !== 'served' || kitchen_status !== 'preparing' || delivery_status !== undefined)) {
+    return res.status(409).json({ error: 'Only completed orders can be recalled to preparing.' });
+  }
 
   if ((kitchen_status === 'cancelled' || delivery_status === 'cancelled') &&
       String(cancel_reason || '').trim().length < 3) {
@@ -686,7 +692,7 @@ router.patch('/orders/:id/status', (req, res) => {
     });
   }
 
-  if (kitchen_status && !isValidStatusTransition(order.channel, order.kitchen_status, kitchen_status)) {
+  if (kitchen_status && !isRecall && !isValidStatusTransition(order.channel, order.kitchen_status, kitchen_status)) {
     return res.status(409).json({
       error: `Invalid order status transition from ${order.kitchen_status} to ${kitchen_status}.`,
       fieldErrors: { kitchen_status: 'Use the next lifecycle status.' },
@@ -699,7 +705,7 @@ router.patch('/orders/:id/status', (req, res) => {
   }
 
   // C6: Warn before completing/delivering an unpaid delivery/pickup order unless explicitly confirmed
-  if (order.channel !== 'dine_in' && nextDelivery === 'delivered' && order.bill_id && !confirmUnpaid) {
+  if (!isRecall && order.channel !== 'dine_in' && nextDelivery === 'delivered' && order.bill_id && !confirmUnpaid) {
     const linkedBill = db.prepare('SELECT status, total_amount, paid_amount FROM bills WHERE id = ?').get(order.bill_id);
     if (linkedBill && ['open', 'pending_payment'].includes(linkedBill.status)) {
       const balanceDue = round2(Math.max(0, Number(linkedBill.total_amount) - Number(linkedBill.paid_amount)));
@@ -767,7 +773,7 @@ router.patch('/orders/:id/status', (req, res) => {
   // Sync non-voided item statuses
   if (kitchen_status) {
     const mappedItemStatus = kitchen_status === 'new' ? 'pending' : kitchen_status;
-    db.prepare("UPDATE order_items SET item_status = ? WHERE order_id = ? AND item_status != 'voided'").run(mappedItemStatus, order.id);
+    db.prepare("UPDATE order_items SET item_status = ? WHERE order_id = ? AND restaurant_id = ? AND item_status != 'voided'").run(mappedItemStatus, order.id, rid);
   }
 
   emitToRestaurant(rid, 'order_updated', {
@@ -805,15 +811,53 @@ router.patch('/order-items/:id', (req, res) => {
   if (!item) return res.status(404).json({ error: 'Order item not found' });
 
   const { item_status, void_reason } = req.body || {};
-  db.prepare('UPDATE order_items SET item_status = COALESCE(?, item_status), void_reason = COALESCE(?, void_reason) WHERE id = ?').run(
+  if (
+    ['voided', 'cancelled'].includes(item.item_status) &&
+    (item_status !== undefined || void_reason !== undefined)
+  ) {
+    return res.status(409).json({ error: 'Voided or cancelled items cannot be changed.' });
+  }
+  if (item_status !== undefined && !['pending', 'preparing', 'ready', 'served', 'voided', 'cancelled'].includes(item_status)) {
+    return res.status(400).json({ error: 'Invalid order item status.' });
+  }
+  let approverName = '';
+  if (item_status === 'voided') {
+    const bill = db.prepare('SELECT status FROM bills WHERE id = ? AND restaurant_id = ?').get(item.bill_id, rid);
+    if (!bill || !['open', 'pending_payment'].includes(bill.status)) {
+      return res.status(409).json({ error: 'Items on settled bills cannot be voided.' });
+    }
+    approverName = req.user.name;
+    if (!['owner', 'manager'].includes(req.user.role)) {
+      const approver = verifyManagerPin(rid, req.body?.managerPin);
+      if (!approver) {
+        return res.status(403).json({
+          error: 'Manager or owner PIN required to void an item.',
+          requiresManagerPin: true,
+        });
+      }
+      approverName = approver.name;
+    }
+  }
+  db.prepare('UPDATE order_items SET item_status = COALESCE(?, item_status), void_reason = COALESCE(?, void_reason) WHERE id = ? AND restaurant_id = ?').run(
     item_status ?? null,
     void_reason ?? null,
-    item.id
+    item.id,
+    rid
   );
 
   // If voided, recalculate bill totals immediately
   if (item_status === 'voided') {
     recalculateBill(item.bill_id);
+    logAudit(rid, {
+      actorId: req.user.id,
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      approverName,
+      action: 'order_item_voided',
+      entity: 'order_item',
+      entityId: item.id,
+      details: { billId: item.bill_id, itemName: item.name, reason: void_reason || '' },
+    });
   } else {
     // Check if all non-voided items in order are ready
     const remaining = db
@@ -992,8 +1036,15 @@ router.get('/bills/:id', (req, res) => {
 
 router.patch('/bills/:id', (req, res) => {
   const rid = req.restaurant.id;
+  const body = req.body || {};
+  if (Object.prototype.hasOwnProperty.call(body, 'status')) {
+    return res.status(400).json({ error: 'Bill status can only change through payment, request, or void/refund actions.' });
+  }
   const bill = db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  if (!['open', 'pending_payment'].includes(bill.status)) {
+    return res.status(409).json({ error: 'Settled bills cannot be edited.' });
+  }
 
   const {
     discount_type,
@@ -1005,8 +1056,49 @@ router.patch('/bills/:id', (req, res) => {
     customer_phone,
     guest_count,
     notes,
-    status,
-  } = req.body || {};
+  } = body;
+
+  const hasDiscountChange = ['discount_type', 'discount_value', 'discount_label']
+    .some((key) => Object.prototype.hasOwnProperty.call(body, key));
+  let approverName = '';
+  if (hasDiscountChange) {
+    approverName = req.user.name;
+    if (!['owner', 'manager'].includes(req.user.role)) {
+      const approver = verifyManagerPin(rid, body.managerPin);
+      if (!approver) {
+        return res.status(403).json({
+          error: 'Manager or owner PIN required to change a discount.',
+          requiresManagerPin: true,
+        });
+      }
+      approverName = approver.name;
+    }
+  }
+
+  const nextDiscountType = discount_type ?? bill.discount_type;
+  const nextDiscountValue = discount_value === undefined ? Number(bill.discount_value || 0) : Number(discount_value);
+  if (!['percent', 'flat'].includes(nextDiscountType)) {
+    return res.status(400).json({ error: 'Discount type must be percent or flat.' });
+  }
+  if (
+    !Number.isFinite(nextDiscountValue) ||
+    nextDiscountValue < 0 ||
+    (nextDiscountType === 'percent' && nextDiscountValue > 100)
+  ) {
+    return res.status(400).json({ error: 'Enter a valid discount amount.' });
+  }
+  if (tip_amount !== undefined && (!Number.isFinite(Number(tip_amount)) || Number(tip_amount) < 0)) {
+    return res.status(400).json({ error: 'Tip must be a non-negative amount.' });
+  }
+  if (apply_service_charge !== undefined && ![0, 1, false, true].includes(apply_service_charge)) {
+    return res.status(400).json({ error: 'Service charge selection must be enabled or disabled.' });
+  }
+  if (guest_count !== undefined && (!Number.isInteger(Number(guest_count)) || Number(guest_count) < 1 || Number(guest_count) > 100)) {
+    return res.status(400).json({ error: 'Guest count must be between 1 and 100.' });
+  }
+  if (discount_label !== undefined && (typeof discount_label !== 'string' || discount_label.length > 100)) {
+    return res.status(400).json({ error: 'Discount label must be 100 characters or fewer.' });
+  }
 
   db.prepare(`
     UPDATE bills
@@ -1018,9 +1110,7 @@ router.patch('/bills/:id', (req, res) => {
         customer_name = COALESCE(?, customer_name),
         customer_phone = COALESCE(?, customer_phone),
         guest_count = COALESCE(?, guest_count),
-        notes = COALESCE(?, notes),
-        status = COALESCE(?, status),
-        bill_requested_at = CASE WHEN ? = 'pending_payment' THEN COALESCE(bill_requested_at, datetime('now')) ELSE bill_requested_at END
+        notes = COALESCE(?, notes)
     WHERE id = ? AND restaurant_id = ?
   `).run(
     discount_type ?? null,
@@ -1032,17 +1122,23 @@ router.patch('/bills/:id', (req, res) => {
     customer_phone ?? null,
     guest_count ?? null,
     notes ?? null,
-    status ?? null,
-    status ?? null,
     bill.id,
     rid
   );
 
-  if (status === 'pending_payment' && bill.table_id) {
-    db.prepare("UPDATE dining_tables SET status = 'billing' WHERE id = ?").run(bill.table_id);
-  }
-
   recalculateBill(bill.id);
+  const changedFields = ['discount_type', 'discount_value', 'discount_label', 'tip_amount', 'apply_service_charge', 'customer_name', 'customer_phone', 'guest_count', 'notes']
+    .filter((key) => Object.prototype.hasOwnProperty.call(body, key));
+  logAudit(rid, {
+    actorId: req.user.id,
+    actorName: req.user.name,
+    actorRole: req.user.role,
+    approverName,
+    action: 'bill_updated',
+    entity: 'bill',
+    entityId: bill.id,
+    details: { invoiceNo: bill.invoice_no, fields: changedFields },
+  });
   emitToRestaurant(rid, 'bill_updated', { billId: bill.id });
   res.json({ bill: getFullBill(bill.id, rid) });
 });
@@ -1051,11 +1147,19 @@ router.post('/bills/:id/pay', (req, res) => {
   const rid = req.restaurant.id;
   const bill = db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  if (!['open', 'pending_payment'].includes(bill.status)) {
+    return res.status(409).json({ error: 'Only unpaid bills can accept a payment.' });
+  }
 
   const { amount, method = 'upi_qr', reference = '', note = '', utrRef = '' } = req.body || {};
   const balance = round2(Math.max(0, Number(bill.total_amount) - Number(bill.paid_amount)));
-  const payAmount = amount !== undefined ? round2(Number(amount)) : balance;
-  if (payAmount <= 0) return res.status(400).json({ error: 'Payment amount must be greater than 0' });
+  const requestedAmount = amount !== undefined ? Number(amount) : balance;
+  const payAmount = Number.isFinite(requestedAmount) ? round2(requestedAmount) : Number.NaN;
+  if (!Number.isFinite(payAmount) || payAmount <= 0) return res.status(400).json({ error: 'Payment amount must be greater than 0' });
+  if (payAmount > balance) return res.status(400).json({ error: 'Payment amount cannot exceed the remaining balance.' });
+  if (!['cash', 'card', 'upi_qr'].includes(method)) {
+    return res.status(400).json({ error: 'Choose a valid payment method.' });
+  }
 
   let updated = null;
   let finalMethod = method;
@@ -1111,20 +1215,29 @@ router.post('/bills/:id/void', (req, res) => {
   }
   const bill = db.prepare('SELECT * FROM bills WHERE id = ? AND restaurant_id = ?').get(req.params.id, rid);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  if (!['open', 'pending_payment', 'paid'].includes(bill.status)) {
+    return res.status(409).json({ error: 'This bill has already been voided or refunded.' });
+  }
   const reason = String(req.body?.reason || '').trim();
   if (reason.length < 3) {
     return res.status(400).json({ error: 'Please enter a clear reason (at least 3 characters) before voiding or refunding.' });
   }
-  const nextStatus = bill.status === 'paid' ? 'refunded' : 'voided';
+  const hasCollectedPayment = Number(bill.paid_amount || 0) > 0;
+  const requiresRefund = bill.status === 'paid' || hasCollectedPayment;
+  const finalStatus = requiresRefund ? 'refunded' : 'voided';
   let refundAmount = 0;
   let refundMethod = '';
   let refundReference = '';
-  if (bill.status === 'paid') {
-    refundAmount = round2(req.body?.refundAmount ?? bill.paid_amount);
+  if (requiresRefund) {
+    const requestedRefund = Number(req.body?.refundAmount ?? bill.paid_amount);
+    refundAmount = Number.isFinite(requestedRefund) ? round2(requestedRefund) : Number.NaN;
     refundMethod = String(req.body?.refundMethod || '').trim();
     refundReference = String(req.body?.refundReference || '').trim();
-    if (!refundMethod) {
-      return res.status(400).json({ error: 'A refund method is required for a paid bill.', requiresRefundRecord: true });
+    if (!Number.isFinite(refundAmount) || !refundMethod) {
+      return res.status(400).json({ error: 'A valid refund amount and method are required for a bill with collected payment.', requiresRefundRecord: true });
+    }
+    if (!['cash', 'upi', 'card', 'bank'].includes(refundMethod)) {
+      return res.status(400).json({ error: 'Choose a valid refund method.', requiresRefundRecord: true });
     }
     if (refundAmount <= 0 || refundAmount > round2(Number(bill.paid_amount || 0))) {
       return res.status(400).json({ error: 'Refund amount must be greater than zero and cannot exceed the paid amount.', requiresRefundRecord: true });
@@ -1133,8 +1246,8 @@ router.post('/bills/:id/void', (req, res) => {
 
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.prepare("UPDATE bills SET status = ?, void_reason = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ?").run(nextStatus, reason, req.user.name, bill.id);
-    if (bill.status === 'paid') {
+    db.prepare("UPDATE bills SET status = ?, void_reason = ?, closed_at = datetime('now'), closed_by = ? WHERE id = ? AND restaurant_id = ?").run(finalStatus, reason, req.user.name, bill.id, rid);
+    if (requiresRefund) {
       db.prepare(`
         INSERT INTO refund_records
           (restaurant_id, bill_id, amount, method, reference, reason, actor_name, approver_name)
@@ -1145,7 +1258,7 @@ router.post('/bills/:id/void', (req, res) => {
       db.prepare("UPDATE dining_tables SET status = 'available', active_bill_id = NULL, current_guests = 0, seated_at = NULL WHERE id = ? AND active_bill_id = ?").run(bill.table_id, bill.id);
     }
     db.prepare('UPDATE alerts SET resolved = 1 WHERE bill_id = ?').run(bill.id);
-    logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, approverName, action: nextStatus === 'refunded' ? 'bill_refunded' : 'bill_voided', entity: 'bill', entityId: bill.id, details: { invoiceNo: bill.invoice_no, amount: bill.total_amount, reason, refundAmount, refundMethod, refundReference } });
+    logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, approverName, action: finalStatus === 'refunded' ? 'bill_refunded' : 'bill_voided', entity: 'bill', entityId: bill.id, details: { invoiceNo: bill.invoice_no, amount: bill.total_amount, reason, refundAmount, refundMethod, refundReference } });
     db.exec('COMMIT');
   } catch (err) {
     try { db.exec('ROLLBACK'); } catch {}
@@ -1710,7 +1823,7 @@ router.get('/settings', requireRole('owner', 'manager'), (req, res) => {
     .prepare('SELECT id, name, email, role, pin, active, created_at FROM users WHERE restaurant_id = ? ORDER BY id ASC')
     .all(req.restaurant.id)
     .map(({ pin, ...u }) => ({ ...u, hasPin: Boolean(pin) }));
-  res.json({ restaurant: req.restaurant, subscription: getSubscriptionStatus(req.restaurant), staff });
+  res.json({ restaurant: sanitizeRestaurant(req.restaurant), subscription: getSubscriptionStatus(req.restaurant), staff });
 });
 
 router.patch('/settings', requireRole('owner'), (req, res) => {
@@ -1740,19 +1853,24 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
     if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
       return res.status(400).json({ error: 'A valid 15-character GSTIN is required for Regular GST.' });
     }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, 'business_email')) {
+      const businessEmail = String(req.body.business_email || '').trim();
+      if (businessEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(businessEmail)) {
+        return res.status(400).json({ error: 'Enter a valid business contact email address.' });
+      }
+    }
   }
 
   // Paid package ('plan') cannot be freely changed through settings; use /api/admin/plan/activate with a licence key.
   const allowed = [
-    'name', 'tagline', 'cuisine', 'address', 'phone', 'email',
+    'name', 'tagline', 'cuisine', 'address', 'phone', 'email', 'business_email',
     'currency', 'currency_symbol', 'tax_rate', 'tax_label', 'split_tax',
     'gstin', 'gst_type', 'timezone', 'round_off_enabled',
     'service_charge_rate', 'delivery_fee', 'free_delivery_min',
     'upi_id', 'upi_name', 'accent_color', 'monthly_target',
     'logo_emoji', 'accept_dine_in', 'accept_delivery', 'accept_pickup', 'open_hours',
     'open_time', 'close_time', 'enforce_hours', 'backup_dir', 'cogs_mode',
-    'public_qr_url', 'cloud_sync_endpoint', 'cloud_sync_secret',
-    'cloud_backup_endpoint', 'cloud_backup_secret',
+    'public_qr_url', 'cloud_sync_endpoint', 'cloud_backup_endpoint',
   ];
   const updates = [];
   const params = [];
@@ -1760,7 +1878,13 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
   for (const key of allowed) {
     if (req.body && Object.prototype.hasOwnProperty.call(req.body, key)) {
       updates.push(`${key} = ?`);
-      params.push(key === 'public_qr_url' ? String(req.body[key] || '').trim().replace(/\/+$/, '') : req.body[key]);
+      params.push(
+        key === 'public_qr_url'
+          ? String(req.body[key] || '').trim().replace(/\/+$/, '')
+          : key === 'business_email'
+            ? String(req.body[key] || '').trim().toLowerCase()
+            : req.body[key]
+      );
       changed.push(key);
     }
   }
@@ -1782,10 +1906,10 @@ router.patch('/settings', requireRole('owner'), (req, res) => {
     logAudit(rid, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'settings_updated', entity: 'restaurant', entityId: rid, details: { fields: changed } });
   }
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
-  res.json({ restaurant });
+  res.json({ restaurant: sanitizeRestaurant(restaurant) });
 });
 
-// Activate or renew an annual subscription package with an offline-verifiable HMAC licence key
+// Activate or renew an annual subscription package with a signed licence key.
 router.post('/plan/activate', requireRole('owner'), (req, res) => {
   const rid = req.restaurant.id;
   const { plan, licenceKey } = req.body || {};
@@ -1796,10 +1920,10 @@ router.post('/plan/activate', requireRole('owner'), (req, res) => {
   let nextExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
   if (process.env.ALLOW_PLAN_SWITCH !== '1') {
-    const check = verifyAnnualLicenceKey(rid, plan, licenceKey);
+    const check = verifyAnnualLicenceKey(req.restaurant.licence_id || rid, plan, licenceKey, rid);
     if (!check.valid) {
       return res.status(403).json({
-        error: 'Invalid annual licence key for this shop and package. Format: TF-PRO-2027-XXXX-XXXX-XXXX.',
+        error: 'Invalid annual licence key for this shop and package.',
       });
     }
     // Extend from current expiry if renewing early on the same active subscription
@@ -1827,7 +1951,7 @@ router.post('/plan/activate', requireRole('owner'), (req, res) => {
   });
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(rid);
   res.json({
-    restaurant,
+    restaurant: sanitizeRestaurant(restaurant),
     subscription: getSubscriptionStatus(restaurant),
     message: `Annual package active: ${plan} (valid until ${nextExpiresAt})`,
   });
@@ -1980,15 +2104,16 @@ router.post('/backup/verify', requireRole('owner'), (req, res) => {
 
 router.post('/cloud-backup', requireRole('owner'), async (req, res) => {
     const endpoint = String(req.restaurant.cloud_backup_endpoint || process.env.CLOUD_BACKUP_ENDPOINT || '').trim();
-    const secret = String(req.restaurant.cloud_backup_secret || process.env.CLOUD_BACKUP_SECRET || '').trim();
+    const secret = String(req.restaurant.cloud_backup_secret || '').trim();
     if (!endpoint || !secret) {
-      return res.status(503).json({ error: 'Cloud backup is not configured. Set CLOUD_BACKUP_ENDPOINT and CLOUD_BACKUP_SECRET.' });
+      return res.status(503).json({ error: 'Cloud backup is not configured for this tenant.' });
     }
     const backup = createLocalBackup('cloud', req.restaurant.backup_dir || '');
     if (!backup || !fs.existsSync(backup.path)) {
       return res.status(500).json({ error: 'Failed to create local backup.' });
     }
     const data = encryptBackup(fs.readFileSync(backup.path), secret);
+    const publicTenantId = String(req.restaurant.public_tenant_id || req.restaurant.id).trim();
     const chunkSize = 3 * 1024 * 1024;
     const chunkCount = Math.ceil(data.length / chunkSize);
     for (let index = 0; index < chunkCount; index += 1) {
@@ -1999,7 +2124,7 @@ router.post('/cloud-backup', requireRole('owner'), async (req, res) => {
           'X-TableFlow-Backup-Secret': secret,
         },
         body: JSON.stringify({
-          restaurantId: req.restaurant.id,
+          restaurantId: publicTenantId,
           filename: backup.filename,
           chunkIndex: index,
           chunkCount,
@@ -2018,10 +2143,11 @@ router.post('/cloud-backup', requireRole('owner'), async (req, res) => {
 
 router.post('/cloud-backup/restore', requireRole('owner'), async (req, res) => {
     const endpoint = String(req.restaurant.cloud_backup_endpoint || process.env.CLOUD_BACKUP_ENDPOINT || '').trim();
-    const secret = String(req.restaurant.cloud_backup_secret || process.env.CLOUD_BACKUP_SECRET || '').trim();
+    const secret = String(req.restaurant.cloud_backup_secret || '').trim();
     if (!endpoint || !secret) return res.status(503).json({ error: 'Cloud backup is not configured.' });
     const headers = { 'X-TableFlow-Backup-Secret': secret };
-    const latestRes = await fetch(`${endpoint}?restaurantId=${encodeURIComponent(req.restaurant.id)}&latest=1`, {
+    const publicTenantId = String(req.restaurant.public_tenant_id || req.restaurant.id).trim();
+    const latestRes = await fetch(`${endpoint}?restaurantId=${encodeURIComponent(publicTenantId)}&latest=1`, {
       headers,
       signal: AbortSignal.timeout(30000),
     });
@@ -2035,7 +2161,7 @@ router.post('/cloud-backup/restore', requireRole('owner'), async (req, res) => {
     const fullPath = path.join(dir, filename);
     const chunks = [];
     for (let index = 0; index < chunkCount; index += 1) {
-      const response = await fetch(`${endpoint}?restaurantId=${encodeURIComponent(req.restaurant.id)}&filename=${encodeURIComponent(filename)}&chunkIndex=${index}`, {
+      const response = await fetch(`${endpoint}?restaurantId=${encodeURIComponent(publicTenantId)}&filename=${encodeURIComponent(filename)}&chunkIndex=${index}`, {
         headers,
         signal: AbortSignal.timeout(120000),
       });

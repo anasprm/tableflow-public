@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { DatabaseSync } from 'node:sqlite';
 
 const base = 'http://127.0.0.1:5173';
 const api = 'http://127.0.0.1:3010';
@@ -8,8 +9,16 @@ const outDir = path.join(process.cwd(), 'crawl', 'screenshots');
 fs.mkdirSync(outDir, { recursive: true });
 const findings = [];
 const roles = ['owner', 'manager', 'cashier', 'waiter', 'kitchen'];
-const appRoutes = ['/app', '/app/tables', '/app/waiter', '/app/kitchen', '/app/delivery', '/app/billing', '/app/day-close', '/app/revenue', '/app/menu', '/app/qr-studio', '/app/customers', '/app/settings'];
-const guestRoutes = ['/', '/login', '/signup', '/menu/harbour-road-kitchen', '/order/harbour-road-kitchen', '/pay/21'];
+const appRoutes = ['/app', '/app/tables', '/app/waiter', '/app/kitchen', '/app/delivery', '/app/billing', '/app/day-close', '/app/revenue', '/app/menu', '/app/qr-studio', '/app/customers', '/app/settings', '/app/cctv'];
+const testDbPath = process.env.DB_PATH;
+let guestPaymentToken = '21';
+if (testDbPath) {
+  try {
+    const db = new DatabaseSync(testDbPath, { readOnly: true });
+    guestPaymentToken = db.prepare("SELECT payment_token FROM bills WHERE payment_token IS NOT NULL AND payment_token != '' LIMIT 1").get()?.payment_token || guestPaymentToken;
+  } catch {}
+}
+const guestRoutes = ['/', '/login', '/signup', '/menu/harbour-road-kitchen', '/order/harbour-road-kitchen', `/pay/${guestPaymentToken}`];
 const sizes = [
   { name: '390', width: 390, height: 844 },
   { name: '768', width: 768, height: 1024 },
@@ -18,10 +27,17 @@ const sizes = [
 ];
 
 async function tokenFor(role) {
-  const res = await fetch(`${api}/api/auth/demo`, {
+  const emails = {
+    owner: 'owner@harbourroad.in',
+    manager: 'manager@harbourroad.in',
+    cashier: 'cashier@harbourroad.in',
+    waiter: 'waiter@harbourroad.in',
+    kitchen: 'kitchen@harbourroad.in',
+  };
+  const res = await fetch(`${api}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ role }),
+    body: JSON.stringify({ email: emails[role] || emails.owner, password: 'demo1234' }),
   });
   if (!res.ok) throw new Error(`demo ${role} ${res.status}`);
   return (await res.json()).token;

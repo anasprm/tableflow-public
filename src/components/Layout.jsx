@@ -26,6 +26,7 @@ import {
   Search,
   Keyboard,
   ClipboardCheck,
+  Send,
   Undo2,
   Video,
 } from 'lucide-react';
@@ -44,7 +45,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/app', label: 'Overview', icon: LayoutDashboard, feature: 'overview', end: true },
       { to: '/app/tables', label: 'Tables & POS', icon: UtensilsCrossed, feature: 'tables' },
-      { to: '/app/waiter', label: 'Waiter View', icon: UtensilsCrossed, feature: 'tables' },
+      { to: '/app/waiter', label: 'Waiter View', icon: Send, feature: 'tables' },
       { to: '/app/kitchen', label: 'Kitchen Display', icon: ChefHat, feature: 'kitchen' },
       { to: '/app/delivery', label: 'Delivery & Pickup', icon: Bike, feature: 'delivery' },
     ],
@@ -279,11 +280,11 @@ export default function Layout() {
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Workspace navigation" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+      <nav aria-label="Workspace navigation" className="tf-workspace-nav flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
             {!isCompact && (
-              <div className="mb-1.5 px-2.5 text-xs font-semibold uppercase tracking-wide text-[#9ca3aa]">
+              <div className="mb-1.5 px-2.5 text-xs font-semibold uppercase tracking-wide text-ink-3">
                 {group.label}
               </div>
             )}
@@ -305,10 +306,10 @@ export default function Layout() {
                         isCompact ? 'justify-center px-2' : 'gap-2.5 px-2.5'
                       } ${
                         isActive
-                          ? 'bg-[#272c30] text-white'
+                          ? 'bg-accent-soft text-accent-hover'
                           : locked
-                            ? 'text-[#9ab0a3] hover:bg-[#222629]/80 hover:text-white'
-                            : 'text-[#e0e3e7] hover:bg-[#222629] hover:text-white'
+                            ? 'text-ink-3 hover:bg-subtle hover:text-ink'
+                            : 'text-ink-2 hover:bg-subtle hover:text-ink'
                       }`
                     }
                   >
@@ -317,12 +318,12 @@ export default function Layout() {
                         {isActive && (
                           <span
                             aria-hidden="true"
-                            className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#f76707]"
+                            className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-accent"
                           />
                         )}
-                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#ff922b]' : locked ? 'text-[#9ab0a3]' : 'text-[#a8b0b8] group-hover:text-white'}`} />
+                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-accent-hover' : locked ? 'text-ink-3' : 'text-ink-3 group-hover:text-ink'}`} />
                         {!isCompact && <span className="flex-1 truncate">{label}</span>}
-                        {!isCompact && locked && <Lock className="h-3.5 w-3.5 shrink-0 text-[#9ab0a3]" aria-label="Locked" />}
+                        {!isCompact && locked && <Lock className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Locked" />}
                       </>
                     )}
                   </NavLink>
@@ -335,8 +336,8 @@ export default function Layout() {
 
       {/* Live Customer Links */}
       {!isCompact && (
-        <div className="border-t border-[#2f3439] px-3 py-3">
-          <div className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-[#9ca3aa]">
+        <div className="border-t border-line px-3 py-3">
+          <div className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-ink-3">
             Customer Views
           </div>
           <div className={hasDelivery ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-1'}>
@@ -344,7 +345,7 @@ export default function Layout() {
               href={buildMenuUrl(restaurant?.slug || '', firstTable?.code || '', firstTable?.qr_token || '')}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center justify-center gap-1 rounded-lg border border-[#343a40] bg-[#1f2326] px-2 py-1.5 text-xs font-medium text-[#e8ebee] transition hover:border-[#495057] hover:text-white"
+              className="flex items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-medium text-ink-2 transition hover:border-line-strong hover:bg-subtle hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
             >
               QR Menu <ExternalLink className="h-3 w-3 opacity-80" />
             </a>
@@ -353,7 +354,7 @@ export default function Layout() {
                 href={buildDeliveryUrl(restaurant?.slug || '')}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-center gap-1 rounded-lg border border-[#343a40] bg-[#1f2326] px-2 py-1.5 text-xs font-medium text-[#e8ebee] transition hover:border-[#495057] hover:text-white"
+                className="flex items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs font-medium text-ink-2 transition hover:border-line-strong hover:bg-subtle hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
               >
                 Delivery <ExternalLink className="h-3 w-3 opacity-80" />
               </a>
@@ -363,13 +364,13 @@ export default function Layout() {
       )}
 
       {/* Account (C7: casual role switcher removed from production sidebar) */}
-      <div className="border-t border-[#2f3439] p-2.5">
+      <div className="border-t border-line p-2.5">
         {!isCompact ? (
           <>
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2f3439] bg-[#1f2326] px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-2">
               <div className="min-w-0">
-                <div className="truncate text-xs font-semibold text-white">{user?.name}</div>
-                <div className="text-xs capitalize text-[#a8b0b8]">{user?.role} · {currentPlan.name}</div>
+                <div className="truncate text-xs font-semibold text-ink">{user?.name}</div>
+                <div className="text-xs capitalize text-ink-2">{user?.role} · {currentPlan.name}</div>
               </div>
             </div>
             <button
@@ -377,7 +378,7 @@ export default function Layout() {
                 logout();
                 navigate('/');
               }}
-              className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[#a8b0b8] transition hover:bg-[#222629] hover:text-white"
+              className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-ink-2 transition hover:bg-subtle hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
             >
               <LogOut className="h-3.5 w-3.5" /> Sign out
             </button>

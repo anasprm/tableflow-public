@@ -9,6 +9,7 @@ import {
   verifyPin,
   signToken,
   sanitizeUser,
+  sanitizeRestaurant,
   requireAuth,
   rateLimit,
   getPinLockoutRemainingSec,
@@ -59,7 +60,7 @@ router.post('/login', authLimiter, (req, res) => {
   const session = createAuthSession(user.id, user.restaurant_id);
   const token = signToken({ userId: user.id, restaurantId: user.restaurant_id, role: user.role, sessionId: session.sessionId });
   setAuthCookie(res, token);
-  res.json({ token, user: sanitizeUser(user), restaurant });
+  res.json({ token, user: sanitizeUser(user), restaurant: sanitizeRestaurant(restaurant) });
 });
 
 // POST /api/auth/demo — Instant demo access
@@ -80,7 +81,7 @@ router.post('/demo', authLimiter, (req, res) => {
   const session = createAuthSession(user.id, restaurant.id);
   const token = signToken({ userId: user.id, restaurantId: restaurant.id, role: user.role, sessionId: session.sessionId });
   setAuthCookie(res, token);
-  res.json({ token, user: sanitizeUser(user), restaurant });
+  res.json({ token, user: sanitizeUser(user), restaurant: sanitizeRestaurant(restaurant) });
 });
 
 // POST /api/auth/register — SaaS workspace signup
@@ -128,6 +129,7 @@ router.post('/register', authLimiter, (req, res) => {
     validPlan
   );
   const rid = Number(restRes.lastInsertRowid);
+  db.prepare('UPDATE restaurants SET licence_id = ? WHERE id = ?').run(crypto.randomUUID(), rid);
 
   // Starter tables & categories so new SaaS workspace is immediately usable
   const insertTable = db.prepare('INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity) VALUES (?, ?, ?, ?, ?)');
@@ -160,7 +162,7 @@ router.post('/register', authLimiter, (req, res) => {
   const token = signToken({ userId: user.id, restaurantId: rid, role: user.role, sessionId: session.sessionId });
   setAuthCookie(res, token);
 
-  res.status(201).json({ token, user: sanitizeUser(user), restaurant, recoveryCodes });
+  res.status(201).json({ token, user: sanitizeUser(user), restaurant: sanitizeRestaurant(restaurant), recoveryCodes });
 });
 
 // POST /api/auth/recover — Offline recovery without external email
@@ -182,12 +184,12 @@ router.post('/recover', authLimiter, (req, res) => {
   const session = createAuthSession(user.id, user.restaurant_id);
   const token = signToken({ userId: user.id, restaurantId: user.restaurant_id, role: user.role, sessionId: session.sessionId });
   setAuthCookie(res, token);
-  res.json({ token, user: sanitizeUser(user), restaurant, recovered: true });
+  res.json({ token, user: sanitizeUser(user), restaurant: sanitizeRestaurant(restaurant), recovered: true });
 });
 
 // GET /api/auth/me
 router.get('/me', requireAuth, (req, res) => {
-  res.json({ user: req.user, restaurant: req.restaurant, subscription: getSubscriptionStatus(req.restaurant) });
+  res.json({ user: req.user, restaurant: sanitizeRestaurant(req.restaurant), subscription: getSubscriptionStatus(req.restaurant) });
 });
 
 router.post('/logout', requireAuth, (req, res) => {
@@ -259,7 +261,7 @@ router.post('/switch-role', requireAuth, authLimiter, (req, res) => {
   const session = createAuthSession(target.id, target.restaurant_id);
   const token = signToken({ userId: target.id, restaurantId: target.restaurant_id, role: target.role, sessionId: session.sessionId });
   setAuthCookie(res, token);
-  res.json({ token, user: sanitizeUser(target), restaurant: req.restaurant });
+  res.json({ token, user: sanitizeUser(target), restaurant: sanitizeRestaurant(req.restaurant) });
 });
 
 export default router;

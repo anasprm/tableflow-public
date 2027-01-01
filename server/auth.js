@@ -226,6 +226,14 @@ export function sanitizeUser(user) {
   return { ...safe, hasPin: Boolean(pin) };
 }
 
+export function sanitizeRestaurant(restaurant) {
+  if (!restaurant) return null;
+  const safe = { ...restaurant };
+  delete safe.cloud_sync_secret;
+  delete safe.cloud_backup_secret;
+  return safe;
+}
+
 export function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization || '';
   const queryToken = req.query.token;
@@ -367,8 +375,36 @@ export function generateAnnualLicenceKey(restaurantId, plan, expiryYear = new Da
   return `TF-${plan.toUpperCase().slice(0, 3)}-${yr}-${digest.slice(0, 4)}-${digest.slice(4, 8)}-${digest.slice(8, 12)}`;
 }
 
+export function generateSignedAnnualLicenceKey(licenceId, plan, expiryYear) {
+  if (!licenceId || !['starter', 'growth', 'pro'].includes(plan)) {
+    throw new Error('A licence ID and valid package are required.');
+  }
+  if (!Number.isInteger(expiryYear) || expiryYear < new Date().getUTCFullYear() || expiryYear > new Date().getUTCFullYear() + 10) {
+    throw new Error('Licence expiry year must be within the next 10 years.');
+  }
+  let privateKeyPem = process.env.LICENCE_PRIVATE_KEY?.replace(/\\n/g, '\n') || '';
+  if (!privateKeyPem && process.env.LICENCE_PRIVATE_KEY_PATH) {
+    try {
+      privateKeyPem = fs.readFileSync(process.env.LICENCE_PRIVATE_KEY_PATH, 'utf8');
+    } catch {
+      throw new Error('Configured licence private key file could not be read.');
+    }
+  }
+  if (!privateKeyPem) throw new Error('Licence signing is not configured on this server.');
+  let privateKey;
+  try {
+    privateKey = crypto.createPrivateKey(privateKeyPem);
+  } catch {
+    throw new Error('Configured licence private key is not a valid PEM key.');
+  }
+  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('Licence signing key must use Ed25519.');
+  const payload = `tableflow:${licenceId}:${plan}:${expiryYear}`;
+  const signature = crypto.sign(null, Buffer.from(payload), privateKey).toString('base64url');
+  return `TF-${plan.toUpperCase().slice(0, 3)}-${expiryYear}-${signature}`;
+}
+
 // Verify either an annual key (TF-PRO-2027-XXXX-XXXX-XXXX) or legacy non-year key (TF-PRO-XXXX-XXXX-XXXX)
-export function verifyAnnualLicenceKey(restaurantId, plan, key) {
+export function verifyAnnualLicenceKey(licenceId, plan, key, legacyRestaurantId = licenceId) {
   if (!key || !['starter', 'growth', 'pro'].includes(plan)) {
     return { valid: false, expiresAt: null, expiryYear: null };
   }
@@ -378,11 +414,13 @@ export function verifyAnnualLicenceKey(restaurantId, plan, key) {
   const licencePublicKey = process.env.LICENCE_PUBLIC_KEY || embeddedLicencePublicKey;
   if (signedMatch && licencePublicKey) {
     const expiryYear = Number(signedMatch[2]);
-    const payload = `tableflow:${restaurantId}:${plan}:${expiryYear}`;
     try {
       const signature = Buffer.from(signedMatch[3], 'base64url');
-      const valid = crypto.verify(null, Buffer.from(payload), licencePublicKey, signature);
-      if (valid) {
+      const subjects = [...new Set([String(licenceId), String(legacyRestaurantId)])];
+      const valid = subjects.some((subject) =>
+        crypto.verify(null, Buffer.from(`tableflow:${subject}:${plan}:${expiryYear}`), licencePublicKey, signature)
+      );
+      if (valid && expiryYear >= new Date().getUTCFullYear()) {
         const expiresAt = `${expiryYear}-12-31`;
         return { valid: true, expiresAt, expiryYear };
       }
@@ -391,7 +429,7 @@ export function verifyAnnualLicenceKey(restaurantId, plan, key) {
   const annualMatch = /^TF-(STA|GRO|PRO)-(\d{4})-([0-9A-F]{4})-([0-9A-F]{4})-([0-9A-F]{4})$/.exec(cleanKey);
   if (annualMatch) {
     const expiryYear = Number(annualMatch[2]);
-    const expected = generateAnnualLicenceKey(restaurantId, plan, expiryYear);
+    const expected = generateAnnualLicenceKey(legacyRestaurantId, plan, expiryYear);
     const a = Buffer.from(cleanKey);
     const b = Buffer.from(expected);
     if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
@@ -408,7 +446,7 @@ export function verifyAnnualLicenceKey(restaurantId, plan, key) {
   const master = process.env.LICENCE_SECRET || SECRET;
   const digest = crypto
     .createHmac('sha256', master)
-    .update(`tableflow:${restaurantId}:${plan}`)
+    .update(`tableflow:${legacyRestaurantId}:${plan}`)
     .digest('hex')
     .slice(0, 16)
     .toUpperCase();

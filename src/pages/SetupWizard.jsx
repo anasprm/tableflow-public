@@ -1,10 +1,74 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Check, HardDrive, Globe, ShieldCheck } from 'lucide-react';
 import { apiFetch, setToken } from '../lib/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { PLANS } from '../lib/plans.js';
 import { setPublicQrBaseUrl } from '../lib/qr.js';
+
+const COMMON_WEAK_PINS = new Set([
+  '0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999',
+  '1234', '4321', '1212', '2580', '0852', '1000', '2000', '123456', '654321', '000000', '111111',
+]);
+
+let turnstileScriptPromise;
+
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve();
+  if (!turnstileScriptPromise) {
+    turnstileScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Could not load the anti-abuse verification service.'));
+      document.head.appendChild(script);
+    });
+  }
+  return turnstileScriptPromise;
+}
+
+function TurnstileChallenge({ siteKey, onToken }) {
+  const containerRef = useRef(null);
+  const onTokenRef = useRef(onToken);
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    onTokenRef.current = onToken;
+  }, [onToken]);
+
+  useEffect(() => {
+    let active = true;
+    let widgetId;
+    loadTurnstile().then(() => {
+      if (!active || !containerRef.current) return;
+      widgetId = window.turnstile.render(containerRef.current, {
+        sitekey: siteKey,
+        action: 'tableflow-provision',
+        callback: (token) => onTokenRef.current(token),
+        'expired-callback': () => onTokenRef.current(''),
+        'error-callback': () => onTokenRef.current(''),
+      });
+    }).catch(() => {
+      if (active) setLoadError(true);
+      onTokenRef.current('');
+    });
+
+    return () => {
+      active = false;
+      if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
+      onTokenRef.current('');
+    };
+  }, [siteKey]);
+
+  return (
+    <div>
+      <div ref={containerRef} className="min-h-[65px]" />
+      {loadError && <p role="alert" className="text-xs text-red-700">Verification could not load. Check the internet connection or continue with local-only setup.</p>}
+    </div>
+  );
+}
 
 export default function SetupWizard() {
   const navigate = useNavigate();
@@ -15,18 +79,29 @@ export default function SetupWizard() {
   const [error, setError] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState([]);
   const [cloudStatus, setCloudStatus] = useState(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
   const [form, setForm] = useState({
     restaurantName: '',
     address: '',
     phone: '',
-    openHours: '10:00 AM – 10:30 PM',
+    businessEmail: '',
+    openTime: '10:00',
+    closeTime: '22:30',
+    enforceHours: true,
     currencySymbol: '₹',
     taxRate: 5,
     taxLabel: 'GST',
+    gstin: '',
+    gstType: 'unregistered',
     upiId: '',
+    upiName: '',
     ownerName: '',
     email: '',
     password: '',
+    passwordConfirm: '',
+    ownerPin: '',
+    ownerPinConfirm: '',
     plan: 'starter',
     tableCount: 8,
     publicQrUrl: '',
@@ -42,7 +117,11 @@ export default function SetupWizard() {
     setSubmitting(true);
     setCloudStatus({ phase: 'setting' });
     try {
-      const res = await apiFetch('/api/setup/initialize', { method: 'POST', body: form });
+      const { passwordConfirm, ownerPin, ownerPinConfirm, ...setupForm } = form;
+      const res = await apiFetch('/api/setup/initialize', {
+        method: 'POST',
+        body: { ...setupForm, pin: ownerPin, turnstileToken },
+      });
       setToken(res.token);
       if (form.publicQrUrl) setPublicQrBaseUrl(form.publicQrUrl);
       await refreshAuth();
@@ -59,10 +138,12 @@ export default function SetupWizard() {
   const retryCloud = async () => {
     setCloudStatus({ phase: 'setting' });
     try {
-      const res = await apiFetch('/api/setup/provision-cloud', { method: 'POST' });
+      const res = await apiFetch('/api/setup/provision-cloud', { method: 'POST', body: { turnstileToken } });
       setCloudStatus({ phase: 'success', ...res });
     } catch (err) {
       setCloudStatus({ phase: 'failed', error: err.message });
+    } finally {
+      setTurnstileToken('');
     }
   };
 
@@ -94,6 +175,12 @@ export default function SetupWizard() {
             <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
               <p className="font-semibold">Online storefront setup failed.</p>
               <p className="mt-1 text-xs">{cloudStatus.error}</p>
+              {turnstileSiteKey && (
+                <div className="mt-3">
+                  <p className="mb-1 text-xs">Verify before retrying online setup:</p>
+                  <TurnstileChallenge siteKey={turnstileSiteKey} onToken={setTurnstileToken} />
+                </div>
+              )}
               <div className="mt-3 flex gap-2">
                 <button type="button" onClick={retryCloud} className="tf-btn-dark px-3 py-2 text-xs">Retry cloud setup</button>
                 <button type="button" onClick={() => navigate('/app')} className="tf-btn-secondary px-3 py-2 text-xs">Continue local-only</button>
@@ -181,19 +268,23 @@ export default function SetupWizard() {
                 </div>
                 <div>
                   <label className="tf-label">Phone</label>
-                  <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91…" className="tf-input px-3 py-2 text-sm" />
+                  <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91…" className="tf-input px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label className="tf-label">Opening Hours</label>
-                  <input value={form.openHours} onChange={(e) => setForm({ ...form, openHours: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+                  <label className="tf-label">Business Email</label>
+                  <input type="email" value={form.businessEmail} onChange={(e) => setForm({ ...form, businessEmail: e.target.value })} placeholder="Contact email customers can use" className="tf-input px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="tf-label">Opening Time</label>
+                  <input type="time" value={form.openTime} onChange={(e) => setForm({ ...form, openTime: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="tf-label">Closing Time</label>
+                  <input type="time" value={form.closeTime} onChange={(e) => setForm({ ...form, closeTime: e.target.value })} className="tf-input px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="tf-label">Owner Name *</label>
                   <input required value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} placeholder="Full name" className="tf-input px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label className="tf-label">UPI ID (for payment QR)</label>
-                  <input value={form.upiId} onChange={(e) => setForm({ ...form, upiId: e.target.value })} placeholder="shopname@okaxis" className="tf-input px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="tf-label">Owner Email *</label>
@@ -201,17 +292,60 @@ export default function SetupWizard() {
                 </div>
                 <div>
                   <label className="tf-label">Admin Password (6+ chars) *</label>
-                  <input required type="password" minLength={6} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+                  <input required type="password" minLength={6} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="tf-label">Confirm Password *</label>
+                  <input required type="password" minLength={6} autoComplete="new-password" value={form.passwordConfirm} onChange={(e) => setForm({ ...form, passwordConfirm: e.target.value })} className="tf-input px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="tf-label">Owner POS PIN (4–6 digits) *</label>
+                  <input required type="password" inputMode="numeric" pattern="[0-9]{4,6}" maxLength={6} value={form.ownerPin} onChange={(e) => setForm({ ...form, ownerPin: e.target.value.replace(/\D/g, '').slice(0, 6) })} className="tf-input px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="tf-label">Confirm Owner PIN *</label>
+                  <input required type="password" inputMode="numeric" pattern="[0-9]{4,6}" maxLength={6} value={form.ownerPinConfirm} onChange={(e) => setForm({ ...form, ownerPinConfirm: e.target.value.replace(/\D/g, '').slice(0, 6) })} className="tf-input px-3 py-2 text-sm" />
                 </div>
                 <div>
                   <label className="tf-label">Tax Rate (%)</label>
-                  <input type="number" step="0.1" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
+                  <input type="number" min={0} max={100} step="0.1" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
                 </div>
+                <div>
+                  <label className="tf-label">Tax Label</label>
+                  <input value={form.taxLabel} onChange={(e) => setForm({ ...form, taxLabel: e.target.value })} placeholder="GST" className="tf-input px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="tf-label">GST Registration</label>
+                  <select value={form.gstType} onChange={(e) => setForm({ ...form, gstType: e.target.value })} className="tf-input px-3 py-2 text-sm">
+                    <option value="unregistered">Unregistered</option>
+                    <option value="regular">Regular GST</option>
+                    <option value="composition">Composition Scheme</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="tf-label">GSTIN {form.gstType !== 'unregistered' ? '*' : '(optional)'}</label>
+                  <input required={form.gstType !== 'unregistered'} value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} maxLength={15} placeholder="32ABCDE1234F1Z5" className="tf-input font-mono-num px-3 py-2 text-sm uppercase" />
+                </div>
+                <div>
+                  <label className="tf-label">UPI ID (for every payment QR)</label>
+                  <input value={form.upiId} onChange={(e) => setForm({ ...form, upiId: e.target.value.trim() })} placeholder="shopname@okaxis" className="tf-input px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="tf-label">UPI Display Name</label>
+                  <input value={form.upiName} onChange={(e) => setForm({ ...form, upiName: e.target.value })} placeholder={form.restaurantName || 'Name shown in UPI app'} className="tf-input px-3 py-2 text-sm" />
+                </div>
+                <p className="sm:col-span-2 rounded-lg border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
+                  Every bill QR, payment QR, and customer payment page will use this UPI ID. Leave it blank if you do not accept UPI yet.
+                </p>
                 <div>
                   <label className="tf-label">Initial Table Count</label>
                   <input type="number" min={1} max={40} value={form.tableCount} onChange={(e) => setForm({ ...form, tableCount: Number(e.target.value) })} className="tf-input px-3 py-2 text-sm" />
                 </div>
               </div>
+              <label className="flex items-center gap-2 text-xs font-medium text-zinc-700">
+                <input type="checkbox" checked={form.enforceHours} onChange={(e) => setForm({ ...form, enforceHours: e.target.checked })} className="accent-[#d9480f]" />
+                Limit public orders to these opening hours
+              </label>
               <div className="flex items-center justify-between border-t border-[#efede8] pt-4">
                 <button type="button" onClick={loadDemoInstead} disabled={submitting} className="tf-btn-secondary px-3 py-2 text-xs">
                   Load Sample Demo Instead
@@ -221,6 +355,22 @@ export default function SetupWizard() {
                   onClick={() => {
                     if (!form.restaurantName.trim() || !form.ownerName.trim() || !form.email.trim() || !form.password || form.password.length < 6) {
                       setError('Enter shop name, owner name, email, and a password of at least 6 characters.');
+                      return;
+                    }
+                    if (form.password !== form.passwordConfirm) {
+                      setError('The password entries do not match.');
+                      return;
+                    }
+                    if (!/^\d{4,6}$/.test(form.ownerPin) || form.ownerPin !== form.ownerPinConfirm || COMMON_WEAK_PINS.has(form.ownerPin) || /^(\d)\1+$/.test(form.ownerPin)) {
+                      setError('Enter matching 4–6 digit PINs. Avoid common or repeated sequences.');
+                      return;
+                    }
+                    if (form.upiId.trim() && !/^[^\s@]+@[^\s@]+$/.test(form.upiId.trim())) {
+                      setError('Enter a valid UPI ID in name@bank format.');
+                      return;
+                    }
+                    if (form.gstType !== 'unregistered' && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(form.gstin.trim().toUpperCase())) {
+                      setError('Enter a valid 15-character GSTIN or choose Unregistered.');
                       return;
                     }
                     setError('');
@@ -283,6 +433,36 @@ export default function SetupWizard() {
             <div className="space-y-4">
               <h2 className="text-sm font-semibold text-[#141618]">Offline Database &amp; Online QR Setup</h2>
 
+              <section aria-label="Review business details" className="rounded-xl border border-[#d8dced] bg-white p-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#344054]">Review your business setup</h3>
+                <dl className="mt-3 grid gap-x-5 gap-y-3 text-xs sm:grid-cols-2">
+                  <div>
+                    <dt className="text-[#667085]">Restaurant</dt>
+                    <dd className="mt-0.5 font-semibold text-[#18202f]">{form.restaurantName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#667085]">Owner account</dt>
+                    <dd className="mt-0.5 font-semibold text-[#18202f]">{form.ownerName} · {form.email}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#667085]">Business contact</dt>
+                    <dd className="mt-0.5 font-semibold text-[#18202f]">{form.phone || 'Phone not provided'} · {form.businessEmail || 'Business email not provided'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#667085]">GST</dt>
+                    <dd className="mt-0.5 font-semibold text-[#18202f]">{form.gstType === 'unregistered' ? 'Unregistered' : `${form.gstType === 'composition' ? 'Composition' : 'Regular'} · ${form.gstin}`}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#667085]">Business hours · {form.enforceHours ? 'enforced online' : 'display only'}</dt>
+                    <dd className="mt-0.5 font-semibold text-[#18202f]">{form.openTime} – {form.closeTime}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#667085]">Payment QR destination</dt>
+                    <dd className="mt-0.5 font-semibold text-[#18202f]">{form.upiId || 'UPI not configured'}{form.upiId && ` · ${form.upiName || form.restaurantName}`}</dd>
+                  </div>
+                </dl>
+              </section>
+
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
                 <div className="flex items-center gap-2 font-semibold text-emerald-900">
                   <HardDrive className="h-4 w-4" /> Primary Storage: Local Offline SQLite
@@ -316,6 +496,17 @@ export default function SetupWizard() {
                   </p>
                 )}
               </div>
+
+              {turnstileSiteKey ? (
+                <div className="rounded-xl border border-[#e5e3dc] bg-white p-4">
+                  <p className="mb-2 text-xs font-medium text-[#344054]">Verify online tenant setup</p>
+                  <TurnstileChallenge siteKey={turnstileSiteKey} onToken={setTurnstileToken} />
+                </div>
+              ) : (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  Online setup verification is not configured in this build. You can continue with local-only setup and configure online services later.
+                </p>
+              )}
 
               <div className="flex items-center gap-2 text-xs text-[#636b73]">
                 <ShieldCheck className="h-4 w-4 text-[#166534]" />

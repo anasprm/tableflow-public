@@ -4,15 +4,19 @@
 
 - [ ] Free Vercel project deployed
 - [ ] Free Neon database created
-- [ ] `NEON_DATABASE_URL` set
-- [ ] `CLOUD_BACKUP_SECRET` set
-- [ ] `TABLEFLOW_RELAY_SECRET` set
+- [x] `NEON_DATABASE_URL` set (connection test still required)
+- [x] Cloudflare Turnstile `TURNSTILE_SECRET_KEY` set in Vercel (owner confirmed)
+- [x] Turnstile allowed hostnames set, including `localhost` and `127.0.0.1`
+- [x] `VITE_TURNSTILE_SITE_KEY` set in Vercel (owner confirmed)
+- [ ] GitHub Actions `VITE_TURNSTILE_SITE_KEY` repository variable set for release builds
+- [x] Full dependency audit reports zero vulnerabilities
+- [ ] Per-tenant relay and backup secrets provisioned by first-run setup
 - [ ] Public Vercel URL recorded
 - [ ] Local Settings cloud sync endpoint configured
-- [ ] Local Settings relay secret configured
 - [ ] Local Settings backup endpoint configured
-- [ ] Local Settings backup secret configured
 - [ ] Public snapshot synced
+- [ ] Cross-tenant snapshot/order/backup isolation tests pass
+- [ ] Provisioning rate-limit and proof-of-possession tests pass
 - [ ] Online delivery/pickup storefront tested from a real phone
 - [ ] Online table QR tested from a real phone
 - [ ] Online order appears locally within 15 seconds
@@ -20,7 +24,8 @@
 - [ ] Online backup upload tested
 - [ ] Online backup restore tested
 - [ ] Wrong secret refused
-- [ ] Local backup secret stored offline
+- [ ] Shared global relay/backup secrets are not used
+- [ ] Local encrypted backups and tenant credentials are backed up securely
 
 ## Product safety
 

@@ -18,6 +18,7 @@ import { useRealtime } from '../context/RealtimeContext.jsx';
 import { SlaBadge } from '../components/Badges.jsx';
 import CustomSelect from '../components/CustomSelect.jsx';
 import { formatTime } from '../lib/format.js';
+import { preserveKitchenCardPositions } from '../lib/kitchenQueue.js';
 
 export default function KitchenDisplay() {
   const { subscribe } = useRealtime();
@@ -33,7 +34,8 @@ export default function KitchenDisplay() {
   const load = useCallback(async () => {
     try {
       const res = await apiFetch(`/api/admin/orders?scope=${scope}&channel=${channelFilter}`);
-      setOrders(res.orders || []);
+      // Preserve current card slots across status refreshes and insert newly arrived orders at the top.
+      setOrders((currentOrders) => preserveKitchenCardPositions(currentOrders, res.orders || []));
     } catch {}
   }, [scope, channelFilter]);
 
@@ -49,16 +51,18 @@ export default function KitchenDisplay() {
     };
   }, [load, subscribe]);
 
-  const updateOrderStatus = async (orderId, kitchen_status) => {
+  const updateOrderStatus = async (orderId, kitchen_status, options = {}) => {
     const prev = orders.find((o) => o.id === orderId);
     setActionError('');
     try {
-      await apiFetch(`/api/admin/orders/${orderId}/status`, { method: 'PATCH', body: { kitchen_status } });
+      await apiFetch(`/api/admin/orders/${orderId}/status`, { method: 'PATCH', body: { kitchen_status, ...options } });
     } catch (err) {
       setActionError(err.message);
       return;
     }
-    if (prev && prev.kitchen_status !== kitchen_status) {
+    if (options.recall) {
+      setUndoInfo(null);
+    } else if (prev && prev.kitchen_status !== kitchen_status) {
       setUndoInfo({ orderId, orderNo: prev.order_no, prevStatus: prev.kitchen_status, nextStatus: kitchen_status });
       setTimeout(() => {
         setUndoInfo((curr) => (curr && curr.orderId === orderId && curr.nextStatus === kitchen_status ? null : curr));
@@ -112,29 +116,34 @@ export default function KitchenDisplay() {
     <div className="min-h-[calc(100vh-3.25rem)] bg-[#101827] p-4 text-zinc-100 lg:p-6">
       {actionError && <div className="mb-3 rounded-lg border border-red-300 bg-red-950 px-3 py-2 text-xs font-medium text-red-200">{actionError}</div>}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Live production</p>
-              <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">Kitchen Queue</h1>
-            </div>
-            <span className="font-mono-num rounded-md border border-[#2a2f33] bg-[#171a1c] px-2 py-0.5 text-xs font-medium text-zinc-400">
-              {newCount} new · {prepCount} cooking · {readyCount} ready
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#aaa5ff]">Live production</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-white">Kitchen Queue</h1>
+          <div aria-label="Kitchen order counts" className="mt-3 flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-300/20 bg-red-400/10 px-2.5 py-1 text-xs font-medium text-red-100">
+              <strong className="font-mono-num">{newCount}</strong> New
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/20 bg-amber-400/10 px-2.5 py-1 text-xs font-medium text-amber-100">
+              <strong className="font-mono-num">{prepCount}</strong> Cooking
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-100">
+              <strong className="font-mono-num">{readyCount}</strong> Ready
             </span>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-[#2a2f33] bg-[#171a1c] p-0.5">
+          <div role="group" aria-label="Order status" className="flex rounded-lg border border-[#2a2f33] bg-[#171a1c] p-0.5">
             {[
               ['kitchen', 'Active'],
               ['served', 'Completed'],
             ].map(([val, label]) => (
               <button
                 key={val}
+                aria-pressed={scope === val}
                 onClick={() => setScope(val)}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  scope === val ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-400 hover:text-white'
+                  scope === val ? 'bg-zinc-100 text-zinc-950' : 'text-[#475467] hover:bg-white hover:text-[#18202f]'
                 }`}
               >
                 {label}
@@ -142,7 +151,7 @@ export default function KitchenDisplay() {
             ))}
           </div>
 
-          <div className="flex rounded-lg border border-[#2a2f33] bg-[#171a1c] p-0.5">
+          <div role="group" aria-label="Filter by order type" className="tf-segment-control flex rounded-lg border border-[#2a2f33] bg-[#171a1c] p-0.5">
             {[
               ['all', `All (${visibleOrders.length})`],
               ['dine_in', 'Dine-In'],
@@ -151,9 +160,10 @@ export default function KitchenDisplay() {
             ].map(([val, label]) => (
               <button
                 key={val}
+                aria-pressed={channelFilter === val}
                 onClick={() => setChannelFilter(val)}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  channelFilter === val ? 'bg-[#d9480f] text-white' : 'text-zinc-400 hover:text-white'
+                  channelFilter === val ? 'bg-[#d9480f] text-white shadow-sm' : 'text-[#475467] hover:bg-white hover:text-[#18202f]'
                 }`}
               >
                 {label}
@@ -200,10 +210,10 @@ export default function KitchenDisplay() {
       )}
 
       {allDayTotals.length > 0 && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#2a2f33] bg-[#171a1c] px-3.5 py-2.5 text-xs">
+        <div className="tf-kitchen-prep-summary mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-[#2a2f33] bg-[#171a1c] px-3.5 py-2.5 text-xs">
           <span className="font-semibold uppercase tracking-wide text-[#9ca3aa]">All-day prep:</span>
           {allDayTotals.map((t) => (
-            <span key={t.name} className="inline-flex items-center gap-1.5 rounded-md border border-[#343a40] bg-[#1f2326] px-2.5 py-1 text-zinc-100">
+            <span key={t.name} className="tf-kitchen-prep-pill inline-flex items-center gap-1.5 rounded-md border border-[#343a40] bg-[#1f2326] px-2.5 py-1 text-zinc-100">
               <strong className="font-mono-num text-[#ff922b]">{t.qty}×</strong> {t.name}
             </span>
           ))}
@@ -321,7 +331,7 @@ export default function KitchenDisplay() {
                     </button>
                   )}
                   {order.kitchen_status === 'served' && (
-                    <button onClick={() => updateOrderStatus(order.id, 'preparing')} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-[#171a1c] py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800">
+                    <button onClick={() => updateOrderStatus(order.id, 'preparing', { recall: true })} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-[#171a1c] py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800">
                       <RotateCcw className="h-3.5 w-3.5" /> Recall
                     </button>
                   )}

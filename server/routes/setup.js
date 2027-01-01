@@ -1,9 +1,10 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { db, generateQrToken } from '../db.js';
-import { hashPassword, hashPin, signToken, sanitizeUser, hashRecoveryCode, generateRecoveryCodes, createAuthSession, setAuthCookie, requireAuth } from '../auth.js';
-import { getStorageInfo } from '../sync.js';
+import { hashPassword, hashPin, signToken, sanitizeUser, sanitizeRestaurant, hashRecoveryCode, generateRecoveryCodes, createAuthSession, setAuthCookie, requireAuth } from '../auth.js';
+import { getStorageInfo, pushPublicSnapshot } from '../sync.js';
 import { seedIfEmpty } from '../seed.js';
+import { isValidGstin, validatePinStrength } from '../validation.js';
 
 const router = express.Router();
 
@@ -15,12 +16,12 @@ function slugify(text) {
     .replace(/^-+|-+$/g, '') || 'restaurant';
 }
 
-async function provisionCloud(restaurantName, slug, publicTenantId, ownerEmail) {
+async function provisionCloud(restaurantName, slug, publicTenantId, ownerEmail, relaySecret, backupSecret, turnstileToken = '') {
   const publicApiUrl = String(process.env.TABLEFLOW_PUBLIC_API_URL || 'https://tableflow-public.vercel.app/api/client-provision').trim();
   const provisionRes = await fetch(publicApiUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ restaurantName, slug, publicTenantId, ownerEmail }),
+    body: JSON.stringify({ restaurantName, slug, publicTenantId, ownerEmail, relaySecret, backupSecret, turnstileToken }),
     signal: AbortSignal.timeout(15000),
   });
   if (!provisionRes.ok) {
@@ -28,7 +29,7 @@ async function provisionCloud(restaurantName, slug, publicTenantId, ownerEmail) 
     throw new Error(body.error || `Cloud provisioning failed (${provisionRes.status})`);
   }
   const provision = await provisionRes.json();
-  if (!provision.relaySecret || !provision.backupSecret || !provision.slug) {
+  if (provision.relaySecret !== relaySecret || provision.backupSecret !== backupSecret || !provision.slug) {
     throw new Error('Cloud provisioning response was incomplete.');
   }
   const publicUrl = String(provision.publicUrl || 'https://tableflow-public.vercel.app').replace(/\/+$/, '');
@@ -63,60 +64,118 @@ router.post('/initialize', async (req, res) => {
     restaurantName,
     address = '',
     phone = '',
+    businessEmail = '',
     currencySymbol = '₹',
     taxRate = 5,
     taxLabel = 'GST',
+    gstin = '',
+    gstType,
     upiId = '',
     upiName = '',
     ownerName,
     email,
     password,
+    pin,
     plan = 'starter',
     tableCount = 6,
     publicQrUrl = 'https://tableflow-public.vercel.app',
-    openHours = '10:00 AM – 10:30 PM',
+    openTime = '10:00',
+    closeTime = '22:30',
+    enforceHours = true,
   } = req.body || {};
 
-  if (!restaurantName?.trim() || !ownerName?.trim() || !email?.trim() || !password || password.length < 6) {
+  const cleanRestaurantName = String(restaurantName || '').trim();
+  const cleanOwnerName = String(ownerName || '').trim();
+  const cleanOwnerEmail = String(email || '').trim().toLowerCase();
+  const cleanPassword = String(password || '');
+  if (!cleanRestaurantName || !cleanOwnerName || !cleanOwnerEmail || cleanPassword.length < 6) {
     return res.status(400).json({ error: 'Shop name, owner name, email, and password (6+ chars) are required' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanOwnerEmail)) {
+    return res.status(400).json({ error: 'Enter a valid owner email address.' });
+  }
+  const cleanAddress = String(address || '').trim();
+  const cleanPhone = String(phone || '').trim();
+  const cleanBusinessEmail = String(businessEmail || '').trim().toLowerCase();
+  if (cleanBusinessEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanBusinessEmail)) {
+    return res.status(400).json({ error: 'Enter a valid business contact email address.' });
+  }
+  const cleanUpiId = String(upiId || '').trim();
+  if (cleanUpiId && (cleanUpiId.length > 255 || !/^[^\s@]+@[^\s@]+$/.test(cleanUpiId))) {
+    return res.status(400).json({ error: 'Enter a valid UPI ID in name@bank format.' });
+  }
+  const cleanGstin = String(gstin || '').trim().toUpperCase();
+  const selectedGstType = String(gstType || (cleanGstin ? 'regular' : 'unregistered'));
+  if (!['regular', 'composition', 'unregistered'].includes(selectedGstType)) {
+    return res.status(400).json({ error: 'Choose a valid GST registration type.' });
+  }
+  if (cleanGstin && !isValidGstin(cleanGstin)) {
+    return res.status(400).json({ error: 'Enter a valid 15-character GSTIN.' });
+  }
+  if (selectedGstType !== 'unregistered' && !cleanGstin) {
+    return res.status(400).json({ error: 'Enter your GSTIN or choose Unregistered.' });
+  }
+  const pinCheck = validatePinStrength(pin);
+  if (!pinCheck.ok) return res.status(400).json({ error: pinCheck.error });
+  const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!timePattern.test(String(openTime)) || !timePattern.test(String(closeTime)) || String(openTime) === String(closeTime)) {
+    return res.status(400).json({ error: 'Enter valid, different opening and closing times.' });
+  }
+  const cleanTaxRate = Number(taxRate);
+  if (!Number.isFinite(cleanTaxRate) || cleanTaxRate < 0 || cleanTaxRate > 100) {
+    return res.status(400).json({ error: 'Tax rate must be between 0 and 100 percent.' });
+  }
+  const cleanTableCount = Number(tableCount);
+  if (!Number.isInteger(cleanTableCount) || cleanTableCount < 1 || cleanTableCount > 40) {
+    return res.status(400).json({ error: 'Initial table count must be between 1 and 40.' });
   }
 
   const validPlan = ['starter', 'growth', 'pro'].includes(plan) ? plan : 'starter';
   if (validPlan !== 'starter') {
     return res.status(400).json({ error: 'Paid packages require licence activation. First-run setup starts with Starter.' });
   }
-  const slug = slugify(restaurantName);
+  const slug = slugify(cleanRestaurantName);
   const currency = currencySymbol === '$' ? 'USD' : currencySymbol === '€' ? 'EUR' : currencySymbol === '£' ? 'GBP' : 'INR';
+  if (cleanUpiId && currency !== 'INR') {
+    return res.status(400).json({ error: 'UPI payment QR codes require Indian Rupees (INR).' });
+  }
 
   const publicTenantId = crypto.randomUUID();
   const restRes = db.prepare(`
     INSERT INTO restaurants (
-      name, slug, address, phone, email, currency, currency_symbol,
-      tax_rate, tax_label, split_tax, upi_id, upi_name, plan,
-      public_qr_url, open_hours, logo_emoji, public_tenant_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+      name, slug, address, phone, email, business_email, currency, currency_symbol,
+      tax_rate, tax_label, split_tax, gstin, gst_type, upi_id, upi_name, plan,
+      public_qr_url, open_hours, open_time, close_time, enforce_hours, logo_emoji, public_tenant_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
   `).run(
-    restaurantName.trim(),
+    cleanRestaurantName,
     slug,
-    address.trim(),
-    phone.trim(),
-    email.trim().toLowerCase(),
+    cleanAddress,
+    cleanPhone,
+    cleanOwnerEmail,
+    cleanBusinessEmail,
     currency,
     currencySymbol,
-    Number(taxRate) || 0,
-    taxLabel.trim() || 'Tax',
+    cleanTaxRate,
+    String(taxLabel || '').trim() || 'Tax',
     currency === 'INR' ? 1 : 0,
-    upiId.trim(),
-    upiName.trim() || restaurantName.trim(),
+    cleanGstin,
+    selectedGstType,
+    cleanUpiId,
+    String(upiName || '').trim() || cleanRestaurantName,
     validPlan,
-    publicQrUrl.trim().replace(/\/+$/, ''),
-    openHours.trim(),
+    String(publicQrUrl || '').trim().replace(/\/+$/, ''),
+    `${openTime} – ${closeTime}`,
+    String(openTime),
+    String(closeTime),
+    enforceHours ? 1 : 0,
     publicTenantId
   );
   const rid = Number(restRes.lastInsertRowid);
+  db.prepare('UPDATE restaurants SET licence_id = ? WHERE id = ?').run(crypto.randomUUID(), rid);
 
   // Create initial tables
-  const tablesToCreate = Math.max(1, Math.min(40, Math.floor(Number(tableCount) || 6)));
+  const tablesToCreate = cleanTableCount;
   const insertTable = db.prepare('INSERT INTO dining_tables (restaurant_id, code, name, zone, capacity, qr_token) VALUES (?, ?, ?, ?, ?, ?)');
   for (let i = 1; i <= tablesToCreate; i++) {
     const code = `T-${String(i).padStart(2, '0')}`;
@@ -132,7 +191,7 @@ router.post('/initialize', async (req, res) => {
   const userRes = db.prepare(`
     INSERT INTO users (restaurant_id, name, email, password_hash, role, pin)
     VALUES (?, ?, ?, ?, 'owner', ?)
-  `).run(rid, ownerName.trim(), email.trim().toLowerCase(), hashPassword(password), hashPin(req.body?.pin || '1111'));
+  `).run(rid, cleanOwnerName, cleanOwnerEmail, hashPassword(cleanPassword), hashPin(pinCheck.pin));
 
   const today = new Date().toISOString().slice(0, 10);
   const expiresNextYear = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -149,9 +208,23 @@ router.post('/initialize', async (req, res) => {
   const token = signToken({ userId: user.id, restaurantId: rid, role: user.role, sessionId: session.sessionId });
   setAuthCookie(res, token);
 
+  const relaySecret = crypto.randomBytes(32).toString('hex');
+  const backupSecret = crypto.randomBytes(32).toString('hex');
+  db.prepare(`
+    UPDATE restaurants SET cloud_sync_secret = ?, cloud_backup_secret = ? WHERE id = ?
+  `).run(relaySecret, backupSecret, rid);
+
   let cloudProvision = null;
   try {
-    cloudProvision = await provisionCloud(restaurantName.trim(), slug, publicTenantId, email.trim().toLowerCase());
+    cloudProvision = await provisionCloud(
+      cleanRestaurantName,
+      slug,
+      publicTenantId,
+      cleanOwnerEmail,
+      relaySecret,
+      backupSecret,
+      String(req.body?.turnstileToken || '').trim()
+    );
     if (cloudProvision.ok) {
       db.prepare(`
         UPDATE restaurants
@@ -166,11 +239,22 @@ router.post('/initialize', async (req, res) => {
         cloudProvision.backupSecret,
         rid
       );
+      await pushPublicSnapshot(rid);
     }
   } catch (err) {
     cloudProvision = { ok: false, error: err.message };
   }
-  res.status(201).json({ token, user: sanitizeUser(user), restaurant: db.prepare('SELECT * FROM restaurants WHERE id=?').get(rid), recoveryCodes, cloudProvision });
+  const setupRestaurant = sanitizeRestaurant(db.prepare('SELECT * FROM restaurants WHERE id=?').get(rid));
+  const cloudProvisionStatus = cloudProvision?.ok
+    ? { ok: true, publicUrl: cloudProvision.publicUrl, slug: cloudProvision.slug }
+    : { ok: false, error: cloudProvision?.error || 'Cloud setup failed.' };
+  res.status(201).json({
+    token,
+    user: sanitizeUser(user),
+    restaurant: setupRestaurant,
+    recoveryCodes,
+    cloudProvision: cloudProvisionStatus,
+  });
 });
 
 // POST /api/setup/provision-cloud — Retry the same tenant without creating another
@@ -178,8 +262,21 @@ router.post('/provision-cloud', requireAuth, async (req, res) => {
   const r = req.restaurant;
   const publicTenantId = String(r.public_tenant_id || '').trim();
   if (!publicTenantId) return res.status(409).json({ error: 'No local cloud tenant ID is available.' });
+  const relaySecret = String(r.cloud_sync_secret || '').trim();
+  const backupSecret = String(r.cloud_backup_secret || '').trim();
+  if (!relaySecret || !backupSecret) {
+    return res.status(409).json({ error: 'Local provisioning credentials are missing. Contact support before retrying cloud setup.' });
+  }
   try {
-    const provision = await provisionCloud(r.name, r.slug, publicTenantId, r.email);
+    const provision = await provisionCloud(
+      r.name,
+      r.slug,
+      publicTenantId,
+      r.email,
+      relaySecret,
+      backupSecret,
+      String(req.body?.turnstileToken || '').trim()
+    );
     db.prepare(`
       UPDATE restaurants
       SET public_qr_url = ?, cloud_sync_endpoint = ?, cloud_sync_secret = ?,
@@ -193,7 +290,8 @@ router.post('/provision-cloud', requireAuth, async (req, res) => {
       provision.backupSecret,
       r.id
     );
-    res.json({ ok: true, ...provision });
+    await pushPublicSnapshot(r.id);
+    res.json({ ok: true, publicUrl: provision.publicUrl, slug: provision.slug });
   } catch (err) {
     res.status(502).json({ ok: false, error: err.message || 'Cloud provisioning failed.', retryable: true });
   }
@@ -210,7 +308,7 @@ router.post('/load-demo', (req, res) => {
   const session = createAuthSession(user.id, restaurant.id);
   const token = signToken({ userId: user.id, restaurantId: restaurant.id, role: user.role, sessionId: session.sessionId });
   setAuthCookie(res, token);
-  res.json({ token, user: sanitizeUser(user), restaurant });
+  res.json({ token, user: sanitizeUser(user), restaurant: sanitizeRestaurant(restaurant) });
 });
 
 export default router;
