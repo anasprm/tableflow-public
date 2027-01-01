@@ -233,6 +233,37 @@ test('licence key verification rejects invalid keys', () => {
   assert.equal(isSubscriptionExpired(trial, new Date('2027-01-08T12:00:00.000Z')), true);
 });
 
+test('CCTV API requires Enterprise plan', async () => {
+  const restaurant = db.prepare('SELECT * FROM restaurants ORDER BY id LIMIT 1').get();
+  const owner = db.prepare("SELECT * FROM users WHERE restaurant_id = ? AND role = 'owner' ORDER BY id LIMIT 1").get(restaurant.id);
+  const originalPlan = restaurant.plan;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', adminRoutes);
+  const server = await new Promise((resolve) => {
+    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const token = signToken({ userId: owner.id, restaurantId: restaurant.id, role: 'owner' });
+  try {
+    db.prepare('UPDATE restaurants SET plan = ? WHERE id = ?').run('pro', restaurant.id);
+    const denied = await fetch(`${baseUrl}/api/admin/cctv/cameras`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).feature, 'cctv');
+
+    db.prepare('UPDATE restaurants SET plan = ? WHERE id = ?').run('enterprise', restaurant.id);
+    const allowed = await fetch(`${baseUrl}/api/admin/cctv/cameras`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(allowed.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    db.prepare('UPDATE restaurants SET plan = ? WHERE id = ?').run(originalPlan, restaurant.id);
+  }
+});
+
 test('signed Ed25519 licence key verifies with public key and old HMAC remains valid', () => {
   const previousPrivateKey = process.env.LICENCE_PRIVATE_KEY;
   const previousPublicKey = process.env.LICENCE_PUBLIC_KEY;
@@ -376,6 +407,7 @@ test('monthly licence activation stores the signed cycle and expiry for its shop
   const server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
+
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const licenceKey = generateSignedMonthlyLicenceKey(restaurant.licence_id, 'pro', expiresAt);
@@ -387,6 +419,7 @@ test('monthly licence activation stores the signed cycle and expiry for its shop
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ plan: 'pro', billingCycle: 'monthly', licenceKey }),
     });
+
     assert.equal(activation.status, 200);
     const activated = await activation.json();
     assert.equal(activated.restaurant.billing_cycle, 'monthly');
@@ -398,7 +431,57 @@ test('monthly licence activation stores the signed cycle and expiry for its shop
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ plan: 'pro', billingCycle: 'annual', licenceKey }),
     });
+
     assert.equal(mismatch.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    db.prepare('UPDATE restaurants SET plan = ?, billing_cycle = ?, licence_started_at = ?, licence_expires_at = ? WHERE id = ?')
+      .run(original.plan, original.billing_cycle, original.licence_started_at, original.licence_expires_at, restaurant.id);
+    if (previousPrivateKey === undefined) delete process.env.LICENCE_PRIVATE_KEY;
+    else process.env.LICENCE_PRIVATE_KEY = previousPrivateKey;
+    if (previousPublicKey === undefined) delete process.env.LICENCE_PUBLIC_KEY;
+    else process.env.LICENCE_PUBLIC_KEY = previousPublicKey;
+  }
+});
+
+test('annual licence activation cannot extend beyond the signed key expiry', async () => {
+  const previousPrivateKey = process.env.LICENCE_PRIVATE_KEY;
+  const previousPublicKey = process.env.LICENCE_PUBLIC_KEY;
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  process.env.LICENCE_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  process.env.LICENCE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+
+  const restaurant = db.prepare('SELECT * FROM restaurants ORDER BY id LIMIT 1').get();
+  const owner = db.prepare("SELECT * FROM users WHERE restaurant_id = ? AND role = 'owner' ORDER BY id LIMIT 1").get(restaurant.id);
+  const original = {
+    plan: restaurant.plan,
+    billing_cycle: restaurant.billing_cycle,
+    licence_started_at: restaurant.licence_started_at,
+    licence_expires_at: restaurant.licence_expires_at,
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api/admin', adminRoutes);
+  const server = await new Promise((resolve) => {
+    const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const token = signToken({ userId: owner.id, restaurantId: restaurant.id, role: 'owner' });
+  const currentYear = new Date().getUTCFullYear();
+  const keyExpiryYear = currentYear;
+  const key = generateSignedAnnualLicenceKey(restaurant.licence_id, 'pro', keyExpiryYear);
+
+  try {
+    db.prepare('UPDATE restaurants SET plan = ?, billing_cycle = ?, licence_started_at = ?, licence_expires_at = ? WHERE id = ?')
+      .run('pro', 'annual', '2026-01-01', `${currentYear}-12-31`, restaurant.id);
+    const activation = await fetch(`${baseUrl}/api/admin/plan/activate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan: 'pro', billingCycle: 'annual', licenceKey: key }),
+    });
+    assert.equal(activation.status, 200);
+    const activated = await activation.json();
+    assert.equal(activated.restaurant.licence_expires_at, `${keyExpiryYear}-12-31`);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.prepare('UPDATE restaurants SET plan = ?, billing_cycle = ?, licence_started_at = ?, licence_expires_at = ? WHERE id = ?')
@@ -1059,7 +1142,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     });
     assert.equal(paidSignup.status, 201);
     const paidSignupBody = await paidSignup.json();
-    assert.equal(paidSignupBody.restaurant.plan, 'pro');
+    assert.equal(paidSignupBody.restaurant.plan, 'growth');
 
     const trialSignup = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
@@ -1075,6 +1158,7 @@ test('API integration: C3 (>150 bills totals), C6 unpaid delivery guard, C7 Wait
     assert.equal(trialSignup.status, 201);
     const trialSignupBody = await trialSignup.json();
     assert.equal(trialSignupBody.restaurant.billing_cycle, 'trial');
+    assert.equal(trialSignupBody.restaurant.plan, 'starter');
     assert.equal(
       Date.parse(trialSignupBody.restaurant.licence_expires_at) -
         Date.parse(trialSignupBody.restaurant.licence_started_at),

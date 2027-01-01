@@ -92,7 +92,7 @@ router.post('/register', authLimiter, (req, res) => {
   if (plan !== undefined && !['starter', 'growth', 'pro', 'enterprise'].includes(plan)) {
     return res.status(400).json({ error: 'Invalid package.' });
   }
-  const validPlan = 'pro';
+  const validPlan = requestedPlan;
   if (!restaurantName || !ownerName || !email || !password) {
     return res.status(400).json({ error: 'Restaurant name, your name, email, and password are required' });
   }

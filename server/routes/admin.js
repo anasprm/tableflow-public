@@ -1948,7 +1948,8 @@ router.post('/plan/activate', requireRole('owner'), async (req, res) => {
         ? new Date(`${req.restaurant.licence_expires_at.slice(0, 10)}T00:00:00Z`)
         : null;
       if (currentExp && !Number.isNaN(currentExp.getTime())) {
-        nextExpiresAt = new Date(currentExp.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const extended = new Date(currentExp.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        nextExpiresAt = check.expiresAt && extended > check.expiresAt ? check.expiresAt : extended;
       } else if (check.expiresAt) {
         nextExpiresAt = check.expiresAt;
       }
@@ -2034,12 +2035,12 @@ router.get('/storage', requireRole('owner', 'manager'), (req, res) => {
 });
 
 // --- CCTV ---
-router.get('/cctv/cameras', requireRole('owner'), (req, res) => {
+router.get('/cctv/cameras', requireRole('owner'), requirePlanFeature('cctv'), (req, res) => {
   const cameras = db.prepare('SELECT id, name, location, source_url, live_url, playback_url, active, sort_order FROM cctv_cameras WHERE restaurant_id = ? ORDER BY sort_order ASC, id ASC').all(req.restaurant.id);
   res.json({ cameras });
 });
 
-router.post('/cctv/cameras', requireRole('owner'), (req, res) => {
+router.post('/cctv/cameras', requireRole('owner'), requirePlanFeature('cctv'), (req, res) => {
   const { name, location = '', source_url = '', live_url = '', playback_url = '', active = 1, sort_order = 0 } = req.body || {};
   if (!String(name || '').trim()) return res.status(400).json({ error: 'Camera name is required.' });
   const result = db.prepare(`
@@ -2051,7 +2052,7 @@ router.post('/cctv/cameras', requireRole('owner'), (req, res) => {
   res.status(201).json({ camera });
 });
 
-router.patch('/cctv/cameras/:id', requireRole('owner'), (req, res) => {
+router.patch('/cctv/cameras/:id', requireRole('owner'), requirePlanFeature('cctv'), (req, res) => {
   const camera = db.prepare('SELECT id FROM cctv_cameras WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurant.id);
   if (!camera) return res.status(404).json({ error: 'Camera not found.' });
   const allowed = ['name', 'location', 'source_url', 'live_url', 'playback_url', 'active', 'sort_order'];
@@ -2071,7 +2072,7 @@ router.patch('/cctv/cameras/:id', requireRole('owner'), (req, res) => {
   res.json({ camera: updated });
 });
 
-router.delete('/cctv/cameras/:id', requireRole('owner'), (req, res) => {
+router.delete('/cctv/cameras/:id', requireRole('owner'), requirePlanFeature('cctv'), (req, res) => {
   const result = db.prepare('DELETE FROM cctv_cameras WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
   if (result.changes === 0) return res.status(404).json({ error: 'Camera not found.' });
   logAudit(req.restaurant.id, { actorId: req.user.id, actorName: req.user.name, actorRole: req.user.role, action: 'cctv_camera_deleted', entity: 'camera', entityId: req.params.id, details: {} });

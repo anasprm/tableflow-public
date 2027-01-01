@@ -133,10 +133,7 @@ router.post('/initialize', async (req, res) => {
     return res.status(400).json({ error: 'Initial table count must be between 1 and 40.' });
   }
 
-  const validPlan = ['starter', 'growth', 'pro', 'enterprise'].includes(plan) ? plan : 'pro';
-  if (validPlan !== 'pro') {
-    return res.status(400).json({ error: 'Paid packages require licence activation. First-run setup starts with Starter.' });
-  }
+  const validPlan = ['starter', 'growth', 'pro', 'enterprise'].includes(plan) ? plan : 'starter';
   const slug = slugify(cleanRestaurantName);
   const currency = currencySymbol === '$' ? 'USD' : currencySymbol === '€' ? 'EUR' : currencySymbol === '£' ? 'GBP' : 'INR';
   if (cleanUpiId && currency !== 'INR') {

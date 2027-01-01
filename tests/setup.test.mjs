@@ -66,6 +66,7 @@ test('first-run setup persists owner configuration and publishes a safe UPI snap
         taxRate: 7.5,
         tableCount: 3,
         provisioningCode: 'a'.repeat(32),
+        plan: 'starter',
       }),
     });
 
@@ -85,6 +86,7 @@ test('first-run setup persists owner configuration and publishes a safe UPI snap
     assert.equal(restaurant.business_email, 'contact@example.com');
     assert.equal(restaurant.email, 'owner@example.com');
     assert.equal(restaurant.billing_cycle, 'trial');
+    assert.equal(restaurant.plan, 'starter');
     assert.equal(
       Date.parse(restaurant.licence_expires_at) - Date.parse(restaurant.licence_started_at),
       14 * 86400000
